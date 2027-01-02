@@ -26,22 +26,23 @@ const CHANGED = "Amount changed since you wrote this";
 const returnedNote = day => `Part of this gift of property was returned${day ? ` on ${dayWords(day)}` : ""}. This thank-you still names the whole gift.`;
 
 // The note a draft carries. `cents` refunded of `giftC`, on `day`, leaving `netC` (all whole cents).
-function noteWords(kind, { cents, giftC, netC, day }) {
-  const what = `${GT.usd(cents)} of the ${GT.usd(giftC)} gift was refunded${day ? ` on ${dayWords(day)}` : ""}`;
+function noteWords(kind, { cents, giftC, netC, day, dispute = false }) {
+  const what = `${GT.usd(cents)} of the ${GT.usd(giftC)} gift was ${dispute ? "taken back by the bank" : "refunded"}${day ? ` on ${dayWords(day)}` : ""}`;
   return kind === "restated"
-    ? `Changed after a refund: ${what}, so this now thanks for ${GT.usd(netC)}.`
+    ? `Changed after ${dispute ? "a lost dispute" : "a refund"}: ${what}, so this now thanks for ${GT.usd(netC)}.`
     : `${CHANGED}: ${what}. The gift is now ${GT.usd(netC)}.`;
 }
 
 // FIX-324 · WHAT HAS GONE BACK ON EACH GIFT, ALL OF IT: refund rows (typed or read from a file) and the facts kept when a
-// card refund shrank the gift (refundFacts.js). → Map(gift id → { giftC, backC, netC, day, property })
+// card refund shrank the gift (refundFacts.js). → Map(gift id → { giftC, backC, netC, day, property, lost: all of it is what a bank took })
 async function backOnGifts(query, orgId, giftIds) {
   const rows = await require("../../shared/numbers/refunds").refundsByGift(query, orgId, giftIds);
   const facts = giftIds.length ? await query("SELECT gift_id, SUM(cents)::bigint AS c, MAX(LEFT(refunded_on::text, 10)) AS day FROM gift_refund_facts WHERE org_id = ? AND gift_id = ANY(?::text[]) AND reversed_at IS NULL GROUP BY gift_id", [orgId, giftIds]) : [];
   const fact = new Map(facts.map(f => [f.gift_id, f]));
   return new Map(rows.map(r => {
     const f = fact.get(r.id) || { c: 0 };
-    return [r.id, { giftC: Number(r.gift_c) + Number(f.c), backC: Number(r.refunded_c) + Number(f.c), netC: Number(r.net_c), property: r.property, day: [r.day, f.day].filter(Boolean).sort().pop() || null }];
+    return [r.id, { giftC: Number(r.gift_c) + Number(f.c), backC: Number(r.refunded_c) + Number(f.c), netC: Number(r.net_c), property: r.property, day: [r.day, f.day].filter(Boolean).sort().pop() || null,
+      lost: r.lost === true && !Number(f.c) }];
   }));
 }
 
@@ -52,25 +53,25 @@ function noteFor(kind, backs) {
   // Gifts that had the same go back on the same day are said together, by how many there are.
   const alike = new Map();
   for (const b of backs.filter(b => b.backC > 0 && b.netC > 0)) {
-    const key = b.property ? returnedNote(b.day) : [b.backC, b.giftC, b.netC, b.day].join();
+    const key = b.property ? returnedNote(b.day) : [b.backC, b.giftC, b.netC, b.day, b.lost].join();
     alike.set(key, { ...b, n: (alike.get(key)?.n || 0) + 1 });
   }
   return [...alike.values()].map((b, i) => {
     if (b.property) return returnedNote(b.day);
-    const on = b.day ? ` on ${dayWords(b.day)}` : "";
+    const on = b.day ? ` on ${dayWords(b.day)}` : "", was = b.lost ? "taken back by the bank" : "refunded";
     if (b.n > 1) {
-      const what = `${GT.usd(b.backC)} of each of the ${MANY[b.n] || b.n} ${GT.usd(b.giftC)} gifts was refunded${on}`;
-      if (i === 0) return kind === "restated" ? `Changed after a refund: ${what}, so this now thanks for ${GT.usd(b.netC)} for each.` : `${CHANGED}: ${what}. Each is now ${GT.usd(b.netC)}.`;
+      const what = `${GT.usd(b.backC)} of each of the ${MANY[b.n] || b.n} ${GT.usd(b.giftC)} gifts was ${was}${on}`;
+      if (i === 0) return kind === "restated" ? `Changed after ${b.lost ? "a lost dispute" : "a refund"}: ${what}, so this now thanks for ${GT.usd(b.netC)} for each.` : `${CHANGED}: ${what}. Each is now ${GT.usd(b.netC)}.`;
       return kind === "restated" ? `${what}, so it now thanks for ${GT.usd(b.netC)} for each.` : `${what}. Each is now ${GT.usd(b.netC)}.`;
     }
-    if (i === 0) return noteWords(kind, { cents: b.backC, giftC: b.giftC, netC: b.netC, day: b.day });
-    const what = `${GT.usd(b.backC)} of the ${GT.usd(b.giftC)} gift was refunded${on}`;
+    if (i === 0) return noteWords(kind, { cents: b.backC, giftC: b.giftC, netC: b.netC, day: b.day, dispute: b.lost });
+    const what = `${GT.usd(b.backC)} of the ${GT.usd(b.giftC)} gift was ${was}${on}`;
     return kind === "restated" ? `${what}, so it now thanks for ${GT.usd(b.netC)}.` : `${what}. That gift is now ${GT.usd(b.netC)}.`;
   }).join(" ");
 }
 
 // After a partial refund of gift `giftId`. db { query, run }; parent: the refund's write_effects header or null.
-async function onPartialRefund(db, { orgId, giftId, cents, giftC, day, parent = null }) {
+async function onPartialRefund(db, { orgId, giftId, cents, giftC, day, parent = null, dispute = false }) {
   const drafts = await db.query(
     `SELECT t.id, t.gift_id, t.body, t.amount_note, t.amount_note_kind, t.also_gift_ids
        FROM thank_you_drafts t
@@ -88,7 +89,7 @@ async function onPartialRefund(db, { orgId, giftId, cents, giftC, day, parent = 
     const next = GT.restateGift(t.body, { cents: centsList, given });
     const kind = !what.get(giftId) && next !== t.body ? "restated" : "changed";
     const back = await backOnGifts(db.query, orgId, ids);
-    if (!(back.get(giftId)?.backC > 0)) back.set(giftId, { giftC, backC: cents, netC, day, property: what.get(giftId) });
+    if (!(back.get(giftId)?.backC > 0)) back.set(giftId, { giftC, backC: cents, netC, day, property: what.get(giftId), lost: dispute });
     const note = noteFor(kind, ids.map(id => back.get(id)).filter(Boolean));
     if (parent) await WE.record(db, parent, { kind: "draft_restated", table: "thank_you_drafts", rowId: t.id,
       before: { body: t.body, amount_note: t.amount_note == null ? null : t.amount_note, amount_note_kind: t.amount_note_kind == null ? null : t.amount_note_kind } });
@@ -99,7 +100,7 @@ async function onPartialRefund(db, { orgId, giftId, cents, giftC, day, parent = 
   }
   const n = restated + marked;
   return { restated, marked,
-    sentence: !n ? "" : restated && !marked ? `Its unsent thank-you now thanks for the amount after the refund.`
+    sentence: !n ? "" : restated && !marked ? `Its unsent thank-you now thanks for ${dispute ? "what is left" : "the amount after the refund"}.`
       : ofProperty ? "Its unsent thank-you still names the whole gift, so read it before you send it."
       : `Its unsent thank-you ${n === 1 ? "is" : "are"} marked "${CHANGED}".` };
 }

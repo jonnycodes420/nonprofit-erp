@@ -234,7 +234,7 @@ if (process.argv[2] === "run") {   // the run that gets killed: the hourly job's
     const opens = await api("GET", `/figures/qbo-entry/rows?of=open-gift&id=${encodeURIComponent(((row1.source || {}).params || {}).id)}`, tok);
     await api("POST", "/qbo/skip", tok, { giftIds: ["g296_lost"] });
     is("§4 …and Skip takes it off", [((await listed()).open || []).length, (await status()).skipped], [0, 1]);
-    ok("§4 …and its amount opens the row", opens.status !== 200 ? false : JSON.stringify(opens.body).includes("9001") === false && /100/.test(JSON.stringify(opens.body)), opens);
+    ok("§4 …and its amount opens the row", opens.status === 200 && ((shown) => !shown.includes("9001") && /100/.test(shown))(JSON.stringify(opens.body).replace(/gbs_[0-9a-f]+/g, "")), opens);   // our own random ids can hold "9001" by chance
 
     // ── §5 · TWO PRESSES, AND DISCONNECT ───────────────────────────────────
     await start(); for (let i = 1; i <= 6; i++) await gift(`g296_p${i}`, i);

@@ -722,7 +722,7 @@ require("../../routes/webhooks").mount({
   inboundMod, inviteeDisplayName, issueGiftReceipt, linkEmailToAccounts, logRecoveryEvent,
   logRecurringChange, mbCents, money, opsAlert, openGiftThread, openSustainerLapseThread, orgToday, orgTz,
   orgTzName, planFromSubscription, portalTimeline, provisionNewOrgWorkflows, publicAppUrl, query,
-  recalcDonorSummary, recalcPledgePayment, recordAutoMove, putGiftBack, recordGift, registerForEvent,
+  recalcDonorSummary, recalcPledgePayment, onPledgeSettled, recordAutoMove, putGiftBack, recordGift, registerForEvent,
   renewMembership, requireAdmin, requireAuth, requireFlag, resend, run, runTx, stripe, toCents,
   unsubscribeEmailFooterHtml, uuid, withAdvisoryLock, withTransaction, wrap, writeGiftExtras,
   rateLimitHandler, rateLimitDisabled,
@@ -1154,7 +1154,7 @@ require("../../routes/jobs").mount({
   processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones,
   // HONEST-1: the quiet-feed sweep's six-hour tick (it read "is not a function" without this).
   sweepQuietConnections,
-  processMembershipRenewals, processNetworkGate, processPhotoQueue, processAuctionUnpaid, processUnansweredMail,
+  processMembershipRenewals, processNetworkGate, processPhotoQueue, processAuctionUnpaid, processUnansweredMail, openSustainerLapseThread,
   processPledgeInstallmentReminders, processPledgeReminders, processSequences,
   processTrackedSequences, processTrialReminders, processRecordBands, processWorkflowSweeps, query, rateLimitDisabled,
   reconcileStripeVsGifts, recordTick, refreshCardsOnFile, refreshReconcileDenominator,

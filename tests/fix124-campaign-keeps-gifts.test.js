@@ -289,6 +289,7 @@ const SECTIONS = {
       await q("UPDATE campaigns SET start_date=$2, end_date=$3 WHERE id=$1", [keep, `${YEAR - 1}-01-01`, `${YEAR - 1}-06-30`]); const no = await merge(k, keep, gone);
       // FIX-215: a campaign counts what was kept of its gift, whenever the refund was made. So a refund outside the dates stops nothing.
       const put = no.status === 200 ? await k.raised(keep) : null; if (no.status === 200) await undo(k, no);
+      ok("§11 a gift and its refund are one gift moved, in the merge's own sentence", /\. 1 gift moved; /.test(no.body.sentence || ""), no.body);
       ok("§11 when only a refund is outside the dates, the merge goes through and the gift counts at what was kept", put === 60, [no.status, put, no.body]);
       await q("UPDATE campaigns SET start_date=$2, end_date=$3 WHERE id=$1", [keep, `${YEAR}-01-01`, `${YEAR}-12-31`]); const out = await merge(k, keep, gone);
       ok("§11 when the gift is outside them, it says what was kept of it", out.status === 409 && out.body.sentence.includes(", and 1 gift ($60.00) is dated outside that"), out.body);

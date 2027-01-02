@@ -81,7 +81,9 @@ async function step(name, fn, org = ORG) {
   return c;
 }
 
+let bank;   // what Stripe says of a dispute (FIX-207 asks)
 async function stripeEvent(evt) {
+  if (/^charge\.dispute\./.test(evt.type)) bank.put(evt.data.object);
   const stripe = require("stripe")("sk_test_dummy");
   const payload = JSON.stringify({ account: ACCT, ...evt });
   const header = stripe.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
@@ -198,9 +200,14 @@ const must = (r, what, codes = [200, 201]) => { if (!codes.includes(r.status)) t
   await step("Stripe: a full refund", async () => {
     must(await stripeEvent({ id: "evt_n6_rf2", type: "charge.refunded", data: { object: { id: "ch_n6_2", payment_intent: "pi_n6_3", amount: 15000, amount_refunded: 15000 } } }), "full refund");
   });
+  bank = await require("./lib/disputeStand").start();
   await step("Stripe: a lost dispute", async () => {
     must(await stripeEvent({ id: "evt_n6_dp1", type: "charge.dispute.closed", data: { object: { id: "dp_n6_1", payment_intent: "pi_n6_1", amount: 5000, status: "lost" } } }), "dispute");
   });
+  await step("Stripe: it is won back", async () => {
+    must(await stripeEvent({ id: "evt_n6_dp2", type: "charge.dispute.funds_reinstated", data: { object: { id: "dp_n6_1", payment_intent: "pi_n6_1", amount: 5000, status: "won" } } }), "dispute won");
+  });
+  await bank.stop();
   await step("Stripe: a recurring charge", async () => {
     await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status) VALUES ('rs_n6',$1,$2,'sub_n6_test',25,'month','active')`, [ORG, P("eli")]);
     must(await stripeEvent({ id: "evt_n6_inv1", type: "invoice.paid", data: { object: { id: "in_n6_1", subscription: "sub_n6_test", payment_intent: "pi_n6_rec1", amount_paid: 2500, customer_email: "eli@n6.test", billing_reason: "subscription_cycle" } } }), "recurring");

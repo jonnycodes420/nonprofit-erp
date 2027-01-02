@@ -114,9 +114,9 @@ function planFor(files, extra = []) {
   ok(/\|\| format\('ci-main-\{0\}', github\.run_id\)/.test(group), "a push's group is its own run id: no main run is ever cancelled or queued behind another");
   for (const [name, job] of Object.entries(ci.jobs || {})) ok(!job.concurrency || !/true/.test(String(job.concurrency["cancel-in-progress"])), `job ${name} cancels nothing of its own`);
   const test = Object.values(ci.jobs || {}).find(j => j.name === "test") || {};   // the job `combine`, named `test` (the required check)
-  ok(["guards", "semgrep", "plan", "shard"].every(j => (test.needs || []).includes(j)), "the test gate still waits for guards, semgrep, the plan and every shard");
+  ok(["guards", "semgrep", "starts", "plan", "shard"].every(j => (test.needs || []).includes(j)), "the test gate still waits for guards, semgrep, the start on Railway's Node, the plan and every shard");
   const gate = (test.steps || []).map(s => s.run || "").join("\n");
-  ok(/needs\.guards\.result \}\}" = "success"/.test(gate) && /needs\.semgrep\.result/.test(gate) && /needs\.plan\.result/.test(gate), "…and fails unless guards, semgrep and the plan succeeded");
+  ok(/needs\.guards\.result \}\}" = "success"/.test(gate) && /needs\.semgrep\.result/.test(gate) && /needs\.plan\.result/.test(gate) && /needs\.starts\.result \}\}" = "success" \] \|\|.*exit 1/.test(gate), "…and fails unless guards, semgrep, the start and the plan succeeded");
   ok(/every-test-runs\.test\.js/.test(gate) && /shard-combine\.js/.test(gate), "…and still checks every suite ran once and no count dropped");
 
   console.log("\n§5 · a browser suite runs with its client built and served, or is skipped saying so");

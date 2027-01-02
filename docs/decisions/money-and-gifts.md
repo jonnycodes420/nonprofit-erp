@@ -729,3 +729,6 @@ Optional "Add $X to help cover card-processing costs" checkbox on the public don
   rule. An open thank-you is drawn by one component, `ThankYouOpen.jsx`, in the tab and in the window.
 - **A screen says "To thank" only when the one rule says so (`thankBacklog.js WAITING`), never because a read failed.** A read
   that fails says nothing and is logged.
+- **An archived organization's gifts are still recorded, and its books wait for a person (FIX-203).** A new background job asks
+  `server/orgs/asleep.js` before it lists an organization. Auto-sync leaves every gift, refund and register sale dated before Restore, and
+  the whole payout it is in, because it may have been typed in by hand. Sync, Sync all and Skip take them.

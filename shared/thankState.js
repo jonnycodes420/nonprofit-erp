@@ -17,11 +17,12 @@
 import { displayDate } from "./displayDate.js";
 
 export const REFUNDED_WORDS = "Refunded, no thank-you needed";
+export const TAKEN_BACK_WORDS = "Taken back by the bank, no thank-you needed";   // FIX-207: lost to a dispute
 
 export function thankState(g) {
   if (!g) return null;
   if (Number(g.amount) < 0 || g.refund_of || g.refundOf) return null;
-  if (g.refunded_in_full === true || g.refundedInFull === true) return { key: "refunded", words: REFUNDED_WORDS };
+  if (g.refunded_in_full === true || g.refundedInFull === true) return { key: "refunded", words: g.dispute_status === "lost" ? TAKEN_BACK_WORDS : REFUNDED_WORDS };
   if (g.thanked === true) return { key: "thanked", words: "Thanked" };
   return { key: "not_yet", words: g.receipt ? "Receipt issued, not thanked yet" : "Not thanked yet" };
 }

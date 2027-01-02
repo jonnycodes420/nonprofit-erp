@@ -31,14 +31,14 @@ const GIFTS = require("../core/giftStarts");
 //   · one person has one open step, so the step may have stood for another gift that came in while it was open. It stays then,
 //     for that gift. And a step another gift opened, kept only for this one because that other is thanked, closes.
 // Answers { tasks, journeys, openSteps, drafts }; `snap` is the delete's snapshot, so its Undo puts all of it back.
-async function cancelThanks(client, { orgId, donorId, giftId, who, snap = null }) {
+async function cancelThanks(client, { orgId, donorId, giftId, who, snap = null, why = null }) {
   const db = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
   const TP = require("../thanks/thankPair");
   // The person's gifts still owed thanks, held in id order before any step is touched: one being thanked right now is waited for.
   const owed = await OWED.holdOwed(db.query, orgId, donorId, giftId), others = owed.filter(g => g.id !== giftId);
   const opened = (await db.query(`SELECT ${STEP} FROM threads WHERE org_id = ? AND opening_gift_id = ? AND closed_at IS NULL`, [orgId, giftId])).filter(TP.isThankThread);
   let tasks = await closeSteps(db, orgId, opened.map(t => t.id), giftId);
-  const stopped = await stopJourneysOfGift(client, orgId, donorId, giftId, who, snap);
+  const stopped = await stopJourneysOfGift(client, orgId, donorId, giftId, who, snap, { why });
   tasks += stopped.tasks;
   if (donorId && others.length) tasks -= await handOver(db, orgId, { donorId, ids: [...opened.map(t => t.id), ...(stopped.threads || [])], others, snap });
   else if (donorId && owed.length) tasks += await closeKept(db, orgId, { donorId, giftId, snap });
@@ -68,6 +68,18 @@ async function handOver(db, orgId, { donorId, ids, others, snap }) {
   const next = th && others.find(g => g.opens && !own.has(g.id) && new Date(g.created_at) >= new Date(th.since));
   if (!next) return 0;
   await TP.openForGift(db, orgId, th, next.id, snap);
+  return 1;
+}
+// FIX-282: a merge was undone and this thank-you step left with its gift (`step`, as it was). If it also stood for one the kept person gave
+// while it was open, they get a step like it for that one.
+async function standsForAnother(client, orgId, { donorId, step }) {
+  const db = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
+  const others = (await OWED.holdOwed(db.query, orgId, donorId, null)).filter(g => g.id !== step.opening_gift_id);
+  const next = others.find(g => g.opens && new Date(g.created_at) >= new Date(new Date(step.created_at).getTime() - 600000));
+  if (!next || (await db.query("SELECT 1 FROM threads WHERE org_id = ? AND donor_id = ? AND closed_at IS NULL", [orgId, donorId])).length) return 0;
+  const label = String(step.next_step_label || "").replace(/^Call to thank for the \$[\d,.]+ gift$/, "Call to thank them"), id = require("../shared/newId").newId("th");
+  await db.run("INSERT INTO threads SELECT * FROM jsonb_populate_record(NULL::threads, ?::jsonb)", [JSON.stringify({ ...step, id, donor_id: donorId, opening_gift_id: next.id, next_step_label: label })]);
+  await db.run("UPDATE tasks SET source_gift_id = ? WHERE org_id = ? AND thread_id = ?", [next.id, orgId, id]);
   return 1;
 }
 // Nobody of theirs is owed thanks once this gift goes, and the step was opened by a gift already thanked.
@@ -100,14 +112,14 @@ async function takenBack(client, { orgId, giftId, who, why, via = "stripe" }) {
   if (!g) return;
   // FIX-272: its email sequences are named too, and a membership it paid for, which nobody here was asked about, stays and says so.
   const runs = await require("../core/renewalBack").stillRuns({ query: (s, a) => queryTx(client, s, a) }, orgId, giftId);
-  const note = [takenBackWords(g, await cancelThanks(client, { orgId, donorId: g.donor_id, giftId, who }), why), runs].filter(Boolean).join(" ");
+  const note = [takenBackWords(g, await cancelThanks(client, { orgId, donorId: g.donor_id, giftId, who, why }), why), runs].filter(Boolean).join(" ");
   if (note && g.donor_id) await writeLine(client, { orgId, g, who, note, metadata: { via, removed_gift_id: g.id, line_key: `thanks-cancelled:${g.id}` } });
 }
 
 // In the delete's transaction, before the gift row goes. Answers { tasks, journeys: [names] }.
 // MONEY-3 item 6: then the gift's thank-you drafts follow the steps the delete closed (thanks/thankPair.js);
 // `snap` is the delete's snapshot, so its Undo puts them back.
-async function stopJourneysOfGift(client, orgId, donorId, giftId, who, snap = null, opts = {}) {
+async function stopJourneysOfGift(client, orgId, donorId, giftId, who, snap = null, { why = null, ...opts } = {}) {
   const db = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
   const { kept, byGift, ...out } = await GIFTS.stop(db, orgId, [giftId], who, opts);   // FIX-272: its email sequence too
   // Kept with the delete's snapshot, which read the steps and tasks before the delete touched any.
@@ -115,7 +127,7 @@ async function stopJourneysOfGift(client, orgId, donorId, giftId, who, snap = nu
     const had = new Set((snap[part] || []).map(r => r.id || r));
     snap[part] = [...(snap[part] || []), ...rows.filter(r => !had.has(r.id || r))];
   }
-  out.drafts = await require("../thanks/thankPair").onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds: out.threads || [] });
+  out.drafts = await require("../thanks/thankPair").onGiftDelete(db, { orgId, giftId, who, snap, why, closedThreadIds: out.threads || [] });
   out.tasks -= out.drafts.reopened || 0;   // a thank-you step kept for the day's other gifts was not cancelled, so the sentences don't say it was
   return out;
 }
@@ -195,4 +207,4 @@ function cancelledWords(tasks, journeys = []) {
   return n ? n.replace(/^Gift removed, thank-you cancelled\.\s*/, "Its thank-you was cancelled. ").trim() : "";
 }
 
-module.exports = { cancelThanks, takenBack, takenBackWords, stopJourneysOfGift, deleteNote, cancelledWords, cancelLine, cancelWords, deleteLines, deletedWords };
+module.exports = { standsForAnother, cancelThanks, takenBack, takenBackWords, stopJourneysOfGift, deleteNote, cancelledWords, cancelLine, cancelWords, deleteLines, deletedWords };

@@ -6,7 +6,7 @@
 // and "1/4" was invented. This is the one sentence, from what is on the pledge and the org's switch.
 //
 // Pure: no database, no clock.
-//   { step, enabled, mailOff, failedAt, error, imported, isMatch, recorded, goes } -> "2 of 4 reminders sent" | "No reminder sent: …"
+//   { step, enabled, mailOff, failedAt, error, imported, isMatch, asleep, recorded, goes } -> "2 of 4 reminders sent" | "No reminder sent: …"
 // `mailOff` is why the org's own mail can't send a reminder now (server/mail/mailPolicy.js orgMailDecision): the
 // reminder job waits for it, so nothing went.
 "use strict";
@@ -20,7 +20,7 @@ const MAIL_OFF_WORDS = {
 const day = d => require("../../shared/numbers/orgTime").civilLocale(d, { month: "short", day: "numeric" });
 const mailOffWords = reason => MAIL_OFF_WORDS[reason] || "this organization's email can't send now";
 
-function reminderWords({ step, enabled, mailOff, failedAt, error, imported, isMatch, recorded, goes } = {}) {
+function reminderWords({ step, enabled, mailOff, failedAt, error, imported, isMatch, asleep, recorded, goes } = {}) {
   const sent = Math.max(0, Math.min(STEPS, Number(step) || 0));
   const off = enabled === false;
   // FIX-190: counted, and nobody can say the last one went. A later clear no about the next one stands behind it, after " | ".
@@ -30,6 +30,8 @@ function reminderWords({ step, enabled, mailOff, failedAt, error, imported, isMa
   if (failedAt) return `${sent ? sentWords + "; the next" : "No reminder sent: it"} could not go (${String(why)}), so Steward stopped trying`;
   if (imported) return "No reminder: Steward doesn't remind a pledge that came in from a file";
   if (isMatch) return "No reminder: a matching pledge is not reminded";
+  // FIX-203: put away when the organization was restored (server/orgs/comeBack.js). Resend reminder still works.
+  if (asleep) return `${sent ? sentWords + "; no more go" : "No reminder sent"}: this was already late when your organization came back to Steward. Press Resend reminder to send one`;
   if (off) return sent ? `${sentWords}; pledge reminders are off now, so no more go` : "No reminder sent: pledge reminders are off";
   if (mailOff) return sent ? `${sentWords}; no more go while ${mailOffWords(mailOff)}` : `No reminder sent: ${mailOffWords(mailOff)}`;
   if (!sent && goes) return `No reminder yet: this was recorded on ${day(recorded)}, so the first one can go on ${day(goes)}`;   // FIX-246: firstReminder.js

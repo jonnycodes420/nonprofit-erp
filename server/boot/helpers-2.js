@@ -177,7 +177,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       let cursor = isBackfill || found ? null : source.sync_cursor || null;
       const resumed = !!cursor;
       // FIX-113: and it starts from the oldest payment still waiting to clear or to be read, when that is earlier.
-      const W = await WAITING.track({ query, run }, { orgId, source, day, usual, isBackfill, wholeSource: !(state.read && state.read.length), readsAll: use.readsAll === true, found, resumed, actor: { id: actorId, name: actorName } });
+      const W = await WAITING.track({ query, run }, { orgId, source, day, checked: isBackfill ? null : lastSyncedDay, usual, isBackfill, wholeSource: !(state.read && state.read.length), readsAll: use.readsAll === true, found, resumed, actor: { id: actorId, name: actorName } });
       const since = W.since, asHistory = isBackfill || found || startsNothing;   // FIX-111: messages that came before somebody turned it on
       let page = 0, done = false;
       const memo = newPlanMemo();
@@ -241,8 +241,9 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       // LIVE-1 · the one after-change step for everybody this read touched,
       // then "what this told us". newGiftIds is not part of the stored summary.
       const newGiftIds = summary.newGiftIds || []; delete summary.newGiftIds;
+      const old = await require("../orgs/asleep").newestAsleep(query, orgId, [...touchedDonors]);   // FIX-203: joined by a gift from before Restore
       const ac = await AFTER.afterChangeNow(orgId, [...touchedDonors], { door: "giving_source_read", history: asHistory,
-        fire: (did, gid) => maybeStartJourneyFromServer(orgId, did, "joined_group", { groupId: gid }) });
+        fire: (did, gid) => (old.has(did) ? null : maybeStartJourneyFromServer(orgId, did, "joined_group", { groupId: gid })) });
       // CONNECT-5: "Match them all", pressed on the preview this read was approved from.
       const pressed = found ? { match, by: actorId, byName: actorName } : isBackfill && sourceConfig(source).importApproved;
       if (pressed && pressed.match) {
@@ -820,7 +821,7 @@ async function processPledgeInstallmentReminders(opts = {}) {
   const out = { opened: 0, skipped: 0, orgs: 0, rows: [] };
   const orgs = opts.orgId
     ? await query("SELECT id, name, timezone, voice_samples FROM orgs WHERE id=?", [opts.orgId])
-    : await query("SELECT id, name, timezone, voice_samples FROM orgs WHERE onboarding_complete=1 AND id = ANY(?::text[])", [await require("../orgs/liveOrgs").liveOrgIds(query)]);   // SCALE-5: live orgs only
+    : await query("SELECT id, name, timezone, voice_samples FROM orgs WHERE onboarding_complete=1 AND id = ANY(?::text[]) AND " + require("../orgs/asleep").CAUGHT_UP_ORG("id"), [await require("../orgs/liveOrgs").liveOrgIds(query)]);   // SCALE-5: live orgs only
   const draftMod = await import("../../shared/draftNote.js");
   for (const org of orgs) {
     out.orgs++;
@@ -1151,7 +1152,7 @@ async function requireCrm(req, res, next) {
 
 // Insert one move row (system of record for the pipeline). Description is
 // required and validated at the route; this just writes.
-async function recordMove(orgId, donorId, officerId, officerName, fromStage, toStage, description) {
+async function recordMove(orgId, donorId, officerId, officerName, fromStage, toStage, description, { quiet = false } = {}) {   // quiet: FIX-203, it starts nothing
   const id = newId("mv");
   await run(
     "INSERT INTO moves (id,org_id,donor_id,officer_id,officer_name,from_stage,to_stage,description) VALUES (?,?,?,?,?,?,?,?)",
@@ -1160,7 +1161,7 @@ async function recordMove(orgId, donorId, officerId, officerName, fromStage, toS
   // through this function (a human one from the pipeline, an automatic
   // lapse), so this is the one place the trigger can fire from and be sure it
   // fires exactly once. A move that did not change the stage is not a change.
-  if (toStage && String(toStage) !== String(fromStage || "")) {
+  if (!quiet && toStage && String(toStage) !== String(fromStage || "")) {
     maybeStartJourneyFromServer(orgId, donorId, "stage_change", { fromStage, toStage })
       .then(() => (String(toStage) === "prospect"
         // PARITY-1 Part D — becoming a prospect is its own trigger.
@@ -1174,8 +1175,8 @@ async function recordMove(orgId, donorId, officerId, officerName, fromStage, toS
 
 // Log an auto-move: a moves row (transparent history) + a stage_change
 // interaction (donor timeline), never a silent stage change.
-async function recordAutoMove(orgId, donorId, fromStage, toStage, description) {
-  await recordMove(orgId, donorId, null, AUTO_MOVE_OFFICER, fromStage, toStage, description);
+async function recordAutoMove(orgId, donorId, fromStage, toStage, description, opts) {
+  await recordMove(orgId, donorId, null, AUTO_MOVE_OFFICER, fromStage, toStage, description, opts);
   try {
     await run(
       "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES (?,?,?,?,?,?,?,?)",
@@ -1193,8 +1194,9 @@ async function recordAutoMove(orgId, donorId, fromStage, toStage, description) {
 // 'solicit') or with an OPEN ASK (mid-cultivation); and never one an officer
 // has deliberately placed forward SINCE their last gift (officer override
 // wins). Returns the count moved. Editable afterward regardless.
-async function autoLapseOrg(orgId) {
-  const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK (FIX-49: the org's day, not the server's)
+// `asOf`: FIX-203, the last day an organization was archived: whoever had lapsed by then, and no journey starts.
+async function autoLapseOrg(orgId, { asOf = null } = {}) {
+  const quiet = !!asOf, today = asOf || orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK (FIX-49: the org's day, not the server's)
   // POLISH-4: lapsed by the one rule (shared/numbers/lapse.js): a pledge, or
   // a gift from someone in their giving unit, holds them.
   const lapsedNow = require("../../shared/numbers/lapse").lapsedSql("d.last_gift_date", today, "d.id");
@@ -1223,10 +1225,10 @@ async function autoLapseOrg(orgId) {
       "UPDATE donors SET stage='lapsed', updated_at=NOW() WHERE id=? AND org_id=? AND stage=? RETURNING id",
       [d.id, orgId, d.stage]);
     if (!upd.length) continue;
-    await recordAutoMove(orgId, d.id, d.stage, "lapsed", `Auto: lapsed: no gift in the last ${months} months`);
+    await recordAutoMove(orgId, d.id, d.stage, "lapsed", `Auto: lapsed: no gift in the last ${months} months`, { quiet });
     moved++;
   }
-  await unlapseHeldByPledge(orgId);
+  await unlapseHeldByPledge(orgId, null, { quiet });
   return moved;
 }
 // SPLIT-2 end
@@ -1238,7 +1240,7 @@ async function autoLapseOrg(orgId) {
 // a gift does (autoUnlapseOnGift). Only automatic lapses are undone: a person
 // an officer moved to Lapsed by hand stays there. `ids` narrows it to the
 // people one write touched (the after-change step); with none, the whole org.
-async function unlapseHeldByPledge(orgId, ids = null) {
+async function unlapseHeldByPledge(orgId, ids = null, { quiet = false } = {}) {
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   // POLISH-4: the people linked to the ones this write touched are in their giving unit.
   if (ids && ids.length) {
@@ -1262,7 +1264,7 @@ async function unlapseHeldByPledge(orgId, ids = null) {
   // them Lapsed beside a business that gave today.
   const lapsedNow = require("../../shared/numbers/lapse").lapsedSql("d.last_gift_date", today, "d.id");
   const unitRows = await query(
-    `SELECT d.id FROM donors d
+    `SELECT d.id, (${require("../../shared/numbers/lapse").linkedLastSql("d.id")})::text AS day FROM donors d
       WHERE d.org_id=? AND d.deleted_at IS NULL AND d.stage='lapsed'${ids ? " AND d.id = ANY(?)" : ""}
         AND NOT ${hold.sql} AND NOT ${lapsedNow.sql}
         AND (${require("../../shared/numbers/lapse").linkedLastSql("d.id")}) IS NOT NULL
@@ -1275,7 +1277,7 @@ async function unlapseHeldByPledge(orgId, ids = null) {
   // the one rule. A gift whose date was edited into the last 12 months, or one put back by Undo, left
   // the stage at Lapsed for good: only a new gift un-lapsed (autoUnlapseOnGift), and the profile read Current.
   const ownRows = await query(
-    `SELECT d.id FROM donors d
+    `SELECT d.id, d.last_gift_date AS day FROM donors d
       WHERE d.org_id=? AND d.deleted_at IS NULL AND d.stage='lapsed'${ids ? " AND d.id = ANY(?)" : ""}
         AND d.gift_count > 0 AND d.last_gift_date IS NOT NULL AND d.last_gift_date <> ''
         AND NOT ${lapsedNow.sql}
@@ -1284,13 +1286,13 @@ async function unlapseHeldByPledge(orgId, ids = null) {
       LIMIT 200`,
     [orgId, ...(ids ? [ids] : []), ...lapsedNow.args]);
   let moved = 0;
-  const once = new Set();
+  const once = new Set(), asleep = unitRows.length || ownRows.length ? await require("../orgs/asleep").asleepOn(query, orgId) : null;   // FIX-203: by an old gift read late, it starts nothing
   for (const [d, why] of [...rows.map(r => [r, "Auto: they made a pledge"]), ...unitRows.map(r => [r, "Auto: someone they give with gave"]), ...ownRows.map(r => [r, "Auto: a gift in the last 12 months"])]) {
     if (once.has(d.id)) continue;
     once.add(d.id);
     const upd = await query("UPDATE donors SET stage='steward', updated_at=NOW() WHERE id=? AND org_id=? AND stage='lapsed' RETURNING id", [d.id, orgId]);
     if (!upd.length) continue;
-    await recordAutoMove(orgId, d.id, "lapsed", "steward", why);
+    await recordAutoMove(orgId, d.id, "lapsed", "steward", why, { quiet: quiet || (!!d.day && asleep(d.day)) });
     moved++;
   }
   return moved;

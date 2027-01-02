@@ -117,10 +117,10 @@ async function rowsOf(id, ctx) {
   }
   const r = await ctx.get(`/donors/${encodeURIComponent(id)}`);
   if (r.status >= 300 || !r.body || !Array.isArray(r.body.gifts)) return null;
-  return r.body.gifts.filter(g => isMoney(g) && g.date && String(g.date).slice(0, 10) <= ctx.today).map(g => ({ id: g.id, cents: toCents(g.amount), on: String(g.date).slice(0, 10), refundOf: g.refund_of || null, counted: isGift(g) }));
+  return r.body.gifts.filter(g => isMoney(g) && g.date && String(g.date).slice(0, 10) <= ctx.today).map(g => ({ id: g.id, cents: toCents(g.amount), on: String(g.date).slice(0, 10), refundOf: g.refund_of || null, lost: g.dispute_loss === true, counted: isGift(g) }));
 }
 const within = (rows, from, to) => rows.filter(r => r.on >= from && r.on <= to);
-const saidGift = r => `${usd(Math.abs(r.cents))} ${r.cents < 0 ? "refunded " : ""}on ${day(r.on)}`;
+const saidGift = r => `${usd(Math.abs(r.cents))} ${r.cents < 0 ? (r.lost ? "taken back by the bank " : "refunded ") : ""}on ${day(r.on)}`;
 const listed = (rows, n) => `${rows.slice(0, n).map(saidGift).join("; ")}${rows.length > n ? `; and ${rows.length - n} more` : ""}`;
 
 // One person's part of the answer: { text, refs }, or null when their gifts couldn't be read.

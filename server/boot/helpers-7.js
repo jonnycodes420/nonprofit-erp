@@ -92,7 +92,7 @@ async function processPledgeReminders({ orgId = null } = {}) {   // TRUST-1: a r
     const ON = require("../pledges/overdueNow"), FR = require("../core/firstReminder");
     // FIX-246: whatever its due date, nothing goes in the first 14 days after a pledge is recorded. It isn't stamped until
     // then either, so its other reminders keep their days after the first. One already under way carries on.
-    const _overdueOrgs = await query(`SELECT id, timezone FROM orgs WHERE ${orgId ? "id = ?" : "id = ANY(?::text[])"}`, [orgId || await require("../orgs/liveOrgs").liveOrgIds(query)]);
+    const _overdueOrgs = await query(`SELECT id, timezone FROM orgs o WHERE ${orgId ? "id = ?" : "id = ANY(?::text[])"} AND ${require("../orgs/asleep").CAUGHT_UP()}`, [orgId || await require("../orgs/liveOrgs").liveOrgIds(query)]);
     const _todayOf = new Map();
     for (const _o of _overdueOrgs) {
       _todayOf.set(_o.id, orgToday(_o));

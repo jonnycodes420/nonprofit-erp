@@ -506,10 +506,10 @@ async function readAndPush(orgId, provider, row, mapping, { staffClick, who }) {
  * because it has never been told what to send, and a failure on one org is
  * recorded on that org's card and never stops the rest.
  */
-sharedProcessEmailMarketing = async function processEmailMarketing(orgId = null) {
+sharedProcessEmailMarketing = async function processEmailMarketing(orgId = null, { catchingUp = false } = {}) {
   const rows = await query(
     `SELECT * FROM email_marketing_connections
-      WHERE status <> 'disconnected' AND mapping IS NOT NULL AND (?::text IS NULL OR org_id=?)`, [orgId, orgId]);
+      WHERE ${require("../orgs/asleep")[catchingUp ? "AWAKE_ORG" : "CAUGHT_UP_ORG"]("org_id")} AND status <> 'disconnected' AND mapping IS NOT NULL AND (?::text IS NULL OR org_id=?)`, [orgId, orgId]);
   let ran = 0, failed = 0, busy = 0;
   for (const row of rows) {
     const mapping = typeof row.mapping === "string" ? JSON.parse(row.mapping || "null") : row.mapping;

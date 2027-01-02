@@ -25,7 +25,9 @@ const agree = async (o, what) => { const a = await assertSurfacesAgree(o.id, { t
 const fire = async (o, type, object) => {
   const payload = JSON.stringify({ id: `evt_${o.tag}_${type}`, type, account: `acct_${o.tag}`, data: { object } });
   const header = require("stripe").webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest" });
-  const r = await fetch(`${H.BASE}/stripe/webhook`, { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": header }, body: payload }); await settle(o); return { status: r.status, body: {} };
+  const bank = /^charge\.dispute\./.test(type) ? await require("./disputeStand").start() : null;   // FIX-207: Steward asks Stripe what the dispute is
+  if (bank) bank.put(object);
+  const r = await fetch(`${H.BASE}/stripe/webhook`, { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": header }, body: payload }); if (bank) await bank.stop(); await settle(o); return { status: r.status, body: {} };
 };
 const refundOf = async (o, id) => (await q("SELECT id FROM gifts WHERE org_id=$1 AND refund_of=$2 ORDER BY created_at DESC LIMIT 1", [o.id, id]))[0].id;
 

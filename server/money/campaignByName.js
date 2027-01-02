@@ -121,7 +121,7 @@ const refundsWith = (run, orgId, giftIds, from = null) => run(`UPDATE gifts r SE
 // ── A merge of campaigns (server/outreach/campaignMerge.js) ─────────────────────────────────────────────────────
 // Every gift it will write, held at once, by id: those with a merged campaign's ID, and those that only say its
 // name: there is nothing to guess, unless a third campaign that can still be given to has that very name.
-// -> { all: [id], split: { campaign id: [gift id] } by ID, named: the same by name, words: [[what it said, [gift id]]] }
+// -> { all: [id], gifts: how many of them are gifts, not refunds of one, split: { campaign id: [gift id] } by ID, named: the same by name, words: [[what it said, [gift id]]] }
 async function holdMerging(q, { orgId, keepId, mergeIds, merged }) {
   const taken = (await q(`SELECT DISTINCT o.name FROM ${CAMPAIGN.things} o WHERE o.org_id = ? AND NOT (o.id = ANY(?::text[])) AND ${TAKES_GIFTS("o")}`, [orgId, [keepId, ...mergeIds]])).map(r => r.name);
   const says = new Map(merged.filter(c => c.name && !taken.includes(c.name)).map(c => [c.name, c.id]).reverse()), split = {}, named = {}, words = new Map();
@@ -129,14 +129,14 @@ async function holdMerging(q, { orgId, keepId, mergeIds, merged }) {
   // between two events with one name.
   for (const e of await require("../core/eventName").byWords(q, orgId, merged.map(c => c.name)))
     await tieEvent({ query: q, run: q }, orgId, e.id, e.name);
-  const held = await q(`SELECT id, campaign_id AS c, campaign AS says FROM gifts WHERE org_id = ? AND (campaign_id = ANY(?::text[]) OR (campaign_id IS NULL AND campaign = ANY(?::text[]))) ORDER BY id FOR UPDATE`,
+  const held = await q(`SELECT id, campaign_id AS c, campaign AS says, refund_of FROM gifts WHERE org_id = ? AND (campaign_id = ANY(?::text[]) OR (campaign_id IS NULL AND campaign = ANY(?::text[]))) ORDER BY id FOR UPDATE`,
     [orgId, mergeIds, [...says.keys()]]);
   for (const g of held) {
     const at = g.c ? split : named, c = g.c || says.get(g.says);
     (at[c] = at[c] || []).push(g.id);
     (words.get(g.says) || words.set(g.says, []).get(g.says)).push(g.id);
   }
-  return { all: held.map(g => g.id), split, named, words: [...words] };
+  return { all: held.map(g => g.id), gifts: held.filter(g => !g.refund_of).length, split, named, words: [...words] };
 }
 // A gift counts toward a campaign only inside its dates. One that counts toward a merged campaign today, and is dated outside the kept one's,
 // would count toward neither: the sentence that says so, and the merge is not made. Null when every gift goes on counting.

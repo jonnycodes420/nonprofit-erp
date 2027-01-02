@@ -1,191 +1,116 @@
 // server/webhooks/stripe/disputes.js · a dispute opened, updated, won, lost, and won back.
 //
-// SPLIT-7: moved VERBATIM from routes/webhooks.js. Nothing in it changed.
+// SPLIT-7: moved from routes/webhooks.js. FIX-207 rewrote what a message does:
+//   · A message only says that a dispute changed. What it is NOW is read back from Stripe, with its charge, inside the gift's
+//     lock, and the gift is made to match (server/donors/disputeLoss.js). So one that is late, repeated or out of order changes
+//     nothing. If Stripe doesn't answer, nothing is saved and the answer is 500, so Stripe tells it again (index.js).
+//   · While a bank decides, the money is only held: the gift is marked, staff get a loud task, and nothing comes off.
+//   · Lost: what the bank took is a row under the gift. The gift stays, with its credits, letters and pledge.
+//   · Won, or won back: that row goes. Part returned: the row is what the bank kept.
+// Before FIX-207 a loss deleted the gift and kept a copy in dispute_reversals. Any message about such a gift puts it back
+// (restoreOld) and then settles it the same way.
 //
 // It registers no route: routes/webhooks.js mounts it for what it hands back.
 // mount() runs once at the end of boot with server.js's ctx and what the modules
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
-const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
-const { queryTx } = require("../../db/query");
+const crypto = require("crypto");
+const { quickReads, saidNobody } = require("./reads");
+const { LOSS_STATUS } = require("../../../shared/numbers/refunds");
+const { settle, isOpen, lineOf } = require("../../donors/disputeLoss");
+const { usd } = require("../../donors/refundCore");
+
+// The same words or task for one dispute are one row, however often it is told.
+const idFor = (prefix, ...parts) => `${prefix}_${crypto.createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 20)}`;
 
 function mount(ctx) {
 const {
-  putGiftBack, orgToday, orgTz, query, recalcDonorSummary, recalcPledgePayment, run, runTx,
-  SYS_STRIPE, withAdvisoryLock, withTransaction,
+  putGiftBack, orgToday, orgTz, query, recalcDonorSummary, recalcPledgePayment, refundsOnFile, run,
+  stripe, SYS_STRIPE, withAdvisoryLock,
 } = ctx;
+const reads = quickReads(stripe);
 // charge.dispute.created, .updated, .closed and .funds_reinstated.
 async function disputeEvents(event, res) {
-
-    // ── BUILD-58 Part 3 — DISPUTES / chargebacks (the boundary drill found
-    // this unhandled everywhere) ───────────────────────────────────────────
-    // A dispute is not a refund: the money is HELD pending resolution and the
-    // org may win. So on creation the gift is FLAGGED and staff are alerted
-    // LOUDLY (never a silent hit to the ledger a treasurer discovers at
-    // year-end) — but nothing is reversed. Only a LOST dispute reverses the
-    // gift the same way a full refund does; a WON dispute just clears the flag.
-    // Idempotent: created is a no-op once flagged; closed converges on status.
-    if (event.type === "charge.dispute.created" || event.type === "charge.dispute.updated" || event.type === "charge.dispute.closed") {
-      const dispute = event.data.object;
-      const accountId = event.account;
-      const piId = dispute.payment_intent || null;
-      if (piId && accountId) {
-        const orgRow = await query("SELECT id FROM orgs WHERE stripe_account_id=$1", [accountId]);
-        if (orgRow.length) {
-          const orgId = orgRow[0].id;
-          const giftRows = await query("SELECT * FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2", [orgId, piId]);
-          if (giftRows.length) {
-            const g = giftRows[0];
-            const today = orgToday(await orgTz(orgId)); // ORG_TZ_SEAM_OK (BUILD-75)
-            const amt = parseFloat(g.amount) || (dispute.amount || 0) / 100;
-            const closed = event.type === "charge.dispute.closed";
-            const lost = closed && dispute.status === "lost";
-            const won = closed && (dispute.status === "won" || dispute.status === "warning_closed");
-            const uiStatus = lost ? "lost" : won ? "won" : (dispute.status === "under_review" ? "under_review" : "needs_response");
-
-            await withAdvisoryLock(`gift:${g.id}`, async () => {
-              if (lost) {
-                // Lost — the money is gone. Reverse exactly like a full refund:
-                // void the receipt, drop the ledger stamp + gift, recalc.
-                // FIX-309: all of it on the gift as it is once it is held, and in one transaction. Told twice at once, the
-                // second finds it gone; refunded in part, or its person merged, since the read above, it is that gift.
-                const seen = giftRows[0];
-                let g = null;
-                await withTransaction(async (client) => {
-                  const tx = (s, a) => queryTx(client, s, a);
-                  g = (await require("../../donors/manyGifts").holdWithPeople(tx, orgId, [seen.id])).gifts[0] || null;   // the person, then the gift, as a refund does
-                  if (!g) return;
-                  // BUILD-65 Part 7: a lost dispute can be WON BACK on appeal
-                  // (charge.dispute.funds_reinstated). Snapshot what we're about
-                  // to reverse — keyed on the payment_intent — so it can be
-                  // restored byte-for-byte instead of staying reversed forever.
-                  const [rcptToVoid] = await tx(
-                    "SELECT id FROM receipts WHERE gift_id=$1 AND org_id=$2 AND type='gift' AND voided_at IS NULL", [g.id, orgId]);
-                  await runTx(client,
-                    `INSERT INTO dispute_reversals (id,org_id,stripe_payment_id,dispute_id,gift_snapshot,receipt_id)
-                     VALUES ($1,$2,$3,$4,$5,$6)
-                     ON CONFLICT (org_id, stripe_payment_id) DO UPDATE
-                       SET gift_snapshot=EXCLUDED.gift_snapshot, receipt_id=EXCLUDED.receipt_id, dispute_id=EXCLUDED.dispute_id, created_at=NOW()`,
-                    [newId("drev"), orgId, piId, dispute.id, JSON.stringify(g), rcptToVoid?.id || null]);
-                  // QBO-2 item 3: the money went back, so QuickBooks hears of it as a refund (server/qbo/entries.js).
-                  await require("../../donors/refundFacts").noteDisputeLost(client, { orgId, g, pi: piId, day: today });
-                  // FIX-61, FIX-309: its thank-you goes with it, first: whether it was thanked is read with its receipt still on it.
-                  await require("../../donors/giftRemoved").removing(client, orgId, g.id, { who: SYS_STRIPE, why: "the bank took the gift back" });
-                  await runTx(client,
-                    `UPDATE receipts SET voided_at=NOW(), void_reason='Gift lost to a Stripe dispute/chargeback', gift_id=NULL
-                     WHERE gift_id=$1 AND org_id=$2 AND type='gift' AND voided_at IS NULL`, [g.id, orgId]);
-                  await runTx(client, "UPDATE receipts SET gift_id=NULL WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
-                  await runTx(client, "UPDATE pledges SET fulfilled_gift_id=NULL, updated_at=NOW() WHERE fulfilled_gift_id=$1 AND org_id=$2", [g.id, orgId]);
-                  await runTx(client, "DELETE FROM fin_transactions WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
-                  await runTx(client, "DELETE FROM gifts WHERE id=$1 AND org_id=$2", [g.id, orgId]);
-                  if (g.donor_id) await require("../../../shared/numbers/donorTotals").recomputeStoredTotals((s, a) => runTx(client, s, a), orgId, [g.donor_id]);
-                });
-                if (!g) return console.log(`[stripe] dispute LOST ${dispute.id}: gift ${seen.id} is already gone, nothing to change`);
-                const lostAmt = (require("../../money/cents").storedCents(g.amount) || dispute.amount || 0) / 100;
-                if (g.pledge_id) await recalcPledgePayment(g.pledge_id, orgId).catch(() => {});
-                if (g.donor_id) await run("INSERT INTO interactions (id,org_id,donor_id,type,note,date) VALUES ($1,$2,$3,'note',$4,$5)",
-                  [newId("i"), orgId, g.donor_id, `Dispute LOST: $${lostAmt.toLocaleString()} online gift charged back via Stripe, gift reversed`, today]).catch(() => {});
-                console.log(`[stripe] dispute LOST ${dispute.id} — gift ${g.id} reversed ($${lostAmt})`);
-              } else {
-                // Created / updated / won — keep the gift, just track state.
-                const firstFlag = !g.disputed_at;
-                await run("UPDATE gifts SET disputed_at=COALESCE(disputed_at, NOW()), dispute_status=$1 WHERE id=$2 AND org_id=$3", [uiStatus, g.id, orgId]);
-                if (won && g.donor_id) {
-                  await run("INSERT INTO interactions (id,org_id,donor_id,type,note,date) VALUES ($1,$2,$3,'note',$4,$5)",
-                    [newId("i"), orgId, g.donor_id, `Dispute WON: $${amt.toLocaleString()} online gift dispute resolved in your favor, funds reinstated`, today]).catch(() => {});
-                } else if (firstFlag && event.type === "charge.dispute.created") {
-                  // LOUD: a high-priority staff task + a donor timeline note. A
-                  // dispute has a Stripe response deadline; silence loses it by
-                  // default. (The day-view + Finance surface disputed gifts too.)
-                  const due = orgToday(await orgTz(orgId), dispute.evidence_details?.due_by ? new Date(dispute.evidence_details.due_by * 1000) : new Date(Date.now() + 7 * 86400000));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
-                  await run("INSERT INTO tasks (id,org_id,title,priority,done,due,donor_id,created_by,created_by_name) VALUES ($1,$2,$3,'high',0,$4,$5,$6,$7)",
-                    [newId("t"), orgId, `Payment disputed, $${amt.toLocaleString()} charged back${dispute.reason ? " (" + String(dispute.reason).replace(/_/g, " ") + ")" : ""}. Respond in Stripe before ${due} or the funds are lost.`, due, g.donor_id || null, SYS_STRIPE.id, SYS_STRIPE.name]).catch(() => {});
-                  if (g.donor_id) {
-                    await run("INSERT INTO interactions (id,org_id,donor_id,type,note,date) VALUES ($1,$2,$3,'note',$4,$5)",
-                      [newId("i"), orgId, g.donor_id, `Dispute opened: $${amt.toLocaleString()} online gift was disputed via the donor's bank${dispute.reason ? " (" + String(dispute.reason).replace(/_/g, " ") + ")" : ""}: respond in Stripe`, today]).catch(() => {});
-                  }
-                  console.log(`[stripe] dispute CREATED ${dispute.id} — gift ${g.id} flagged + staff task ($${amt})`);
-                }
-              }
-            });
-          }
-        }
-      }
-    }
-
-    // ── BUILD-65 Part 7 — a dispute WON BACK on appeal (funds reinstated) ────
-    // The full lifecycle, not just the loss: charge.dispute.funds_reinstated
-    // means Stripe returned the money. If the gift is still live (a clean win),
-    // just mark it won. If it was REVERSED by an earlier lost close, RESTORE it
-    // byte-for-byte from the reversal snapshot — gift row, ledger stamp, receipt
-    // — so the ledger isn't short and the donor's history isn't wrong forever.
-    // Idempotent: a redelivery finds the gift already present and no-ops.
-    if (event.type === "charge.dispute.funds_reinstated") {
-      const dispute = event.data.object;
-      const accountId = event.account;
-      const piId = dispute.payment_intent || null;
-      if (piId && accountId) {
-        const orgRow = await query("SELECT id FROM orgs WHERE stripe_account_id=$1", [accountId]);
-        if (orgRow.length) {
-          const orgId = orgRow[0].id;
-          const today = orgToday(await orgTz(orgId)); // ORG_TZ_SEAM_OK (BUILD-75)
-          const live = await query("SELECT id, donor_id, dispute_status, amount FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2", [orgId, piId]);
-          if (live.length) {
-            // Never reversed — a clean win. Just record the outcome.
-            const g = live[0];
-            await withAdvisoryLock(`gift:${g.id}`, async () => {
-              if (g.dispute_status !== "won") {
-                await run("UPDATE gifts SET dispute_status='won', disputed_at=COALESCE(disputed_at,NOW()) WHERE id=$1 AND org_id=$2", [g.id, orgId]);
-                if (g.donor_id) await run("INSERT INTO interactions (id,org_id,donor_id,type,note,date) VALUES ($1,$2,$3,'note',$4,$5)",
-                  [newId("i"), orgId, g.donor_id, `Dispute WON: $${(parseFloat(g.amount) || 0).toLocaleString()} online gift dispute resolved in your favor, funds reinstated`, today]).catch(() => {});
-              }
-            });
-            console.log(`[stripe] dispute funds_reinstated ${dispute.id} — gift ${g.id} kept, marked won`);
-          } else {
-            // Reversed by an earlier loss — restore from the snapshot.
-            const [rev] = await query("SELECT * FROM dispute_reversals WHERE org_id=$1 AND stripe_payment_id=$2", [orgId, piId]);
-            if (rev) {
-              const snap = typeof rev.gift_snapshot === "string" ? JSON.parse(rev.gift_snapshot) : rev.gift_snapshot;
-              await withAdvisoryLock(`gift:${snap.id}`, async () => {
-                if ((await query("SELECT id FROM gifts WHERE id=$1", [snap.id])).length) return; // already restored
-                snap.dispute_status = "won";
-                // Re-insert the gift verbatim (every column the reversal froze), and its ledger line with it (FIX-97).
-                await putGiftBack(orgId, snap, SYS_STRIPE);
-                // QBO-2: the money came back, so it is not a refund any more.
-                await require("../../donors/refundFacts").disputeReversed(orgId, snap.id);
-                // FIX-170: its fund may have been merged since. It joins that merge, and its Undo, as if it had never left.
-                await require("../../core/splitFunds").cameBack(orgId, snap.id)
-                  .catch(e => { console.error("[stripe] reinstated gift's fund:", e.message); return require("../../core/keptFund").settle(orgId, snap.id, [snap.fund_id]); });
-                // Un-void + re-link the receipt that was voided on the loss.
-                if (rev.receipt_id) await run("UPDATE receipts SET voided_at=NULL, void_reason=NULL, gift_id=$1 WHERE id=$2 AND org_id=$3", [snap.id, rev.receipt_id, orgId]).catch(() => {});
-                // Reopen the pledge link if this gift fulfilled one.
-                if (snap.pledge_id) {
-                  await run("UPDATE pledges SET fulfilled_gift_id=$1, updated_at=NOW() WHERE id=$2 AND org_id=$3", [snap.id, snap.pledge_id, orgId]).catch(() => {});
-                  await recalcPledgePayment(snap.pledge_id, orgId).catch(() => {});
-                }
-                if (snap.donor_id) {
-                  await recalcDonorSummary(snap.donor_id, orgId);
-                  await run("INSERT INTO interactions (id,org_id,donor_id,type,note,date) VALUES ($1,$2,$3,'note',$4,$5)",
-                    [newId("i"), orgId, snap.donor_id, `Dispute WON on appeal: $${(parseFloat(snap.amount) || 0).toLocaleString()} online gift reinstated: the reversed gift, ledger entry and receipt were restored`, today]).catch(() => {});
-                }
-                await run("DELETE FROM dispute_reversals WHERE org_id=$1 AND stripe_payment_id=$2", [orgId, piId]);
-                console.log(`[stripe] dispute funds_reinstated ${dispute.id} — gift ${snap.id} RESTORED ($${snap.amount})`);
-              });
-            } else {
-              console.error(`[stripe] dispute funds_reinstated for ${piId} but no gift and no reversal snapshot — manual review needed`);
-            }
-          }
-        }
-      }
-    }
+  if (!(event.type === "charge.dispute.created" || event.type === "charge.dispute.updated" || event.type === "charge.dispute.closed"
+    || event.type === "charge.dispute.funds_reinstated")) return;
+  const told = event.data.object, accountId = event.account, piId = told.payment_intent || null;
+  if (!piId || !accountId) return;
+  const [org] = await query("SELECT id FROM orgs WHERE stripe_account_id=$1", [accountId]);
+  if (!org) return;
+  const orgId = org.id, found = await onPayment(orgId, piId);
+  if (!found.giftId) return console.log(`[stripe] dispute ${told.id}: no gift here on ${piId}, nothing to change`);
+  await withAdvisoryLock(`gift:${found.giftId}`, async () => {
+    const asked = await readBack(told.id, accountId);
+    if (!asked) return console.error(`[stripe] dispute ${told.id}: Stripe knows of no such dispute, nothing was changed`);
+    const now = await onPayment(orgId, piId), day = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK (BUILD-75)
+    if (!now.giftId) return;
+    // A gift an older build deleted: back first, with the loss it was deleted for, whichever dispute this message is about.
+    const first = now.old && now.old.dispute_id && now.old.dispute_id !== told.id ? await readBack(now.old.dispute_id, accountId) : null;
+    if (now.old) await restoreOld(orgId, piId, now.old);
+    for (const dispute of [first, asked]) if (dispute) await oneDispute({ orgId, giftId: now.giftId, piId, dispute, day, opened: event.type === "charge.dispute.created" && dispute === asked });
+  });
 }
-// FIX-309: a lost one that couldn't be written down, from its first read on, is asked for again (index.js answers 500), as a
-// refund is. Told again after it was saved, it finds the gift gone and writes nothing.
-const lostAskedAgain = (event, res) => disputeEvents(event, res).catch(e => {
-  if (event.data.object.status === "lost") e.tellAgain = true;
-  throw e;
-});
-return { disputeEvents: lostAskedAgain };
+// The gift on a payment: { giftId, old }. `old` is what an older build kept of one it deleted, until that is all put back.
+async function onPayment(orgId, piId) {
+  const [g] = await query("SELECT id FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2", [orgId, piId]);
+  const [old] = await query("SELECT * FROM dispute_reversals WHERE org_id=$1 AND stripe_payment_id=$2", [orgId, piId]);
+  const snap = old && (typeof old.gift_snapshot === "string" ? JSON.parse(old.gift_snapshot) : old.gift_snapshot);
+  return { giftId: (g && g.id) || (snap && snap.id) || null, old: snap && snap.id ? { ...old, snap } : null };
+}
+// The dispute as Stripe has it now, its charge with it. null when Stripe says there is none; it throws when Stripe didn't answer.
+const readBack = (id, accountId) => reads.disputes.retrieve(id, { expand: ["charge"] }, { stripeAccount: accountId })
+  .catch(e => { if (saidNobody(e)) return null; throw e; });
+
+async function oneDispute({ orgId, giftId, piId, dispute, day, opened }) {
+  // Refunds first: one Stripe made that Steward hasn't heard of yet is not the bank's. And once more after, for one that had no
+  // room while an older answer stood.
+  const ch = dispute.charge && typeof dispute.charge === "object" ? { ...dispute.charge, payment_intent: piId } : null;
+  const refunds = async () => ch && Number(ch.amount_refunded) > 0 && refundsOnFile({ orgId, giftId, ch });
+  await refunds();
+  let s = await settle(ctx, { orgId, giftId, dispute, day, who: SYS_STRIPE });
+  if (!s.gone && await refunds()) s = { ...await settle(ctx, { orgId, giftId, dispute, day, who: SYS_STRIPE }), tookBack: s.tookBack, thanks: s.thanks, receipt: s.receipt };
+  if (s.gone) return console.log(`[stripe] dispute ${dispute.id}: gift ${giftId} is no longer on file, nothing to change`);
+  const [g] = await query("SELECT id, donor_id, disputed_at FROM gifts WHERE id=$1 AND org_id=$2", [giftId, orgId]);
+  if (!g) return;
+  const say = (key, note) => g.donor_id && run("INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES ($1,$2,$3,'note',$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING",
+    [idFor("i", orgId, dispute.id, key), orgId, g.donor_id, note, day, SYS_STRIPE.id, SYS_STRIPE.name]);
+  if (isOpen(dispute)) {
+    if (opened || !g.disputed_at) await askStaff({ orgId, g, dispute, s, say });
+  } else await say(s.lost > 0 ? `lost:${s.lost}` : "won", lineOf(s));
+  // Last, so a message that failed on the way is still one to answer when it is told again. A loss that stands keeps its word.
+  const word = !isOpen(dispute) ? "won" : dispute.status === "under_review" ? "under_review" : "needs_response";
+  await run(`UPDATE gifts SET disputed_at=COALESCE(disputed_at, NOW()), dispute_status=COALESCE(${LOSS_STATUS("gifts")}, $1) WHERE id=$2 AND org_id=$3`, [word, giftId, orgId]);
+  console.log(`[stripe] dispute ${dispute.id} is ${dispute.status}: gift ${giftId}, ${usd(s.lost)} held by the bank for good`);
+}
+// LOUD: a high-priority staff task and a donor timeline note. A dispute has a Stripe response deadline; silence loses it by
+// default. (The day-view + Finance surface disputed gifts too.)
+async function askStaff({ orgId, g, dispute, s, say }) {
+  const due = orgToday(await orgTz(orgId), dispute.evidence_details?.due_by ? new Date(dispute.evidence_details.due_by * 1000) : new Date(Date.now() + 7 * 86400000));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
+  const asked = Math.round(Number(dispute.amount) || 0), amt = usd(asked > 0 ? Math.min(asked, s.giftC) : s.giftC), why = dispute.reason ? ` (${String(dispute.reason).replace(/_/g, " ")})` : "";
+  await run("INSERT INTO tasks (id,org_id,title,priority,done,due,donor_id,created_by,created_by_name) VALUES ($1,$2,$3,'high',0,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING",
+    [idFor("t", orgId, dispute.id), orgId, `Payment disputed, ${amt} charged back${why}. Respond in Stripe before ${due} or the funds are lost.`, due, g.donor_id || null, SYS_STRIPE.id, SYS_STRIPE.name]);
+  await say("opened", `Dispute opened: ${amt} online gift was disputed via the donor's bank${why}: respond in Stripe`);
+}
+
+// Puts back a gift an older build deleted on a loss, as its copy froze it, on the person it belongs to now. Each step may have been
+// done by a try before this one; the copy goes last, so one that stopped on the way is finished the next time it is told.
+async function restoreOld(orgId, piId, { snap, receipt_id: receiptId }) {
+  const donorId = snap.donor_id ? (await require("../../donors/manyGifts").keptPeople(query, orgId, [snap.donor_id])).get(snap.donor_id) || snap.donor_id : null;   // FIX-249: merged since
+  await putGiftBack(orgId, { ...snap, donor_id: donorId }, SYS_STRIPE);   // every column the copy froze, and its ledger line with it (FIX-97)
+  await require("../../donors/refundFacts").disputeReversed(orgId, snap.id);   // QBO-2: what the bank holds is said by its row now
+  // FIX-170: its fund may have been merged since. It joins that merge, and its Undo, as if it had never left.
+  await require("../../core/splitFunds").cameBack(orgId, snap.id)
+    .catch(e => { console.error("[stripe] reinstated gift's fund:", e.message); return require("../../core/keptFund").settle(orgId, snap.id, [snap.fund_id]); });
+  if (receiptId) await run("UPDATE receipts SET voided_at=NULL, void_reason=NULL, gift_id=$1 WHERE id=$2 AND org_id=$3 AND gift_id IS NULL", [snap.id, receiptId, orgId]);
+  if (snap.pledge_id) {
+    await run("UPDATE pledges SET fulfilled_gift_id=$1, updated_at=NOW() WHERE id=$2 AND org_id=$3", [snap.id, snap.pledge_id, orgId]);
+    await recalcPledgePayment(snap.pledge_id, orgId).catch(() => {});
+  }
+  if (donorId) await recalcDonorSummary(donorId, orgId);
+  await run("DELETE FROM dispute_reversals WHERE org_id=$1 AND stripe_payment_id=$2", [orgId, piId]);
+  console.log(`[stripe] gift ${snap.id} is back on file: an older build had deleted it for a lost dispute`);
+}
+return { disputeEvents };
 }
 
 module.exports = {

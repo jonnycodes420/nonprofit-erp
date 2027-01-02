@@ -30,7 +30,7 @@ async function openThanks(db, orgId, giftId) {
 }
 
 // After the refund row is written and its header begun. Answers { cancelled, noted, sentence }.
-async function onRefund(db, { orgId, g, refundId, cents, full, leftCents, day, who }) {
+async function onRefund(db, { orgId, g, refundId, cents, full, leftCents, day, who, dispute = false }) {
   if (!refundId) return { cancelled: 0, noted: 0, sentence: "" };
   const parent = { orgId, kind: "refund", id: refundId, donorId: g.donor_id, who };
   const { tasks, threads } = await openThanks(db, orgId, g.id);
@@ -49,12 +49,12 @@ async function onRefund(db, { orgId, g, refundId, cents, full, leftCents, day, w
     const n = tasks.length || threads.length;
     return { cancelled: n, noted: 0, sentence: n === 1 ? "Its thank-you task is cancelled." : `Its ${n} thank-you tasks are cancelled.` };
   }
-  const note = `Partly refunded: ${usd(cents)} of the ${usd(giftC)} gift on ${dayWords(day)}. The thank-you still stands for ${usd(leftCents)}.`;
+  const note = `${dispute ? "Partly taken back by the bank" : "Partly refunded"}: ${usd(cents)} of the ${usd(giftC)} gift on ${dayWords(day)}. The thank-you still stands for ${usd(leftCents)}.`;
   for (const t of tasks) {
     await WE.record(db, parent, { kind: "task_noted", table: "tasks", rowId: t.id, before: { notes: t.notes == null ? null : t.notes } });
     await db.run("UPDATE tasks SET notes = ?, updated_at = NOW() WHERE id=? AND org_id=?", [[t.notes, note].filter(Boolean).join("\n"), t.id, orgId]);
   }
-  return { cancelled: 0, noted: tasks.length, sentence: tasks.length ? "Its thank-you task stays, and says the gift was partly refunded." : "" };
+  return { cancelled: 0, noted: tasks.length, sentence: tasks.length ? `Its thank-you task stays, and says ${dispute ? "what the bank took back" : "the gift was partly refunded"}.` : "" };
 }
 
 module.exports = { onRefund, openThanks };

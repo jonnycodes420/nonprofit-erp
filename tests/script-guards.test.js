@@ -576,6 +576,7 @@ const PROD_READONLY = [
   "fix312-misspelled-papers-readonly",
   // FIX-205: counts, by org, refunds that may be written down twice; counts and (with --ids) gift ids, one READ ONLY transaction, no --apply.
   "fix205-doubled-refunds-readonly",
+  "fix207-disputes-readonly",
   // FIX-261: counts, by org, the people Drift stops or starts listing once a refund, a returned gift and a credit row are no gifts; counts only, READ ONLY session, no --apply.
   "fix261-who-moves-readonly",
   // FIX-204: reads every connected giving source's payments again and counts gifts saved a day out; provider ids, counts and dollars, READ ONLY session, no --apply.
@@ -638,6 +639,8 @@ const PROD_READONLY = [
   "fix215-public-totals-readonly",
   // FIX-251: counts, by org, what was saved on somebody after they were merged away or put in the Trash, and merges whose Undo would fail; READ ONLY, no --apply.
   "fix251-saved-on-merged-readonly",
+  // FIX-275: counts, by org, merges undone out of order before the fix, and edits an Undo lost; no names, no amounts, READ ONLY transaction, no --apply.
+  "fix275-merges-undone-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.

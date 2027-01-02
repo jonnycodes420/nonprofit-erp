@@ -10,8 +10,9 @@
 //     and a LOUD high-priority staff task is created. NOT reversed (the money
 //     is only held; the org may win). Idempotent.
 //   • charge.dispute.closed / won — flag → won, gift kept, funds reinstated note.
-//   • charge.dispute.closed / lost — reversed exactly like a full refund
-//     (receipt voided, ledger stamp + gift removed, donor total recalced).
+//   • charge.dispute.closed / lost — FIX-207: the gift stays, and what the bank took is a
+//     row under it (receipt voided, the books and the donor total down by it).
+//   • Steward asks Stripe what each dispute is now, so a stand-in answers (lib/disputeStand.js).
 
 const { ok, summary, q, closeDb, BASE, api, login } = require("./helpers");
 const crypto = require("crypto");
@@ -23,7 +24,9 @@ const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 const uniq = () => Math.random().toString(36).slice(2, 8);
 const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
 
+let stripe;   // the stand-in: it says of a dispute what the last message about it said
 function signAndSend(type, object, account) {
+  stripe.put(object);
   const payload = JSON.stringify({ id: "evt_" + uniq(), type, account, data: { object } });
   const t = Math.floor(testNow() / 1000);
   const sig = crypto.createHmac("sha256", WEBHOOK_SECRET).update(`${t}.${payload}`).digest("hex");
@@ -51,6 +54,7 @@ async function seedGift(orgId, donorId, piId, amount) {
 
 (async () => {
   console.log("stripe-disputes (BUILD-58 Part 3)");
+  stripe = await require("./lib/disputeStand").start();
 
   // ── the recorded real dispute payload is the fixture ─────────────────────
   const fixPath = path.join(__dirname, "fixtures", "external", "stripe-charge.dispute.created.json");
@@ -74,13 +78,15 @@ async function seedGift(orgId, donorId, piId, amount) {
   const donorId = "d_disp_" + uniq();
   await q(`INSERT INTO donors (id,org_id,name,email,total_giving,gift_count) VALUES ($1,$2,'Dispute Donor','dd@x.org',0,0)`, [donorId, orgId]);
 
-  const useShape = (piId, over = {}) => ({ ...disputeShape, id: "dp_" + uniq(), payment_intent: piId, charge: "ch_" + uniq(), ...over });
+  // The dispute as Stripe has it: one for each payment, for `dollars`, and the money back in hand when it is won after a loss.
+  const useShape = (piId, dollars, over = {}) => ({ ...disputeShape, id: "dp_" + piId, payment_intent: piId, charge: "ch_" + piId, amount: dollars * 100,
+    balance_transactions: [{ ...disputeShape.balance_transactions[0], amount: -dollars * 100 }], ...over });
 
   // ── §1 created → flag + LOUD task, no reversal ───────────────────────────
   console.log("\n§1 dispute.created flags loudly, reverses nothing");
   const pi1 = "pi_disp_" + uniq();
   const gift1 = await seedGift(orgId, donorId, pi1, 95);
-  await signAndSend("charge.dispute.created", useShape(pi1, { status: "needs_response", reason: "fraudulent" }), acctId);
+  await signAndSend("charge.dispute.created", useShape(pi1, 95, { status: "needs_response", reason: "fraudulent" }), acctId);
   await settle();
   {
     const [g] = await q(`SELECT disputed_at, dispute_status FROM gifts WHERE id=$1`, [gift1]);
@@ -95,8 +101,8 @@ async function seedGift(orgId, donorId, piId, amount) {
 
   // ── §2 created is idempotent (redelivery / update) ───────────────────────
   console.log("\n§2 idempotent under redelivery");
-  await signAndSend("charge.dispute.created", useShape(pi1, { status: "needs_response" }), acctId);
-  await signAndSend("charge.dispute.updated", useShape(pi1, { status: "under_review" }), acctId);
+  await signAndSend("charge.dispute.created", useShape(pi1, 95, { status: "needs_response" }), acctId);
+  await signAndSend("charge.dispute.updated", useShape(pi1, 95, { status: "under_review" }), acctId);
   await settle();
   {
     const tasks = await q(`SELECT id FROM tasks WHERE org_id=$1 AND title ILIKE '%disput%'`, [orgId]);
@@ -107,7 +113,7 @@ async function seedGift(orgId, donorId, piId, amount) {
 
   // ── §3 closed / won → flag cleared to won, gift kept ─────────────────────
   console.log("\n§3 dispute won keeps the gift");
-  await signAndSend("charge.dispute.closed", useShape(pi1, { status: "won" }), acctId);
+  await signAndSend("charge.dispute.closed", useShape(pi1, 95, { status: "won" }), acctId);
   await settle();
   {
     const [g] = await q(`SELECT dispute_status FROM gifts WHERE id=$1`, [gift1]);
@@ -121,15 +127,16 @@ async function seedGift(orgId, donorId, piId, amount) {
   const pi2 = "pi_disp_" + uniq();
   const gift2 = await seedGift(orgId, donorId, pi2, 120);
   const [{ total_giving: beforeTotal }] = await q(`SELECT total_giving FROM donors WHERE id=$1`, [donorId]);
-  await signAndSend("charge.dispute.created", useShape(pi2, { status: "needs_response" }), acctId);
+  await signAndSend("charge.dispute.created", useShape(pi2, 120, { status: "needs_response" }), acctId);
   await settle();
-  await signAndSend("charge.dispute.closed", useShape(pi2, { status: "lost" }), acctId);
+  await signAndSend("charge.dispute.closed", useShape(pi2, 120, { status: "lost" }), acctId);
   await settle();
   {
-    const g = await q(`SELECT id FROM gifts WHERE id=$1`, [gift2]);
-    ok("lost: the gift row is deleted (reversed)", g.length === 0, g.length);
-    const stamps = await q(`SELECT id FROM fin_transactions WHERE gift_id=$1`, [gift2]);
-    ok("lost: its ledger stamp is removed", stamps.length === 0, stamps.length);
+    const g = await q(`SELECT id, amount::float AS amount, refund_of, dispute_status, external_id, created_by FROM gifts WHERE id=$1 OR refund_of=$1 ORDER BY amount DESC`, [gift2]);
+    ok("lost: the gift stays, and what the bank took is a row under it, named after the dispute", g.length === 2 && g[0].id === gift2 && g[0].amount === 120 && g[0].dispute_status === "lost"
+      && g[1].amount === -120 && g[1].external_id === `dispute:dp_${pi2}` && g[1].created_by === "system:stripe-webhook", g);
+    const [stamps] = await q(`SELECT COUNT(*)::int AS n, SUM(amount)::float AS left FROM fin_transactions WHERE gift_id = ANY($1::text[])`, [g.map(x => x.id)]);
+    ok("lost: the books have both, and they come to $0", stamps.n === 2 && stamps.left === 0, stamps);
     const rcpt = await q(`SELECT voided_at, void_reason FROM receipts WHERE org_id=$1 AND void_reason ILIKE '%dispute%'`, [orgId]);
     ok("lost: the receipt was voided (chargeback reason)", rcpt.length === 1 && rcpt[0].voided_at != null, rcpt);
     const [{ total_giving: afterTotal }] = await q(`SELECT total_giving FROM donors WHERE id=$1`, [donorId]);
@@ -145,20 +152,20 @@ async function seedGift(orgId, donorId, piId, amount) {
   const gift3 = await seedGift(orgId, donorId, pi3, 300);
   const [rcpt3] = await q(`SELECT id, receipt_number, amount FROM receipts WHERE gift_id=$1 AND type='gift'`, [gift3]);
   const [{ total_giving: base3 }] = await q(`SELECT total_giving FROM donors WHERE id=$1`, [donorId]);
-  await signAndSend("charge.dispute.created", useShape(pi3, { status: "needs_response" }), acctId);
+  await signAndSend("charge.dispute.created", useShape(pi3, 300, { status: "needs_response" }), acctId);
   await settle();
-  await signAndSend("charge.dispute.closed", useShape(pi3, { status: "lost" }), acctId);
+  await signAndSend("charge.dispute.closed", useShape(pi3, 300, { status: "lost" }), acctId);
   await settle();
   {
-    const g = await q(`SELECT id FROM gifts WHERE id=$1`, [gift3]);
-    ok("reinstate-setup: gift reversed on the loss", g.length === 0, g.length);
+    const [g] = await q(`SELECT refunded_in_full FROM gifts WHERE id=$1`, [gift3]);
+    ok("reinstate-setup: nothing of the gift is left after the loss", g && g.refunded_in_full === true, g);
   }
   // Now the org appeals and wins — Stripe returns the money.
-  await signAndSend("charge.dispute.funds_reinstated", useShape(pi3, { status: "won" }), acctId);
+  await signAndSend("charge.dispute.funds_reinstated", useShape(pi3, 300, { status: "won" }), acctId);
   await settle();
   {
     const [g] = await q(`SELECT id, amount, dispute_status FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2`, [orgId, pi3]);
-    ok("reinstated: the gift row is restored", !!g, g);
+    ok("reinstated: the gift counts in full, with no row under it", !!g && !(await q("SELECT 1 FROM gifts WHERE refund_of=$1", [g.id])).length, g);
     ok("reinstated: dispute_status=won", g?.dispute_status === "won", g?.dispute_status);
     const stamps = await q(`SELECT id FROM fin_transactions WHERE org_id=$1 AND gift_id=$2`, [orgId, g?.id]);
     ok("reinstated: the ledger stamp is back (one)", stamps.length === 1, stamps.length);
@@ -170,11 +177,11 @@ async function seedGift(orgId, donorId, piId, amount) {
     ok("reinstated: the receipt keeps its ORIGINAL number", rc && rc.receipt_number === rcpt3.receipt_number, { was: rcpt3.receipt_number, now: rc?.receipt_number });
     const [{ total_giving: after3 }] = await q(`SELECT total_giving FROM donors WHERE id=$1`, [donorId]);
     ok("reinstated: donor total is whole again", Number(after3) === Number(base3), { base3, after3 });
-    const notes = await q(`SELECT id FROM interactions WHERE donor_id=$1 AND note ILIKE '%reinstat%'`, [donorId]);
+    const notes = await q(`SELECT id FROM interactions WHERE donor_id=$1 AND note ILIKE 'Dispute won: the bank returned $300%'`, [donorId]);
     ok("reinstated: a restoration note recorded", notes.length >= 1, notes.length);
   }
   // idempotent: a redelivered funds_reinstated makes no second gift/stamp
-  await signAndSend("charge.dispute.funds_reinstated", useShape(pi3, { status: "won" }), acctId);
+  await signAndSend("charge.dispute.funds_reinstated", useShape(pi3, 300, { status: "won" }), acctId);
   await settle();
   {
     const g = await q(`SELECT id FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2`, [orgId, pi3]);
@@ -218,7 +225,12 @@ async function seedGift(orgId, donorId, piId, amount) {
 
   // ── §7 FIX-309: a gift Stripe took back asks for no thank-you (tests/lib/fix309Checks.js) ──
   console.log("\n§7 FIX-309: a gift given back in Stripe, or lost to a dispute, takes its thank-you with it");
-  await require("./lib/fix309Checks").fix309({ ok, q, api, login, base: BASE, secret: WEBHOOK_SECRET });
+  await require("./lib/fix309Checks").fix309({ ok, q, api, login, base: BASE, secret: WEBHOOK_SECRET, stripe });
+
+  // ── §8 FIX-207: exactly what the bank took comes off, once, and comes back if it gives it back (tests/lib/fix207Checks.js) ──
+  console.log("\n§8 FIX-207: what the bank took");
+  await require("./lib/fix207Checks").fix207({ ok, q, api, login, base: BASE, secret: WEBHOOK_SECRET, stripe });
+  await stripe.stop();
 
   // cleanup
   for (const t of ["dispute_reversals", "fin_transactions", "receipts", "tasks", "interactions", "gifts", "budgets", "accounts", "fin_funds", "donors"])

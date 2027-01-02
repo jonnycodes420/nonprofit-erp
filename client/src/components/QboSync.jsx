@@ -376,6 +376,8 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
             style={{ ...btn(true), marginLeft: "auto" }} onClick={() => sync({ all: true })}>Sync all</button>}
         </div>
         {p.notSent && <div data-testid="qbo-not-sent" style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginTop: 2 }}>{p.notSent}</div>}
+        {p.slept && <div data-testid="qbo-pending-slept" style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, marginTop: 8, padding: "9px 12px", borderLeft: "3px solid " + T.brassText, background: T.bg2, borderRadius: 6 }}>
+          {p.slept.count > 0 && <Figure variant="inline" figureKey="qbo-pending-slept" value={p.slept.count} label={p.slept.label} definition={p.slept.definition} source={p.slept.source} />} {p.slept.sentence}</div>}
         {p.undated && p.undated.sentence && <div data-testid="qbo-pending-undated" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{p.undated.sentence}</div>}
         {/* FIX-296 item 7: with one deposit for each payout, what waits says what it waits for. */}
         {(p.waitsFor || []).map(w => <div key={w.key} data-testid="qbo-waits-for" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>{w.sentence}

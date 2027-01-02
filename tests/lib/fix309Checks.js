@@ -10,7 +10,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, ms = 15000) => { for (const t = performance.now(); performance.now() - t < ms; await sleep(50)) { const v = await f(); if (v) return v; } return null; };
 const GIVEN = "The thank-you for this gift was cancelled: the gift was given back.", BANK = "The thank-you for this gift was cancelled: the bank took the gift back.";
 
-async function fix309({ ok, q, api, login, base, secret }) {
+async function fix309({ ok, q, api, login, base, secret, stripe }) {
   const tag = crypto.randomBytes(3).toString("hex"), ORG = `org_fix309_${tag}`, ACCT = `acct_${ORG}`;
   const one = async (s, p) => (await q(s, p))[0] || null;
   let n = 0;
@@ -23,7 +23,7 @@ async function fix309({ ok, q, api, login, base, secret }) {
     return fetch(`${base}/stripe/webhook`, { method: "POST", body: payload, headers: { "Content-Type": "application/json", "stripe-signature": `t=${t},v1=${crypto.createHmac("sha256", secret).update(`${t}.${payload}`).digest("hex")}` } }).then(r => r.status);
   };
   const back = (g, cents = 12000) => post("charge.refunded", { id: `ch_${g.id}`, object: "charge", payment_intent: g.pi, amount: 12000, amount_refunded: cents });
-  const dispute = (g, status) => post(status === "lost" ? "charge.dispute.closed" : "charge.dispute.created", { id: `dp_${g.id}`, object: "dispute", payment_intent: g.pi, charge: `ch_${g.id}`, status, reason: "fraudulent", amount: 12000 });
+  const dispute = (g, status) => post(status === "lost" ? "charge.dispute.closed" : status === "won" ? "charge.dispute.funds_reinstated" : "charge.dispute.created", stripe.put({ id: `dp_${g.id}`, object: "dispute", payment_intent: g.pi, charge: `ch_${g.id}`, status, reason: "fraudulent", amount: 12000 }));
   const person = async (name, more = {}) => (await api("POST", "/donors", tok, { name, email: `${name.toLowerCase().replace(/\W+/g, ".")}.${++n}@giver.test`, ...more })).body.id;
   const gift = async (d, day = 0, amount = 120) => {
     const r = await api("POST", `/donors/${d}/gifts`, tok, { amount, date: dayOffset(day), paymentMethod: "Card", idempotencyKey: `${tag}${++n}` }), id = (r.body.gift || r.body).id, pi = `pi_${id}`;
@@ -35,7 +35,8 @@ async function fix309({ ok, q, api, login, base, secret }) {
   const step = d => one("SELECT * FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL", [ORG, d]);
   const open = d => q("SELECT id, title, source_gift_id FROM tasks WHERE org_id=$1 AND donor_id=$2 AND voided_at IS NULL AND COALESCE(done,0)=0 AND title NOT LIKE 'Payment disputed%'", [ORG, d]);
   const lines = async d => (await q("SELECT note, created_by, logged_by_name FROM interactions WHERE org_id=$1 AND donor_id=$2 AND (note LIKE '%thank-you for this gift%' OR note LIKE '%this gift started%') ORDER BY created_at", [ORG, d]));
-  const gone = async g => !(await one("SELECT 1 FROM gifts WHERE id=$1", [g.id]));
+  // Nothing of it is left: a refund in full in Stripe or a delete takes the row away; a lost dispute leaves it, with what the bank took under it (FIX-207).
+  const gone = async g => !(await one("SELECT 1 FROM gifts x WHERE x.id=$1 AND NOT (x.refunded_in_full AND x.dispute_status='lost' AND (SELECT SUM(amount) FROM gifts y WHERE y.id=x.id OR y.refund_of=x.id) = 0)", [g.id]));
   const see = async g => ({ gone: await gone(g), step: await step(g.d), tasks: await open(g.d), lines: await lines(g.d) });
   const quiet = (r, line) => r.gone && !r.step && !r.tasks.length && r.lines.length === (line ? 1 : 0) && (!line || (r.lines[0].note === line && r.lines[0].created_by === "system:stripe-webhook" && !!r.lines[0].logged_by_name));
   const asked = async g => !!(await step(g.d)) && (await open(g.d)).length === 1;
@@ -56,8 +57,8 @@ async function fix309({ ok, q, api, login, base, secret }) {
       const calls = await fn(at); await c.query("SELECT pg_advisory_unlock(hashtext($1))", [key]); return await Promise.all(calls);
     } finally { await c.end(); }
   };
-  const money = async (g, d) => ({ ...(await one("SELECT COALESCE(SUM(cents),0)::float/100 AS back, COUNT(*)::int AS facts FROM gift_refund_facts WHERE org_id=$1 AND gift_id=$2 AND reversed_at IS NULL", [ORG, g.id])),
-    said: (await one("SELECT COUNT(*)::int n FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note LIKE 'Dispute LOST%'", [ORG, d])).n, total: Number((await one("SELECT total_giving t FROM donors WHERE id=$1", [d])).t) });
+  const money = async (g, d) => ({ ...(await one("SELECT COALESCE(SUM(c),0)::float/100 AS back, COUNT(*)::int AS facts FROM (SELECT cents AS c FROM gift_refund_facts WHERE org_id=$1 AND gift_id=$2 AND reversed_at IS NULL UNION ALL SELECT -amount*100 FROM gifts WHERE org_id=$1 AND refund_of=$2) z", [ORG, g.id])),
+    said: (await one("SELECT COUNT(*)::int n FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note LIKE 'Dispute lost%'", [ORG, d])).n, total: Number((await one("SELECT total_giving t FROM donors WHERE id=$1", [d])).t) });
 
   const cases = {
     async a() {
@@ -170,7 +171,7 @@ async function fix309({ ok, q, api, login, base, secret }) {
       const g = await gift(await person("Sam Reeve")), rc = await api("POST", `/gifts/${g.id}/receipt`, tok, { send: false });
       const a = await whileHeld(g, async at => { const x = [dispute(g, "lost"), dispute(g, "lost")]; await at(2); return x; }), r = await see(g), m = await money(g, g.d);
       ok("s a lost dispute told twice at once is taken off once: $120 back, one line, the person at $0", a.join() === "200,200" && quiet(r, BANK) && m.back === 120 && m.facts === 1 && m.said === 1 && m.total === 0, { a, m, r });
-      await post("charge.dispute.funds_reinstated", { id: `dp_${g.id}`, object: "dispute", payment_intent: g.pi, status: "won", amount: 12000 });
+      await dispute(g, "won");
       const rec = await q("SELECT voided_at, gift_id FROM receipts WHERE org_id=$1 AND donor_id=$2", [ORG, g.d]), m2 = await money(g, g.d);
       ok("s won back later: the gift is on file, its receipt stands, and nothing is refunded", rc.status < 300 && rec.length === 1 && !rec[0].voided_at && rec[0].gift_id === g.id && m2.back === 0 && m2.total === 120, { rc: rc.status, rec, m2 });
     },

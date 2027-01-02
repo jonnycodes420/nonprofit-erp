@@ -242,7 +242,7 @@ const trashRows = id => q("SELECT id, row_data->'__why' AS why, created_by, crea
   await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_tw2_since',$1,$2,15,'2026-12-27','card','system:stripe-webhook','Stripe')", [ORG, t2.old]);
   const n3 = await undo(m3), l3 = await row(t2.old);
   ok("but a gift given to it since the merge never goes to the Trash with it: that record stays", n3.status === 200 && !l3.deleted_at && Number(l3.total_giving) === 65 && (await trashRows(t2.old)).length === 0, { undo: n3.body, deleted: l3.deleted_at, total: l3.total_giving });
-  says("it stays, because money came in", n3, STAYS("money was added to it since the merge"));
+  says("it stays, because money came in", n3, `${STAYS("money was added to it since the merge")} Gifts recorded since stay on Rowan Tansy tw2.`);
   const plans = { "an offline plan": id => api("POST", `/donors/${id}/offline-plans`, tok, { amount: 25, frequency: "monthly", startDate: "2027-01-01" }),
     "a planned gift": id => q("INSERT INTO planned_gifts (id,org_id,donor_id,type,estimated_value,created_by,created_by_name) VALUES ('pg_137',$1,$2,'bequest',10000,'u_fix137','Test Admin')", [ORG, id]),
     "a gift dated and typed long before": id => q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name,created_at) VALUES ('g_137old',$1,$2,30,'2025-02-01','check','u_fix137','Test Admin',NOW() - INTERVAL '1 year')", [ORG, id]) };
@@ -255,12 +255,12 @@ const trashRows = id => q("SELECT id, row_data->'__why' AS why, created_by, crea
   await require("../shared/numbers/donorTotals").recomputeStoredTotals((s, a) => q(s, a), ORG, [third]);
   const m6 = await merge(t6.old, t6.now), m7 = await merge(t6.old, third), n6 = await undo(m6), l6 = await row(t6.old);
   ok("a third record merged into it since: it stays on file with that record's $5,000", m7.status === 201 && n6.status === 200 && !l6.deleted_at && Number(l6.total_giving) === 5050, { undo: n6.body, deleted: l6.deleted_at, total: l6.total_giving });
-  says("it stays, because the $5,000 another merge brought is money too", n6, STAYS("money was added to it since the merge"));
+  says("it stays, because another record was merged into it, and the one with the $5,000 is still merged", n6, `${STAYS("another record has been merged into it since")} Person third is still merged into Rowan Tansy tw6.`);
   const n7 = await undo(m7), l7 = await row(third);
   ok("and that second merge can still be undone, the $5,000 back where it was", n7.status === 200 && !l7.deleted_at && Number(l7.total_giving) === 5000 && Number((await row(t6.old)).total_giving) === 50, { undo: n7.body, third: l7.total_giving });
   const t7 = await twins("tw7"), empty = await person("emptythird"), m8 = await merge(t7.old, t7.now), m9 = await merge(t7.old, empty), n8 = await undo(m8), n9 = await undo(m9);
   ok("even when the third record had no money: its merge can be undone", n8.status === 200 && !(await row(t7.old)).deleted_at && n9.status === 200 && !(await row(empty)).deleted_at, { n8: n8.body, n9: n9.body });
-  says("it stays, because another record was merged into it", n8, STAYS("another record has been merged into it since"));
+  says("it stays, because another record was merged into it", n8, `${STAYS("another record has been merged into it since")} Person emptythird is still merged into Rowan Tansy tw7.`);
   const t4 = await twins("tw4"), m4 = await merge(t4.now, t4.old);
   await q("UPDATE donor_merges SET from_trash = jsonb_set(from_trash, '{deletedAt}', to_jsonb((NOW() - INTERVAL '45 days')::text)) WHERE id=$1", [m4.body.mergeId]).catch(() => {});
   const n4 = await undo(m4), l4 = await row(t4.old);

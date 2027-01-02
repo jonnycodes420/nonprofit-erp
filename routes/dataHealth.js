@@ -14,7 +14,8 @@
 //   GET  /data-health/bulk-preview         every high pair a bulk merge would take
 //   POST /data-health/bulk-merge           those pairs, after the preview, one confirm
 //   GET  /data-health/merges               merges that can still be undone (30 days)
-//   POST /data-health/merges/:id/undo      both records and every moved row, exactly
+//   POST /data-health/merges/:id/undo      both records and every moved row, in any order (FIX-275)
+//   POST /data-health/merges/:id/look      what that would do, with nothing saved
 //   GET  /data-health/addresses            proposed tidies, and the ones that can't be read
 //   POST /data-health/addresses/apply      staff approve, in bulk or one by one
 //   GET  /data-health/emails               bounced, invalid, typo domains, role addresses
@@ -690,9 +691,10 @@ async function mergePeople(orgId, keptId, mergedId, { choices = null, me, confid
   await recheckSoon(orgId, "merge");   // FIX-59
   return merged;
 }
-function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, fromTrash, since }) {
-  return withAdvisoryLock(`merge:${orgId}`, () => againIfStuck(() => withTransaction(async (raw) => {   // FIX-249
-    const client = require("../db").countedClient(raw);   // SPEED-2: TEST_MODE counts each statement; prod: the same client
+const mergeInTx = (orgId, keptId, mergedId, opts) => withAdvisoryLock(`merge:${orgId}`, () => againIfStuck(() =>   // FIX-249
+  withTransaction(raw => mergeOn(require("../db").countedClient(raw), orgId, keptId, mergedId, opts))));   // SPEED-2: TEST_MODE counts each statement; prod: the same client
+// `againId`: FIX-275, a merge being made again under its own id (server/dataHealth/mergeUndo.js).
+async function mergeOn(client, orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, fromTrash, since, againId = null }) {
     const { kept: keptJ, merged: mergedJ, back } = await TRASH.lockPair(require("../db"), client, { orgId, keptId, mergedId, fromTrash });   // FIX-137
     if (!keptJ || !mergedJ) { const e = new MergeRefused("One of these people is no longer on file."); e.status = 404; throw e; }
     const [keptCentsBefore, mergedCentsBefore] = await giftCentsTx(client, orgId, [keptId, mergedId]);   // SPEED-2: one statement for both
@@ -756,7 +758,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     if (kx || ox) vals.external_donor_ids = JSON.stringify(Array.isArray(kx) || Array.isArray(ox) ? [...new Set([...(kx || []), ...(ox || [])])] : { ...(ox || {}), ...(kx || {}) });
     const kcf = obj(kept.custom_fields) || {}, ocf = obj(other.custom_fields) || {};
     vals.custom_fields = JSON.stringify({ ...ocf, ...kcf });
-    const mergeId = newId("dm");
+    const mergeId = againId || newId("dm");
     await require("../server/core/importPeople").merged((q, a) => queryTx(client, q, a), orgId, mergeId, keptId, other);   // FIX-95: what the other record held outlives an import's undo
     // The merged record lets go of anything unique first (an EIN), then is
     // soft-deleted; the kept record takes the values.
@@ -817,17 +819,18 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
        today, me.id, me.name]);
     await runTx(client,
       `INSERT INTO donor_merges (id, org_id, kept_id, merged_id, kept_name, merged_name, kept_before, merged_before, moved, set_aside,
-                                 choices, note_id, confidence, reasons, bulk, created_by, created_by_name, gift_undo, from_trash)
-       VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?,?::jsonb,?,?,?,?::jsonb,?::jsonb)`,
+                                 choices, note_id, confidence, reasons, bulk, created_by, created_by_name, gift_undo, from_trash, kept_after)
+       VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?,?::jsonb,?,?,?,?::jsonb,?::jsonb, (SELECT to_jsonb(d.*) FROM donors d WHERE d.id = ? AND d.org_id = ?))
+       ON CONFLICT (id) DO UPDATE SET (kept_name, merged_name, kept_before, merged_before, moved, set_aside, choices, note_id, gift_undo, from_trash, kept_after, undone_at, undone_by, undone_by_name) =
+         (EXCLUDED.kept_name, EXCLUDED.merged_name, EXCLUDED.kept_before, EXCLUDED.merged_before, EXCLUDED.moved, EXCLUDED.set_aside, EXCLUDED.choices, EXCLUDED.note_id, EXCLUDED.gift_undo, EXCLUDED.from_trash, EXCLUDED.kept_after, NULL, NULL, NULL)`,   // againId: the same row, never a new one, so a save waiting on it (mergeGiftRows.js standing) finds it
       [mergeId, orgId, keptId, mergedId, kept.name, other.name, JSON.stringify(keptJ), JSON.stringify(mergedJ),
        JSON.stringify(moved), JSON.stringify(setAside), JSON.stringify(pick), noteId, confidence, JSON.stringify(reasons || []), bulk, me.id, me.name,
-       taken.removed.length || parts.words.length ? JSON.stringify({ removed: taken.removed, parts: parts.undo }) : null, back && JSON.stringify(back)]);
+       taken.removed.length || parts.words.length ? JSON.stringify({ removed: taken.removed, parts: parts.undo }) : null, back && JSON.stringify(back), keptId, orgId]);   // kept_after: FIX-275, what the merge wrote
     await require("../server/core/ownRules").ask("donors", "merged", (q, a) => queryTx(client, q, a), orgId, mergeId, keptId, mergedId);   // FIX-181
     await SIG.signal(keptId, "people.merged", { mergeId, date: today }, me, { orgId, sourceId: mergeId, on: client });
     return { mergeId, keptId, mergedId, ...(back ? { broughtBack: back.id } : {}), giftsRemoved: taken.removed.map(s => s.gift.id), giftWords: taken.words, partWords: parts.words, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
       setAside: setAside.map(s => ({ table: s.table, why: s.why })),
       lifetime: { keptBeforeCents: was.life, mergedBeforeCents: wasOther.life, keptAfterCents: keptLifetimeAfter, removedCents: taken.lifeCents } };
-  })));
 }
 
 async function afterMerge(orgId, keptId) {
@@ -922,128 +925,44 @@ app.get("/data-health/merges", requireAuth, wrap(async (req, res) => {
       ORDER BY created_at DESC LIMIT 100`, [req.user.orgId]);
   res.json({ merges: rows, undoDays: UNDO_DAYS });
 }));
-// NODE-36: a Top 100 place the merge set aside comes back at the rank it had,
-// and the places from that rank down move one lower (the end of the list, if
-// it is shorter now). Any reorder since the merge closes the list up to 1..N
-// (server/majorGifts/top100.js writeOrder), so the old rank is usually someone
-// else's, and the unique (list_id, rank) key, checked at COMMIT, failed the
-// whole Undo and the household split with a 500 (3 Dec). The list's row is
-// locked first, as every Top 100 write does.
-async function placeBackOnList(client, orgId, row) {
-  if (!row || !row.list_id) return row;
-  await queryTx(client, "SELECT id FROM portfolio_lists WHERE id=? AND org_id=? FOR UPDATE", [row.list_id, orgId]);
-  const [{ n }] = await queryTx(client, "SELECT COUNT(*)::int AS n FROM portfolio_members WHERE org_id=? AND list_id=?", [orgId, row.list_id]);
-  const rank = Math.min(Number(row.rank) || n + 1, n + 1);
-  await runTx(client, "UPDATE portfolio_members SET rank = rank + 1 WHERE org_id=? AND list_id=? AND rank >= ?", [orgId, row.list_id, rank]);
-  return { ...row, rank };
-}
-// HOUSEHOLD-1 item 5: the Undo's body, inside a caller's transaction, so
-// "Split them back into a household" undoes the merge and makes the household
-// in one step (server/donors/householdSplit.js). The route below is unchanged.
-async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}) {   // bothLive: FIX-137, the household split needs both on file
-      const [m] = await queryTx(client, "SELECT * FROM donor_merges WHERE id=? AND org_id=? FOR UPDATE", [mergeId, orgId]);
-      if (!m) { const e = new MergeRefused("That merge isn't on file."); e.status = 404; throw e; }
-      if (m.undone_at) throw new MergeRefused("That merge was already undone.");
-      if (Date.now() - new Date(m.created_at).getTime() > UNDO_DAYS * 86400000) throw new MergeRefused(`A merge can be undone for ${UNDO_DAYS} days. This one is older.`);
-      const both = await queryTx(client, "SELECT id, deleted_at, erased_at FROM donors WHERE org_id=? AND id = ANY(?) ORDER BY id FOR UPDATE", [orgId, [m.kept_id, m.merged_id]]);   // in id order, as every writer (donorSummary.js LOCK_PEOPLE)
-      const kept = both.find(d => d.id === m.kept_id), gone = both.find(d => d.id === m.merged_id);
-      if ((kept && kept.erased_at) || (gone && gone.erased_at)) throw new MergeRefused("This person was erased, so the merge can't be undone.");   // FIX-241
-      if (!kept || kept.deleted_at) throw new MergeRefused(`${m.kept_name} has since been merged or deleted. Undo that first.`);
-      if (!gone || !gone.deleted_at) throw new MergeRefused(`${m.merged_name} is already back on file.`);
-      const was = await MARKS.copiesToRestore(queryTx, client, orgId, m);   // both exactly as they were, but for a no set since (FIX-137)
-      const cols = await donorCols();
-      const restore = (snap, id) => runTx(client,
-        `UPDATE donors SET (${cols.join(", ")}) = (SELECT ${cols.map(c => "r." + c).join(", ")} FROM jsonb_populate_record(NULL::donors, ?::jsonb) r) WHERE id=? AND org_id=?`,
-        [JSON.stringify(snap), id, orgId]);
-      await require("../server/core/importPeople").unmerged((q, a) => queryTx(client, q, a), orgId, m.id, m.kept_id);   // FIX-95
-      // The kept record first: it may hold a unique value (an EIN) the merged one has to take back.
-      await restore(was.kept, m.kept_id);
-      await restore(was.merged, m.merged_id);
-      // FIX-251: the giving rhythm a later save wrote for the record that was away gives way to the one going back (it is worked out from the gifts)
-      if ([...(m.moved || []), ...(m.set_aside || [])].some(x => x.table === "donor_rhythm")) await runTx(client, "DELETE FROM donor_rhythm WHERE org_id=? AND donor_id=?", [orgId, m.merged_id]);
-      // Every moved row points back at the person it came from.
-      for (const mv of m.moved || []) {
-        if (mv.arrays && mv.arrays.length) {
-          // An array pointer goes back to the exact array it held, if the row
-          // still names the kept person (it was not edited away since).
-          for (const a of mv.arrays) {
-            await runTx(client, `UPDATE ${mv.table} SET ${mv.column}=?::text[] WHERE org_id=? AND id=? AND ?=ANY(${mv.column})`,
-              [a.before, orgId, a.id, m.kept_id]);
-          }
-        } else if (mv.ids && mv.ids.length) {
-          await runTx(client, `UPDATE ${mv.table} SET ${mv.column}=? WHERE org_id=? AND ${mv.column}=? AND id = ANY(?)`, [m.merged_id, orgId, m.kept_id, mv.ids]);
-        } else if (mv.keys && mv.keys.length) {
-          for (const k of mv.keys) {
-            const cols2 = Object.keys(k);
-            await runTx(client, `UPDATE ${mv.table} SET ${mv.column}=? WHERE org_id=? AND ${mv.column}=?${cols2.map(c => ` AND ${c}=?`).join("")}`,
-              [m.merged_id, orgId, m.kept_id, ...cols2.map(c => k[c])]);
-          }
-        }
-      }
-      const letters = await GIFT_ROWS.follow(client, orgId, m);   // FIX-249: and what was written since about the gifts that went back
-      // Every row set aside comes back whole.
-      // FIX-48: unless what it hung from has gone since. A soft credit set
-      // aside on a gift that was then deleted would have gone with that gift
-      // (the delete cascades), so it stays gone; re-inserting it broke the
-      // foreign key and the whole Undo answered 500.
-      // And a soft credit that comes back is sized to its gift as the gift is
-      // NOW: a gift cut from $100.10 to $40 after the merge had its credit put
-      // back at $100.10, more than the gift (numbers1-foot, 10-run CI).
-      const resized = new Set();
-      for (const s of m.set_aside || []) {
-        await client.query("SAVEPOINT dh_aside");
-        try {
-          // REDTEAM-2: the table the merge record names (a MERGE_REFS table, or one an older
-          // merge set aside), quoted as a name, so it can only ever be a table.
-          const tbl = sql.ident(s.table);
-          const row = s.table === "portfolio_members" ? await placeBackOnList(client, orgId, s.row) : s.row;
-          await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(row)}::jsonb)`);
-          await client.query("RELEASE SAVEPOINT dh_aside");
-          if (s.table === "gift_soft_credits" && s.row && s.row.gift_id) resized.add(s.row.gift_id);
-        } catch (e) {
-          if (e.code !== "23503") throw e;
-          await client.query("ROLLBACK TO SAVEPOINT dh_aside");
-        }
-      }
-      for (const giftId of resized)
-        for (const sql of require("../server/donors/donorSummary").SOFT_CREDIT_RESIZE) await client.query(sql, [giftId, orgId]);
-      if (m.note_id) await runTx(client, "DELETE FROM interactions WHERE id=? AND org_id=?", [m.note_id, orgId]);
-      // Gifts given to the kept person since the merge stay with them, and a
-      // gift edited, split or refunded since changes what the snapshot says.
-      // NUMBERS-1: so both summaries are recomputed by the one statement, which
-      // writes only what differs: a person whose gifts did not change comes
-      // back exactly as they were (the random test: merge, split, undo; merge,
-      // edit a date, undo).
-      await MG.putBack(client, orgId, m.gift_undo, me);   // FIX-63 item 4: the copies the merge took off, and each thank-you as it was
-      await GIFT_ROWS.stepsOfGone(client, orgId, m);   // FIX-249
-      for (const id of [m.kept_id, m.merged_id]) {
-        {
-          // NUMBERS-1: the whole summary, by the one statement. This set the
-          // total, count and date but left the last gift's AMOUNT at the
-          // snapshot's, so a refund between the merge and its undo left it wrong.
-          await require("../shared/numbers/donorTotals").recomputeStoredTotals((s, a) => runTx(client, s, a), orgId, [id]);   // NUMBERS-6
-        }
-      }
-      await runTx(client, "UPDATE donor_merges SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [me.id, me.name, m.id, orgId]);
-      await require("../server/core/ownRules").ask("donors", "unmerged", (q, a) => queryTx(client, q, a), orgId, m.id, m.kept_id);   // FIX-181
-      await SIG.forget(orgId, "people.merged", m.id, { on: client });
-      const t = bothLive ? null : await TRASH.putBack(require("../db"), client, orgId, m, me);   // FIX-137: the one who came from the Trash goes back there
-      return { undone: true, keptId: m.kept_id, mergedId: m.merged_id, letters, said: was.said, ...t, sentence: TRASH.undoSentence(t, was.marks) };
+// The Undo of a merge, in any order (FIX-275): server/dataHealth/mergeUndo.js. HOUSEHOLD-1 item 5: it runs inside a caller's
+// transaction, so "Split them back into a household" undoes the merge and makes the household in one step (householdSplit.js).
+const { undoMergeIn } = require("../server/dataHealth/mergeUndo")({ Refused: MergeRefused, mergeOn, donorCols, UNDO_DAYS });
+// What the two doors do alike. `inTx` runs in the Undo's transaction, after it.
+const undoMerge = (orgId, mergeId, me, inTx = o => o) => withAdvisoryLock(`merge:${orgId}`, () => againIfStuck(() => withTransaction(async client => inTx(await undoMergeIn(client, orgId, mergeId, me)))));   // FIX-249
+// What follows an Undo that was saved, for both people.
+async function afterMergeUndo(orgId, out) {
+  await GIFT_ROWS.lettersAgain(orgId, out.letters);
+  // Both records came back with the coordinates and geocode state of the addresses they came back with. Only a record that newer merges were
+  // made again on can have an address that hasn't been looked up.
+  if (out.lines.still.length) await markDonorsForGeocoding(orgId, { donorIds: [out.keptId] }).catch(e => console.error("[geocode] mark after a merge undo failed:", e.message));
+  await TRASH.afterUndo(orgId, out);
+  await settleGroups(orgId, [out.keptId, out.mergedId]);
+  await require("../server/effects/afterChange").afterChange(orgId, [out.keptId, out.mergedId], { door: "merge_undo" }).catch(e => console.error("[data-health] after a merge undo:", e.message));   // FIX-282
+  await recheckSoon(orgId, "merge_undo");   // FIX-59
 }
 app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const me = await who(req);
   try {
-    const { letters, ...out } = await require("../server/core/afterDeath").around(orgId, () => withAdvisoryLock(`merge:${orgId}`, () => againIfStuck(() => withTransaction(client => undoMergeIn(client, orgId, req.params.id, me)))));   // FIX-302, FIX-249
-    await GIFT_ROWS.lettersAgain(orgId, letters);
-    // No geocode re-mark: both records came back with the coordinates and
-    // geocode state they had, which belong to the addresses they came back with.
-    await TRASH.afterUndo(orgId, out);
-    await settleGroups(orgId, [out.keptId, out.mergedId]);
+    const done = await require("../server/core/afterDeath").around(orgId, () => undoMerge(orgId, req.params.id, me));   // FIX-302
+    await afterMergeUndo(orgId, done);
+    const { letters, ...out } = done;
     if (req.audit) { req.audit.entity("donor", out.keptId); req.audit.summary(TRASH.undoWords(out)); req.audit.after({ merged_id: out.mergedId, merge_id: req.params.id }); }
-    await recheckSoon(orgId, "merge_undo");   // FIX-59
     res.json(out);
   } catch (e) { sendRefusal(res, e); }
+}));
+// FIX-275: what the Undo would do, said before the press. It is the Undo itself, run and taken back, so the two can't disagree: nothing is saved.
+app.post("/data-health/merges/:id/look", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const TAKEN_BACK = {};
+  if (req.audit) req.audit.skip("looked at what an undo would do, nothing written");
+  let out = null;
+  try { await undoMerge(req.user.orgId, req.params.id, await who(req), o => { out = o; throw TAKEN_BACK; }); }
+  catch (e) {
+    if (e instanceof MergeRefused && e.status !== 404) return res.json({ can: false, sentence: e.sentence });
+    if (e !== TAKEN_BACK) return sendRefusal(res, e);
+  }
+  res.json({ can: true, plain: out.plain, names: out.names, lines: out.lines, why: out.why || null, trashed: !!out.trashed, sentence: out.sentence });
 }));
 
 // ── Addresses ──────────────────────────────────────────────────────────────
@@ -1471,7 +1390,7 @@ module.exports.recheckSoon = recheckSoon;
 module.exports.recheckPending = async orgId => (await query("SELECT COUNT(*)::int AS n FROM job_queue WHERE org_id=? AND name=? AND status IN ('waiting','running')", [orgId, RECHECK]))[0].n;
 module.exports.runDataHealth = runDataHealth;
 module.exports.mergePeople = mergePeople;
-module.exports.undoMergeIn = undoMergeIn;   // HOUSEHOLD-1: split a merged couple back into a household
+Object.assign(module.exports, { undoMergeIn, afterMergeUndo });   // HOUSEHOLD-1: split a merged couple back into a household
 module.exports.MergeRefused = MergeRefused;
 }
 

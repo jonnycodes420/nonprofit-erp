@@ -532,6 +532,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   writes on their calendar. It throws, so nothing after it runs, and `leftWhile` keeps that from being recorded as a
   failed read. A refreshed token is saved through `keepToken`. An admin still can't see,
   pause or disconnect a colleague's mailbox.
+- **A new background job asks `server/orgs/asleep.js` before it lists an organization (FIX-203).** AWAKE to read, or to write for
+  staff; CAUGHT_UP to email a donor or start a sequence or a journey. After a week or more archived, what came due before Restore is put
+  away (`server/outreach/putAway.js`) and never sent by itself. A person still can.
 - **An archived organization's mailboxes sleep (FIX-195).** Nothing is read and nothing is closed: Restore carries on from the same
   place. Every door asks `mayRead` (on the team, active, organization not archived), not `closeLeft` alone, and `stillOpen` asks it
   again during the work. A route a person presses calls `refuseAsleep`, which says why. The notices are forgotten, never renewed.

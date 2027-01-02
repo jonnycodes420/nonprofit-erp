@@ -175,7 +175,7 @@ ok("the marketing job runs on the marketing lane, and beside the battery on a ma
 const mj = jobBlock("marketing");
 ok("…builds the real way, runs onboard4 and opens the pages", /bash scripts\/ops\/build-local-dist\.sh/.test(mj) && /node tests\/onboard4\.test\.js/.test(mj) && /node scripts\/ci\/marketing-pages\.js/.test(mj));
 const comb = jobBlock("combine");
-ok("test waits for the marketing job", /needs: \[tree-check, guards, semgrep, plan, shard, marketing\]/.test(comb));
+ok("test waits for the marketing job", /needs: \[tree-check, guards, semgrep, starts, plan, shard, marketing\]/.test(comb));
 const gate = comb.slice(comb.indexOf("- name: The plan and guards ran"), comb.indexOf("\n      - ", comb.indexOf("- name: The plan and guards ran") + 1));
 const mBranch = gate.slice(gate.indexOf('if [ "$LANE" = "marketing" ]'), gate.indexOf("fi\n"));
 ok("on the marketing lane test needs guards, semgrep AND the marketing job to have passed",

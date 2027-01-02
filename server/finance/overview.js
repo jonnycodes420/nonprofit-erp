@@ -377,7 +377,7 @@ app.get("/finance/overview/month", requireAuth, wrap(async (req, res) => {
   const m = String(req.query.month || "");
   if (!/^\d{4}-\d{2}$/.test(m)) return res.status(400).json({ error: "bad_month" });
   const rows = await query(
-    `SELECT g.id, g.date, g.amount, g.type, g.refunded_in_full, g.amount_asked_at, g.amount_confirmed_at, d.erased_at, ${NUM.scheduled.SCHEDULED("g")} AS scheduled, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who, f.name AS fund
+    `SELECT g.id, g.date, g.amount, g.type, g.refunded_in_full, g.refund_of, g.external_id, g.amount_asked_at, g.amount_confirmed_at, d.erased_at, ${NUM.scheduled.SCHEDULED("g")} AS scheduled, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who, f.name AS fund
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
        LEFT JOIN fin_funds f ON f.id=g.fund_id
       WHERE g.org_id=? AND d.deleted_at IS NULL AND substring(g.date from 1 for 7) = ?

@@ -13,7 +13,7 @@ const PARTS = require("../donors/mergeParts"), { queryTx } = require("../db/quer
 const ABOUT_GIFT = ["fin_transactions", "interactions", "receipts", "tribute_notices"];
 
 // After the moved rows went back. `m` is the merge. -> gifts whose waiting thank-you moved with them, for lettersAgain().
-async function follow(client, orgId, m) {
+async function follow(client, orgId, m, { again = false } = {}) {   // again: FIX-275, taken off only to be made again
   const q = (sql, a) => queryTx(client, sql, a);
   await require("./mergeGiftCopies").copiesBack(client, orgId, m);   // and the copies of those that are off file now
   const mv = (m.moved || []).find(x => x.table === "gifts" && x.column === "donor_id");
@@ -23,7 +23,7 @@ async function follow(client, orgId, m) {
   const refunds = (await q("UPDATE gifts SET donor_id = ? WHERE org_id = ? AND donor_id = ? AND refund_of = ANY(?::text[]) RETURNING id", [m.merged_id, orgId, m.kept_id, back])).map(r => r.id);
   const ids = [...back, ...refunds];
   for (const t of ABOUT_GIFT) await q(`UPDATE ${t} SET donor_id = ? WHERE org_id = ? AND donor_id = ? AND gift_id = ANY(?::text[])`, [m.merged_id, orgId, m.kept_id, ids]);
-  return PARTS.goesBack(client, { orgId, keptId: m.kept_id, mergedId: m.merged_id, giftIds: ids });
+  return PARTS.goesBack(client, { orgId, keptId: m.kept_id, mergedId: m.merged_id, giftIds: ids, m, again });
 }
 // A thank-you step the merge had set aside, for a gift deleted since: the delete could not close it, so it is closed as it comes back.
 async function stepsOfGone(client, orgId, m) {

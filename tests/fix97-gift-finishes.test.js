@@ -8,7 +8,7 @@
 //      refused every time, it is under Waiting to post and its event says the line is owed. The same inside an open transaction
 //   §3 only what is owed is posted: a new organization gets its chart and the line; one that turned posting off gets none
 //   §4 the database connection is lost as the gift saves, and the answer with it: never two gifts, and never saved a second time
-//   §5 a dispute won back: the gift and its ledger line come back together, and a refused line doesn't lose either
+//   §5 a dispute lost and won back: the gift and its ledger line stay, and a refused line doesn't lose what the bank took
 //   §6 the same Save sent ten times at once: one gift, one line of each
 //
 // Proven able to fail: docs/history/FIX-97.md says which checks are red on main, and with which part taken out.
@@ -32,7 +32,7 @@ async function boot(extra = {}) {
   const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, DATABASE_URL: DB_URL, PORT: String(port), TEST_MODE: "1", DISABLE_BACKGROUND_TICKS: "1", DISABLE_RATE_LIMIT: "1",
       JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: "http://localhost:9",
-      STRIPE_SECRET_KEY: "sk_test_dummy", STRIPE_WEBHOOK_SECRET: SECRET, STRIPE_API_BASE: "http://localhost:9", SENTRY_DSN: "", ...extra } });
+      STRIPE_SECRET_KEY: "sk_test_dummy", STRIPE_WEBHOOK_SECRET: SECRET, STRIPE_API_BASE: `http://localhost:${process.env.STRIPE_MOCK_PORT || 5603}`, SENTRY_DSN: "", ...extra } });
   let log = "";
   child.stdout.on("data", d => { log += d; }); child.stderr.on("data", d => { log += d; });
   const exited = new Promise(res => child.on("exit", code => res(code)));
@@ -44,7 +44,9 @@ async function boot(extra = {}) {
 }
 const post = (base, url, tok, body) => fetch(base + url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
   body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }).then(async r => ({ status: r.status, body: await r.json().catch(() => null) }), () => ({ status: "no answer" }));
+let bank;   // what Stripe says of a dispute (FIX-207 asks)
 const stripe = (base, type, object, acct) => {
+  if (/^charge\.dispute\./.test(type)) bank.put(object);
   const payload = JSON.stringify({ id: `evt_${object.id}_${type}`, object: "event", type, created: Math.floor(testNow() / 1000), account: acct, data: { object } });
   return fetch(`${base}/stripe/webhook`, { method: "POST", body: payload, signal: AbortSignal.timeout(60000), headers: { "Content-Type": "application/json",
     "stripe-signature": stripeLib.webhooks.generateTestHeaderString({ payload, secret: SECRET, timestamp: Math.floor(testNow() / 1000) }) } }).then(r => r.status, () => "no answer");
@@ -227,23 +229,28 @@ async function refuse(donorId, times, table = "fin_transactions") {
     const [p] = await q("SELECT email FROM donors WHERE id=$1", [d]);
     await stripe(BASE, "payment_intent.succeeded", { id, object: "payment_intent", receipt_email: p.email, amount_received: 3000, metadata: {} }, acct);
     await stripe(BASE, "charge.dispute.closed", { id: `dp_${id}`, object: "dispute", payment_intent: id, amount: 3000, status: "lost", reason: "general" }, acct);
-    return waitFor(async () => { const k = await kept(d); return k.gifts === 0 && k.books === 0; }, { timeout: 20000, interval: 100 });
+    return waitFor(async () => { const [x] = await q("SELECT COUNT(*)::int AS n, SUM(amount)::float AS left FROM gifts WHERE donor_id=$1", [d]); return x.n === 2 && x.left === 0; }, { timeout: 20000, interval: 100 });
   };
   const win = async (d, id) => {
     await stripe(BASE, "charge.dispute.funds_reinstated", { id: `dp_${id}`, object: "dispute", payment_intent: id, amount: 3000, status: "won" }, acct);
-    await waitFor(async () => (await q("SELECT 1 FROM interactions WHERE donor_id=$1 AND note LIKE 'Dispute WON on appeal%'", [d])).length > 0, { timeout: 20000, interval: 100 });
-    return (await q(`SELECT g.id, g.amount::float AS amount, g.dispute_status, f.amount::float AS booked, f.source, f.description, f.created_by, g.xmin::text = f.xmin::text AS together
+    await waitFor(async () => (await q("SELECT 1 FROM interactions WHERE donor_id=$1 AND note LIKE 'Dispute won: the bank returned $30%'", [d])).length > 0, { timeout: 20000, interval: 100 });
+    return (await q(`SELECT g.id, g.amount::float AS amount, g.dispute_status, f.amount::float AS booked, f.source, f.description, f.created_by, (SELECT total_giving::float FROM donors WHERE id=$1) AS total, (SELECT SUM(amount)::float FROM fin_transactions WHERE donor_id=$1) AS books
       FROM gifts g LEFT JOIN fin_transactions f ON f.gift_id = g.id WHERE g.donor_id=$1`, [d]));
   };
   const won = await donor("Won Wes"), hard = await donor("Hard Hal");
-  ok("§5 a lost dispute takes the gift and its line", await lose(won, `pi_f97w_${RUN}`) && await lose(hard, `pi_f97h_${RUN}`));
+  bank = await require("./lib/disputeStand").start();
+  ok("§5 a lost dispute leaves the gift with nothing of it left", await lose(won, `pi_f97w_${RUN}`));
   let back = await win(won, `pi_f97w_${RUN}`);
-  ok("§5 won back: one gift and its ledger line, saved in one go", back.length === 1 && back[0].booked === 30 && back[0].together === true && back[0].source === "online"
-    && back[0].description === "Gift from Won Wes" && !!back[0].created_by && back[0].dispute_status === "won", back);
+  ok("§5 won back: one gift and its ledger line, as they were", back.length === 1 && back[0].booked === 30 && back[0].total === 30 && back[0].books === 30 && back[0].source === "online"
+    && back[0].description === "Online gift via Stripe" && !!back[0].created_by && back[0].dispute_status === "won", back);
+  await stripe(BASE, "payment_intent.succeeded", { id: `pi_f97h_${RUN}`, object: "payment_intent", receipt_email: (await q("SELECT email FROM donors WHERE id=$1", [hard]))[0].email, amount_received: 3000, metadata: {} }, acct);
+  await waitFor(async () => (await kept(hard)).books === 1, { timeout: 20000, interval: 100 });
   undo = await refuse(hard, 1);
-  back = await win(hard, `pi_f97h_${RUN}`);
+  const took = await lose(hard, `pi_f97h_${RUN}`);
   await undo();
-  ok("§5 won back with the line refused once: the gift is back, and on the books", back.length === 1 && back[0].amount === 30 && back[0].booked === 30, back);
+  back = await win(hard, `pi_f97h_${RUN}`);
+  ok("§5 a loss whose own line is refused still comes off the gift, and won back both are whole", took && back.length === 1 && back[0].amount === 30 && back[0].total === 30 && back[0].books === 30, [took, back]);
+  await bank.stop();
 
   // §6 ─ ten at once.
   const ten = await donor("Ten Tess");

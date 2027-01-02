@@ -1,6 +1,7 @@
 // tests/clean1-merge.test.js · CLEAN-1, Test 1. A MERGE MOVES EVERYTHING,
 // guards: INV-24 (docs/INVARIANTS.md)
 // FOOTS TO THE CENT, AND UNDOES EXACTLY.
+// battery: parts CLEAN1_PART=merges,undos
 //
 // The July merge moved a hand-kept list of about twenty tables, and every
 // table added since had to remember to join it. Most didn't. So this suite
@@ -22,6 +23,7 @@
 //       Lifetime if it is one gift and the 30-day Undo; the merge keeps both
 //   §7  FIX-249 (lib/fix249Checks.js): refunds, edits, deletions and their undos, during a merge, its Undo, and after
 //   §8  FIX-251 (lib/fix251Checks.js): every door that adds to, or changes, somebody merged away or in the Trash
+//   §9 to §15  FIX-275 and FIX-282 part 2 (lib/fix275Checks.js): merges undone in any order, what was changed since, and what a gift started
 //
 // HOW IT WOULD GO RED. Add a table with a donor_id to db.js and leave it out
 // of MERGE_REFS (§1). Drop a table from MERGE_REFS (§2: its planted row still
@@ -188,7 +190,12 @@ async function reset() {
   } finally { c.release(); }
 }
 
+// In two parts: what FIX-275 checks (undone in any order) has organizations of its own, and together they outgrew the five minutes a suite has.
+const PART = process.env.CLEAN1_PART || "";
+const undos = () => require("./lib/fix275Checks")({ api, q, ok, login: signIn, surfacesAgree });
+
 (async () => {
+  if (PART === "undos") { await undos(); await planter.end(); await closeDb(); summary(); return; }
   console.log("CLEAN-1 Test 1: a merge moves every row, foots to the cent, and undoes exactly\n");
 
   // §1 ─────────────────────────────────────────────────────────────────────
@@ -376,6 +383,7 @@ async function reset() {
   await Promise.all([
     require("./lib/fix249Checks").fix249({ api, q, ok, login: signIn, BASE, STRIPE_MOCK_PORT, surfacesAgree }),
     require("./lib/fix251Checks")({ api, q, ok, login: signIn, surfacesAgree }),
+    PART ? null : undos(),
   ]);
 
   // Leave nothing behind for the next suite or the demo seed to trip on.

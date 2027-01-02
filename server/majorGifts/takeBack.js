@@ -60,6 +60,40 @@ const draftsAside = (query, orgId, { keys = [], enrollments = [], by }) => query
 const draftsAgain = (run, orgId, ids, { keys = [], enrollments = [], by }) => run(`UPDATE milestone_drafts SET status='pending_review', archived_at=NULL, archived_by=NULL, archived_by_name=NULL
   WHERE org_id=? AND id = ANY(?::text[]) AND status='archived' AND archived_by=? AND (milestone_key = ANY(?::text[]) OR sequence_enrollment_id = ANY(?::text[]))`, [orgId, ids, by, keys, enrollments]);
 
+// FIX-282 · THE UNDO OF A MERGE: the running journeys these gifts started on the kept person. `on`: whoever gave is on that journey already, or was.
+async function mergedPlans(q, orgId, { keptId, mergedId, giftIds }) {
+  const plans = await q(`SELECT p.id, EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id = p.org_id AND x.donor_id = ? AND COALESCE(x.template_id, '') = COALESCE(p.template_id, '')
+        AND (x.status = 'active' OR x.trigger_event = p.trigger_event)) AS on_it
+      FROM cultivation_plans p WHERE p.org_id = ? AND p.donor_id = ? AND p.status = 'active' AND (p.source_gift_id = ANY(?::text[]) OR p.trigger_event = ANY(?::text[])) ORDER BY p.id FOR UPDATE OF p`,
+    [mergedId, orgId, keptId, giftIds, giftIds.map(id => `gift:${id}`)]);
+  const steps = plans.length ? await q("SELECT id, plan_id, thread_id FROM cultivation_plan_steps WHERE org_id = ? AND plan_id = ANY(?::text[]) AND status = 'open' AND thread_id IS NOT NULL", [orgId, plans.map(p => p.id)]) : [];
+  return { go: plans.filter(p => !p.on_it).map(p => p.id), end: plans.filter(p => p.on_it).map(p => p.id), steps };
+}
+const plansMove = (run, orgId, ids, donorId) => run("UPDATE cultivation_plans SET donor_id = ? WHERE org_id = ? AND id = ANY(?::text[])", [donorId, orgId, ids]);
+async function plansEnd(run, orgId, ids) {
+  await run("UPDATE cultivation_plan_steps SET status = 'skipped', closed_at = NOW(), skip_reason = 'Skipped, the merge was undone' WHERE org_id = ? AND plan_id = ANY(?::text[]) AND status IN ('open','pending')", [orgId, ids]);
+  await run("UPDATE cultivation_plans SET status = 'abandoned', closed_at = NOW(), end_reason = 'stopped', replaced_reason = 'The merge was undone, and the person who gave was already on this journey.' WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids]);
+}
+const stepWaits = (run, orgId, stepId) => run("UPDATE cultivation_plan_steps SET status = 'pending', thread_id = NULL WHERE id = ? AND org_id = ?", [stepId, orgId]);
+
+// NODE-36: a Top 100 place the merge set aside comes back at the rank it had,
+// and the places from that rank down move one lower (the end of the list, if
+// it is shorter now). Any reorder since the merge closes the list up to 1..N
+// (server/majorGifts/top100.js writeOrder), so the old rank is usually someone
+// else's, and the unique (list_id, rank) key, checked at COMMIT, failed the
+// whole Undo and the household split with a 500 (3 Dec). The list's row is
+// locked first, as every Top 100 write does.
+async function placeBack(q, run, orgId, row) {
+  if (!row || !row.list_id) return row;
+  await q("SELECT id FROM portfolio_lists WHERE id=? AND org_id=? FOR UPDATE", [row.list_id, orgId]);
+  const [{ n }] = await q("SELECT COUNT(*)::int AS n FROM portfolio_members WHERE org_id=? AND list_id=?", [orgId, row.list_id]);
+  const rank = Math.min(Number(row.rank) || n + 1, n + 1);
+  await run("UPDATE portfolio_members SET rank = rank + 1 WHERE org_id=? AND list_id=? AND rank >= ?", [orgId, row.list_id, rank]);
+  return { ...row, rank };
+}
+// FIX-275: that place is given up again, and the list closes.
+const placeGone = (run, orgId, row) => run("UPDATE portfolio_members SET rank = rank - 1 WHERE org_id=? AND list_id=? AND rank > ?", [orgId, row.list_id, row.rank]);
+
 // FIX-272 · WHAT A GIFT STARTED, WHEN THE GIFT GOES AND COMES BACK (server/outreach/giftStarts.js stop, putBack).
 // The active journeys these gifts started, held, and for which of them. One from before the gift was kept on it counts only for a first
 // gift, when no other gift of theirs is left.
@@ -99,4 +133,5 @@ const clearPlan = went => `DELETE FROM cultivation_plans p WHERE p.org_id = ?::t
     AND ?::text IS NOT NULL AND ${GIFTS.GIFT_HERE} AND ${emptyPlan(went)} RETURNING p.id`;
 
 require("../core/takeBack").wire({ parts: { holdStarted, stepsLeft, skipSteps, endForGift, goOnForGift, inAnother, stepsSkipped, stepsAgain, draftSent, emptyPlan, clearPlan,
-  startedPlans, plansById, replacedInstead, inJourney, giftPlans, goesOnAgain, running, stepWent, datedPlans, draftsOff, draftsSent, draftsAside, draftsAgain } });
+  startedPlans, plansById, replacedInstead, inJourney, giftPlans, goesOnAgain, running, stepWent, datedPlans, draftsOff, draftsSent, draftsAside, draftsAgain,
+  mergedPlans, plansMove, plansEnd, stepWaits, placeBack, placeGone } });
