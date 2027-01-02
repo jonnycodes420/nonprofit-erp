@@ -90,7 +90,7 @@ function context(turns) {
 }
 
 async function run(label) {
-  const { token } = await fetch(API + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "director@harborlight.demo", password: "demo-harbor-2026" }) }).then(r => r.json());
+  const { token } = await fetch(API + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "director@harborlight.demo", password: require("../../scripts/lib/demoPassword").SCRATCH_PASSWORD }) }).then(r => r.json());
   const post = (p, b) => fetch(API + p, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify(b) }).then(r => r.json());
   const out = [];
   for (const th of THREADS) {

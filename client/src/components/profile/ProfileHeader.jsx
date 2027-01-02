@@ -250,7 +250,7 @@ function ProfileHeader({setTwinMerging,onOpenPerson,onRecordChanged,setMergeOpen
                   // FIX-14 Part 3 — Erase and Delete, at the bottom of More, under a rule, never on the page.
                   // TRASH-1 item 4: apart, each under its own rule, each with one line that says what it does.
                   ...(isAdmin?[["Delete donor",()=>onDelete(donor.id),false,"dp-delete",true,"Moves to Trash, can be undone for 30 days."]]:[]),
-                  ...(isAdmin&&!isReadOnly?[["Erase this person",()=>{setEraseOpen(true);setEraseMsg("");setEraseWord("");},false,"dp-erase",true,"Removes their personal details for good, for a privacy request. Gifts stay as anonymous totals."]]:[]),
+                  ...(isAdmin&&!isReadOnly?[["Erase this person",()=>{setEraseOpen(true);setEraseMsg("");setEraseWord("");},false,"dp-erase",true,"Removes their personal details for good, for a privacy request. Gifts stay on your books with no name."]]:[]),
                 ]],
               ].filter(g=>g[2].length);
               return <MoreMenu groups={groups} onPick={fn=>{setDpMoreOpen(false);fn();}} onClose={()=>setDpMoreOpen(false)}/>;

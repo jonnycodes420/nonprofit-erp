@@ -91,8 +91,8 @@ app.post("/public/checkout-signin", registerLimiter, wrap(async (req, res) => {
     `SELECT * FROM users WHERE org_id=? AND lower(email)=lower(btrim(?)) AND deactivated_at IS NULL`,
     [link.org_id, link.contact_email]);
   if (!users.length) return res.status(202).json({ status: "pending", orgName: link.org_name });
-  const user = users[0];
-  if (user.mfa_enabled_at || user.is_super_admin) {
+  const user = users[0], TF = require("../auth/twoFactor");
+  if (user.mfa_enabled_at || user.is_super_admin || await TF.needsTwoFactorIn(user.id, user.org_id, user.role)) {
     // Never a way round two-step: that person signs in at the front door.
     return res.status(410).json({ ...CHECKOUT_SIGNIN_BAD, orgName: link.org_name });
   }
@@ -105,11 +105,13 @@ app.post("/public/checkout-signin", registerLimiter, wrap(async (req, res) => {
   req.audit.actor({ kind: "user", id: user.id, name: user.name || user.email });
   req.audit.entity("user", user.id, user.email);
   req.audit.action("signed in after Checkout");
-  const { token } = await require("../auth/twoFactor").issueSession(user, req, signToken);
+  const made = await TF.whileUnchanged(user, () => TF.issueSession(user, req, signToken));   // FIX-286
+  if (!made) return res.status(410).json({ ...CHECKOUT_SIGNIN_BAD, orgName: link.org_name });
+  const { token } = made;
   res.json({
     token,
     user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin: false, mfaEnabled: false },
-    org: { ...org, onboarding_complete: org.onboarding_complete ?? 0 },
+    org: { ...require("../org/orgForBrowser").orgForBrowser(org, user.role), onboarding_complete: org.onboarding_complete ?? 0 },
   });
 }));
 
@@ -149,6 +151,7 @@ async function sendSigninLinkEmail(user) {
       from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", to: user.email,
       subject: "Your Steward sign-in link",
       html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0f1a12;line-height:1.7">`
+        + require("../shared/stewardLogo").mailLogoLine()
         + `<p>Set your password to sign in to Steward. This link works for one hour.</p>`
         + `<p><a href="${link}" style="color:#0D5C3A">Set your password</a></p></div>`,
     });
@@ -169,7 +172,7 @@ async function sendSigninLinkEmail(user) {
 // is; only the public door went. Orgs that signed up publicly before this keep their accounts.
 const SIGNUP_CLOSED = Object.freeze({
   error: "signup_closed",
-  message: "Steward starts with a call. Book one at www.stewardapp.dev/book and we'll set Steward up with you.",
+  message: "Steward starts with a call. Book one at www.stewardgives.com/book and we'll set Steward up with you.",
   book: "/book",
 });
 // THE PLANTED DEFECT (ONBOARD4_PLANT=signupopen, tests only): the door answers as if it were open.

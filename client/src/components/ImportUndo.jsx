@@ -161,16 +161,17 @@ export default function ImportUndo({ importId, onUndone, disabled }) {
     <div data-testid="import-undo" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       {step === "confirm" && preview && (
         <div data-testid="import-undo-confirm" style={{ fontSize: 13, color: T.ink, background: T.bg, border: "1px solid " + T.bg3, borderRadius: 9, padding: "10px 12px", lineHeight: 1.5 }}>
-          {preview.canUndo ? preview.sentence : preview.reversedAt ? "This import was already undone." : "This import can no longer be undone as a whole. Correct it gift by gift instead."}
+          {preview.canUndo ? (alsoMove && preview.sentenceIfMoved) || preview.sentence : preview.reversedAt ? "This import was already undone." : "This import can no longer be undone as a whole. Correct it gift by gift instead."}
           {preview.canUndo && (preview.activitySince || []).length > 0 && (
             <div data-testid="import-undo-activity" style={{ marginTop: 8 }}>
-              <div style={{ fontWeight: 700 }}>
+              {/* FIX-319: the sentence above names up to five; the list is for more than it can name */}
+              {preview.activitySinceCount > 5 && <><div style={{ fontWeight: 700 }}>
                 {preview.activitySinceCount === 1 ? "1 person has" : `${preview.activitySinceCount.toLocaleString("en-US")} people have`} activity since the import. Undo keeps them unless you choose to move them:
               </div>
               <ul style={{ margin: "4px 0 6px 18px", padding: 0 }}>
                 {preview.activitySince.slice(0, 20).map(p => <li key={p.id}>{p.name} ({p.why}){p.movable === false ? ". Stays: it was here first" : ""}</li>)}
                 {preview.activitySinceCount > 20 && <li>and {(preview.activitySinceCount - 20).toLocaleString("en-US")} more</li>}
-              </ul>
+              </ul></>}
               {preview.activitySince.some(p => p.movable !== false) && (
                 <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
                   <label><input type="radio" name={`undo-also-${importId}`} data-testid="import-undo-keep-active" checked={!alsoMove} onChange={() => setAlsoMove(false)} /> Keep them</label>

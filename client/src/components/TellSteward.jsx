@@ -72,6 +72,9 @@ const btn = (primary) => ({ background: primary ? T.greenDk : T.white, color: pr
   borderRadius: 10, padding: "10px 16px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 44 });
 const said = e => (e && (e.sentence || (typeof e.error === "string" && e.error.length > 14 ? e.error : null))) || errorMessage(e, "That didn't go through. I did nothing.");
 
+// The sentence is at the top and Undo all of it at the bottom: a long answer scrolls up to it.
+const intoView = el => { if (el) el.scrollIntoView({ block: "nearest" }); };
+
 export { openTellSteward, openAtlas, MicGlyph } from "./TellStewardOpen";
 
 
@@ -245,13 +248,15 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
     setAnswers(next);
     if ((request.questions || []).every(x => next[x.id])) answer(next);
   }
+  const [again, setAgain] = useState(false);   // the last Undo left something, so its button stays
   async function act(path, body) {
     setBusy(true); setErr("");
     try {
       const r = await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
       if (r.request) setRequest(r.request);
+      setAgain(!!r.stayed); if (r.sentence && path.endsWith("/undo")) setErr(r.sentence);   // FIX-198: what Undo could not take back, and why; FIX-240: an email that had already gone
       told({ memoId: r.request && r.request.id });
-    } catch (e) { setErr(said(e)); }
+    } catch (e) { setErr(said(e)); if (e && e.request) setRequest(e.request); }
     setBusy(false);
   }
   // SENDS-1: Save writes what the card lists, with her edits, once.
@@ -294,7 +299,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
   return (
     <Modal onClose={onClose} title={name} subtitle={limited ? <span data-testid="atlas-limited">{offHeader || LIMITED_HEADER}</span> : sub} width={560} align={phone ? "top" : "center"} ariaLabel={name}>
       <div data-testid="tell-steward-sheet" data-atlas="panel" data-atlas-dialog="1" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        {err && <div role="alert" style={{ background: T.bg || "#F0EDE6", color: T.ink, borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.45 }}>{err}</div>}
+        {err && <div key={err} ref={intoView} role="alert" data-testid="tell-said" style={{ background: T.bg || "#F0EDE6", color: T.ink, borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.45 }}>{err}</div>}
         {!pending && <BudgetLine after={request && request.id} />}
         {micTip && !request && <div data-testid="tell-mic-tip" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45 }}>{SAFARI_MIC_TIP}</div>}
 
@@ -421,7 +426,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
             <button type="submit" data-testid="atlas-follow-up-send" disabled={busy || followText.trim().length < 3} style={{ ...btn(true), minHeight: 40, padding: "8px 14px" }}>Ask</button>
           </form>
           <div style={{ display: "flex", gap: 10, justifyContent: "space-between", flexWrap: "wrap", borderTop: "1px solid " + T.bg3, paddingTop: 12 }}>
-            {!request.undoneAt && lines.some(l => l.undoable) ? <button data-testid="tell-undo" disabled={busy} onClick={() => act(`/atlas/${request.id}/undo`)} style={btn(false)}>Undo all of it</button> : <span />}
+            {!request.undoneAt && (lines.some(l => l.undoable) || (err && again)) ? <button data-testid="tell-undo" disabled={busy} onClick={() => act(`/atlas/${request.id}/undo`)} style={btn(false)}>Undo all of it</button> : <span />}
             <div style={{ display: "flex", gap: 10 }}>
               <button data-testid="atlas-tell-more" disabled={busy} onClick={tellMore} style={btn(false)}>Tell me more</button>
               <button data-testid="tell-done" onClick={onClose} style={btn(true)}>Done</button>

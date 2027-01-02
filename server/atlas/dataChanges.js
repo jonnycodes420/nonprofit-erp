@@ -18,7 +18,7 @@ function read(text) {
   return m ? { kind: "data_changes", yesterday: m[1] === "yesterday", words: String(text || "").trim() } : null;
 }
 
-const KIND_WORD = { trash: "moved to the trash or deleted", removal: "removed, retired or archived", capture_skip: "skipped in To confirm", person_added: "people added by hand" };
+const KIND_WORD = { trash: "moved to the trash or deleted", removal: "removed, retired or archived", capture_skip: "skipped in To confirm", person_added: "people added by hand", data_health_fix: "fixed in Data health" };
 
 async function run(st, { query, orgId, get }) {
   const OT = require("../../shared/numbers/orgTime");

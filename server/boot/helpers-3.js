@@ -87,7 +87,7 @@ function issueGiftReceipt(gift, org, donor, opts = {}) {
   return require("../shared/personLock").withPersonLock("receipt", org.id, gift.id,
     () => issueGiftReceiptNow(gift, org, donor, opts));
 }
-async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUTO, manual = false, receiptNumber: reissueAs = null } = {}) {
+async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUTO, manual = false, receiptNumber: reissueAs = null, replaces = null } = {}) {
   if (!org.receipts_enabled) return { skipped: "receipts_disabled" };
   if (gift.is_sample) return { skipped: "sample_gift" };
   if (!(Number(gift.amount) > 0)) return { skipped: "zero_gift" };   // PLEDGES-3: a $0 gift can't carry a receipt
@@ -107,7 +107,8 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   // the DB's own partial-unique index (receipts_active_gift_uk) as a
   // second line of defense against a race between this check and the
   // INSERT below.
-  const existing = await query("SELECT * FROM receipts WHERE gift_id=? AND voided_at IS NULL AND type='gift'", [gift.id]);
+  // FIX-205: `replaces` ({ id, letGo(newNumber) }) is the receipt this one takes over from: letGo voids it as this one is saved, in the same transaction.
+  const existing = (await query("SELECT * FROM receipts WHERE gift_id=? AND voided_at IS NULL AND type='gift'", [gift.id])).filter(r => !replaces || r.id !== replaces.id);
   if (existing.length) return { skipped: "already_issued", receipt: existing[0] };
   // RECEIPTS-1: a gift of property is described, never valued, and cannot be receipted undescribed.
   const RP1 = require("../receipts/receiptParts");
@@ -116,12 +117,26 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
 
   // COMMS-2 — the one rule (statementTotals.js): never more deductible than was
   // given, so a partial refund cannot leave a receipt claiming the old figure.
+  const ELSEWHERE = require("../../shared/numbers/deductibleElsewhere");
   const _line = require("../receipts/statementTotals").statementLines([{ ...gift, is_sample: false, dispute_status: null }]).lines[0];
   // YEAREND-1: and once some of it went back, what was received still comes off what is left: a $500 seat with $190 of dinner
   // and $400 refunded is $100 given and $0 deductible (the stored deductible, $310, made the receipt say all $100 was).
   const _back = Number(rf && rf.c) || 0;
   if (_back > 0) _line.deductibleCents = require("../../shared/numbers/deductible").netDeductibleCents({ ...gift, amount: (_line.amountCents + _back) / 100 }, _back);
   const deductibleAmount = toDollars(_line.deductibleCents);
+  // FIX-209: the gift may have been marked Partly or Not a gift, edited, refunded or deleted since the caller read it. A door
+  // that takes no gift lock waits for whoever holds the row, then reads it again: here, before a number is taken, and once more
+  // with the receipt itself. `gift.amount` is what is left after refunds by now, so that is what is compared.
+  const movedOn = async () => {
+    const now = await require("../donors/manyGifts").giftNow(query, org.id, gift.id);
+    if (!now) return "gift_removed";
+    const [back] = await query(require("../../shared/numbers/refunds").REFUNDED_CENTS_SQL, [org.id, gift.id]);
+    const cents = v => Math.round(Number(v || 0) * 100);
+    return cents(now.amount) - Number(back.c) === cents(gift.amount)
+      && (gift.quid_pro_quo_value === undefined || cents(now.quid_pro_quo_value) === cents(gift.quid_pro_quo_value)) ? null : "gift_changed";
+  };
+  const early = await movedOn();
+  if (early) return { skipped: early };
   const receiptNumber = reissueAs || await allocateReceiptNumber(org.id);   // RECEIPTS-1: a reissue keeps its number, with a suffix
   // BUILD-64: the receipt's brand surface (band color + logo) comes from the
   // SAME resolver as the portal/give page — frozen into the snapshot at issue
@@ -157,6 +172,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
     quidProQuoValue: gift.quid_pro_quo_value != null ? parseFloat(gift.quid_pro_quo_value) : null,
     // RECEIPTS-1: property's value is the donor's to determine; the org's value stays on the gift.
     ...(nonCash ? { nonCash, amount: null, deductibleAmount: null, paymentMethod: "" } : {}),
+    ...(_line.elsewhere && !nonCash ? { elsewhereSentence: `${ELSEWHERE.say("This gift", _line.elsewhere)} ${ELSEWHERE.ASK}` } : {}),   // FIX-180
   };
   // HOME-3: the quid-pro-quo disclosure, in one sentence the receipt prints.
   // A row she marked Partly a gift in Review is stored at the gift part (the
@@ -166,7 +182,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   if (qpqCents > 0) {
     const fmtC = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const [partly] = await query("SELECT received FROM insight_reviews WHERE org_id=? AND gift_id=? AND decision='partly'", [org.id, gift.id]);
-    const said = `You received goods or services valued at ${fmtC(qpqCents)}; the deductible amount is ${fmtC(_line.deductibleCents)}.`;
+    const said = `You received goods or services valued at ${fmtC(qpqCents)}${_line.elsewhere ? "" : `; the deductible amount is ${fmtC(_line.deductibleCents)}`}.`;
     snapshot.goodsServicesSentence = partly
       ? `You paid ${fmtC(_line.amountCents + qpqCents)} in all, and ${snapshot.orgLegalName} provided in exchange: ${snapshot.quidProQuoDesc || "goods or services"}. ${said}`
       : said;
@@ -191,12 +207,22 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   const id = newId("rcpt");
   // FIX-108: a gift thanked only by an old system's mark stays thanked once it has a receipt (shared/numbers/thanks.js).
   const TH = require("../../shared/numbers/thanks");
-  await run(`UPDATE gifts g SET ${TH.KEEP_OLD_THANKS_SET} WHERE g.id=? AND g.org_id=? AND ${TH.OLD_THANKS_TO_KEEP("g")}`, [gift.id, org.id]);
-  await run(
-    `INSERT INTO receipts (id, org_id, donor_id, gift_id, type, receipt_number, amount, deductible_amount, snapshot, pdf_data, created_by, created_by_name)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [id, org.id, donor.id, gift.id, "gift", receiptNumber, parseFloat(gift.amount), deductibleAmount, JSON.stringify(snapshot), pdfBuffer.toString("base64"), by.id, by.name]
-  );
+  const save = async () => {
+    await query("SELECT 1 FROM donors WHERE id = ? AND org_id = ? FOR KEY SHARE", [donor.id, org.id]);   // the person, then the gift: everybody's order
+    const late = await movedOn();
+    if (late) return late;
+    await run(`UPDATE gifts g SET ${TH.KEEP_OLD_THANKS_SET} WHERE g.id=? AND g.org_id=? AND ${TH.OLD_THANKS_TO_KEEP("g")}`, [gift.id, org.id]);
+    if (replaces) await replaces.letGo(receiptNumber);
+    await run(
+      `INSERT INTO receipts (id, org_id, donor_id, gift_id, type, receipt_number, amount, deductible_amount, snapshot, pdf_data, created_by, created_by_name)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, org.id, donor.id, gift.id, "gift", receiptNumber, parseFloat(gift.amount), deductibleAmount, JSON.stringify(snapshot), pdfBuffer.toString("base64"), by.id, by.name]
+    );
+    return null;
+  };
+  const Q = require("../db/query");   // one transaction, so the gift read again is the gift the receipt is saved for
+  const moved = Q.inAmbientTransaction() ? await save() : await Q.withAmbientTransaction(save);
+  if (moved) return { skipped: moved };
 
   let emailSent = false;
   if (send && donor.email) {
@@ -207,8 +233,9 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
     // client, which refuses it there (nothing reaches the provider) and keeps
     // it as a held line, so Going out shows it was not sent and why.
     if (decision.send || (!manual && decision.reason === "org_emails_disabled")) {
-      const extra = manual ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by }) } : {};
+      const extra = manual ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by, about: `receipt:${id}` }) } : {};
       emailSent = await sendReceiptEmail(org, donor, snapshot, pdfBuffer, `receipt-${receiptNumber}.pdf`, extra);
+      await SEND_GATE.letGo(extra._stewardConfirm);
       if (emailSent) await run("UPDATE receipts SET sent_to=?, sent_at=NOW() WHERE id=?", [donor.email, id]);
     }
   }
@@ -523,7 +550,7 @@ function volunteerRecordSentence(r) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 343
 
-async function insertShift(orgId, personId, shift, { via, importKey = null, who }) {
+async function insertShift(orgId, personId, shift, { via, importKey = null, who, history = false }) {
   const SIG = require("../core/signals");
   const rows = await SIG.together(async () => { const ins = await query(
     `INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role,note,via,import_key,created_by,created_by_name,
@@ -538,7 +565,7 @@ async function insertShift(orgId, personId, shift, { via, importKey = null, who 
     await SIG.tell(orgId, "shift.worked", ins.map(r => r.id), who); return ins; });   // SIGNALS-1
   if (rows.length) await markVolunteer(orgId, personId);
   // LIVE-1 — hours are a change to the person: the one after-change step.
-  if (rows.length) AFTER.afterChangeSoon(orgId, [personId], { door: "volunteer_hours", recalc: false });
+  if (rows.length) AFTER.afterChangeSoon(orgId, [personId], { door: "volunteer_hours", recalc: false, history });   // FIX-265: history, hours from a file, which start no journey
   return rows[0]?.id || null;
 }
 // SPLIT-2 end
@@ -625,12 +652,15 @@ async function openGiftThread(orgId, donorId, { giftId, giftDate, actorId, actor
     const [gd] = giftId ? await query("SELECT LEFT(date::text, 10) AS day FROM gifts WHERE id = ? AND org_id = ?", [giftId, orgId]) : [];
     const giftDay = (gd && gd.day) || (giftDate ? String(giftDate).slice(0, 10) : null);
     const step = nextStepSuggestion("gift", require("../../shared/numbers/thankDue").thankFrom(giftDay, today));
-    return await withTransaction(client => openThreadTx(client, {
+    const opened = await withTransaction(client => openThreadTx(client, {
       orgId, donorId, step: { type: step.type, label: step.label, due: step.due },
       openedOn: today, openingGiftId: giftId || null,
       ownerId: d.assigned_to || null, ownerName: d.assigned_to_name || null,
       actorId, actorName,
     }));
+    // FIX-285: a journey's step, or one she typed, holds the person's one open place: the gift's thank-you is its one task.
+    if (!opened && giftId) await require("../shared/outbox").dep("keepThankYou")(orgId, donorId, giftId, { id: actorId, name: actorName });
+    return opened;
   } catch (e) { console.error("[thread] gift thread:", e.message); return null; }
 }
 // SPLIT-2 end
@@ -940,9 +970,7 @@ async function orgSendingIdentity(orgId, { replyTo = null } = {}) {
   if (!verified) {
     reply = replyTo || (org && org.sending_from_email) || null;
     if (!reply) {
-      const [admin] = await query(
-        "SELECT email FROM users WHERE org_id=? AND email IS NOT NULL AND role='admin' ORDER BY created_at ASC, id ASC LIMIT 1",
-        [orgId]).catch(() => []);
+      const admin = await require("../auth/access").firstAdmin(orgId).catch(() => null);   // FIX-318: on the team today
       reply = admin?.email || null;
     }
   }
@@ -1071,7 +1099,7 @@ async function smartAmountsFor(spec, { orgId, givingPageId, personalToken }) {
     const decoded = verifyReconnectToken(personalToken);
     if (decoded && decoded.orgId === orgId) {
       const [d] = await query(
-        `SELECT last_gift_amount FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
+        `SELECT last_gift_amount FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`,
         [decoded.donorId, orgId]);
       const ladder = d ? S.ladderFromLastGift(storedCentsOr0(d.last_gift_amount)) : null;
       if (ladder) return ladder;

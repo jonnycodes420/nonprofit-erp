@@ -45,7 +45,7 @@ async function reset() {
 let tok;
 const newPledge = async amount => {
   const r = await api("POST", "/donors/d_plmath/pledges", tok, {
-    amount, dueDate: TODAY, idempotencyKey: crypto.randomUUID(),
+    amount, dueDate: TODAY, secondPledge: true, idempotencyKey: crypto.randomUUID(),   // FIX-246: each is a real pledge
   });
   return r.body.id;
 };

@@ -3,7 +3,7 @@
 //
 // One card, two doors: the Members screen (Fundraising → Memberships) and Settings → Giving Pages.
 // It reads GET /memberships/embed (what is for sale, whether Stripe can take a payment, the page's
-// address and the one line for the org's site, built on the server with publicAppUrl()) and
+// address, built on the server with publicAppUrl()) and
 // GET /org/menu (whether Memberships is on the sidebar). Each step that is not done shows the one
 // control that does it; nothing here says "done" about a thing that isn't (HONEST-11's rule).
 // The page itself comes first (FIX-68): its picture, its state, Edit page, View as a donor. The steps go under it.
@@ -15,7 +15,7 @@ import { apiFetch } from "../api";
 import { T } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { orgNavLayout, setNavVisible, flattenNav } from "../lib/navGroups";
-import { QrCodeBlock } from "./ShareBlocks";
+import WebsiteBox from "./publicPages/WebsiteBox";
 import { useChanged } from "../lib/changes";
 import PageCard from "./publicPages/PageCard";
 import { usePageCards } from "./publicPages/PagePicture";
@@ -40,7 +40,7 @@ export default function MembershipSetup({ where = "members", isAdmin = false, is
   const [e, setE] = useState(null);
   const [menu, setMenu] = useState(null);
   const [msg, setMsg] = useState("");
-  const [preview, setPreview] = useState(0);   // 0 off, else the width drawn
+  const [site, setSite] = useState(false);   // FIX-322: the one "Put this page on your website" box
   const load = () => {
     apiFetch("/memberships/embed").then(setE).catch(err => setMsg(errorMessage(err, "The membership setup did not load.")));
     apiFetch("/org/menu").then(setMenu).catch(() => setMenu(null));
@@ -104,28 +104,9 @@ export default function MembershipSetup({ where = "members", isAdmin = false, is
       </ol>
 
       <div data-testid="membership-embed" style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid " + T.bg3 }}>
-        <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, marginBottom: 4 }}>Put it on your website</div>
-        <p style={{ margin: "0 0 8px", fontSize: 12.5, color: T.ink3, lineHeight: 1.6, maxWidth: 620 }}>{e.lineSentence}</p>
-        <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
-          <code data-testid="membership-embed-line" style={{ flex: "1 1 360px", minWidth: 0, background: T.bg, border: "1px solid " + T.bg3, borderRadius: 10,
-            padding: "10px 12px", fontSize: 12, color: T.ink, wordBreak: "break-all", lineHeight: 1.5 }}>{e.line}</code>
-          <button type="button" style={quiet} data-testid="membership-embed-copy" onClick={() => copy(e.line, "The line is copied. Paste it into your website where the levels should appear.")}>Copy the line</button>
-        </div>
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
-          <span style={{ fontSize: 12.5, color: T.ink3 }}>Preview:</span>
-          {[[390, "Phone"], [1040, "Desktop"]].map(([w, label]) => (
-            <button key={w} type="button" style={{ ...quiet, background: preview === w ? T.bg : T.white }} aria-pressed={preview === w}
-              data-testid={`membership-embed-preview-${w}`} onClick={() => setPreview(preview === w ? 0 : w)}>{label}</button>))}
-        </div>
-        {preview > 0 && (
-          <div style={{ marginTop: 10, background: T.bg, borderRadius: 12, padding: 12, overflowX: "auto" }}>
-            <iframe title="Your membership levels, as your website will show them" data-testid="membership-embed-frame" src={e.embedUrl}
-              sandbox="allow-scripts allow-same-origin allow-forms" style={{ width: preview, maxWidth: "100%", height: 640, border: 0, display: "block", margin: "0 auto", background: "transparent" }} />
-          </div>)}
-        <div style={{ marginTop: 12 }}>
-          <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 6 }}>A QR code for flyers and the front desk, to the same page:</div>
-          <QrCodeBlock url={e.pageUrl} filenameBase="membership" />
-        </div>
+        <button type="button" style={quiet} data-testid="membership-website" data-viewer-ok onClick={() => setSite(true)}>Add to your website</button>
+        <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.ink3, lineHeight: 1.6, maxWidth: 620 }}>One line shows every level that is for sale, in your order and your colors. The QR code for flyers and the front desk is there too.</p>
+        {site && <WebsiteBox id="membership-levels" qrUrl={e.pageUrl} filenameBase="membership" onClose={() => setSite(false)} />}
       </div>
       {msg && <div role="status" data-testid="membership-setup-msg" style={{ fontSize: 12.5, color: T.ink, marginTop: 10 }}>{msg}</div>}
     </section>

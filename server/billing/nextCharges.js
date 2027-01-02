@@ -128,6 +128,8 @@ const CHARGES = new Set(["scheduled", "due", "renews", "past_due"]);
 function compare(w, s) {
   const out = [], usd = c => (c == null ? "no amount" : F.usd(c)), day = v => (v ? F_DAY(v) : "no date");
   const wc = CHARGES.has(w.state), sc = CHARGES.has(s.state);
+  // FIX-175: with no amount and no day to name, say what is true.
+  if (wc && !sc && w.amountCents == null && !w.on) return ["Steward shows a running subscription; Stripe has none running."];
   if (wc !== sc) return [sc ? `Stripe will charge ${usd(s.amountCents)} on ${day(s.on)}; Steward says no charge is coming.` : `Steward says ${usd(w.amountCents)} on ${day(w.on)}; Stripe will charge nothing.`];
   if (wc) {
     if (w.amountCents !== s.amountCents) out.push(`Amount: Steward says ${usd(w.amountCents)}, Stripe will charge ${usd(s.amountCents)}.`);
@@ -169,7 +171,7 @@ async function stewardNext(query, orgId, now = Date.now()) {
 }
 
 const planWords = id => { const p = closePlan(id); return p ? p.name : id || null; };
-const OURS = m => !!(m && (m.closeLinkId || m.startLinkId || m.salesQuoteId));
+const OURS = m => !!(m && (m.closeLinkId || m.startLinkId || m.salesQuoteId || (m.orgId && m.plan)));   // Settings' own say orgId and plan
 async function subscriptions(stripe) {
   const out = [];
   let after;
@@ -187,6 +189,38 @@ async function inBatches(items, n, fn) {
   return out;
 }
 
+// ── What Stripe runs and Steward isn't holding (FIX-214) ───────────────────
+const LISTED = "Stripe has another subscription running for this organization, listed below.";
+const SECOND = "A second subscription, so this organization can be charged twice. Ask them which to keep, then cancel the other in Stripe. Steward cancels nothing here.";
+const NOT_HELD = "Stripe is running this subscription and Steward isn't holding it. Pick this organization's plan again in Organizations, and Steward will hold it.";
+const AFTER = "Stripe is running this subscription and Steward isn't holding it. The one Steward holds is set to stop, so pick this organization's plan again in Organizations once it has, and Steward will hold this one.";
+// One row each, under the organization it belongs to. One that can charge nothing (its first payment never went in, or it
+// is set to stop) is left out. Writes the pointer on the held row it stands beside.
+async function notHeldRows({ query, stripe, subs, rows, heldOf }) {
+  const loose = subs.filter(x => !ENDED.has(x.status)), meta = x => x.metadata || {};
+  const linked = await require("./oneCheckout").linkOwners(query, loose.map(x => x.id));
+  const owner = await ORG.ownersOf(query, loose.map(x => ({ id: x.id, orgId: meta(x).orgId || linked.get(x.id) || null, customer: idOf(x.customer) })));
+  const list = loose.filter(x => (owner.has(x.id) ? ORG.charging([x]).length : OURS(meta(x))));
+  const beside = id => list.filter(x => owner.has(x.id) && owner.get(x.id).id === id).length;
+  for (const r of rows) { const h = heldOf(r.orgId); if (h && ORG.charging([h]).length && beside(r.orgId)) r.problems.push(LISTED); }
+  return inBatches(list, 5, async sub => {
+    const org = owner.get(sub.id) || null, tz = (org && org.timezone) || DEFAULT_TZ, held = org && heldOf(org.id);
+    let s; try { s = await stripeSide(stripe, sub, tz); } catch (e) { s = { state: "unknown", amountCents: null, at: null, on: null, card: { onFile: !!cardOf(sub), last4: null } }; }
+    const why = !org ? `Stripe holds subscription ${sub.id} and no organization in Steward points at it.`
+      : (held && ORG.charging([held]).length) || beside(org.id) > 1 ? SECOND : held && ORG.stopping(held) ? AFTER : NOT_HELD;
+    return { orgId: org ? org.id : meta(sub).orgId || null, orgName: org ? org.name : null, orgKind: org ? org.org_kind || null : null, subscriptionId: sub.id,
+      stripeUrl: `https://dashboard.stripe.com/${sub.livemode ? "" : "test/"}subscriptions/${sub.id}`, plan: planWords(meta(sub).plan), tz, state: s.state, amountCents: s.amountCents, at: s.at, on: s.on, card: s.card, payBy: s.payBy || null,
+      source: { kind: "none", id: null, number: null }, lastPaid: null, steward: null, stripe: s, unsigned: false, problems: [why] };
+  });
+}
+// An organization's rows next to each other, the one Steward holds first.
+function together(rows) {
+  const by = new Map();
+  for (const r of rows) { const k = r.orgId || r.subscriptionId || r; by.set(k, [...(by.get(k) || []), r]); }
+  return [...by.values()].flatMap(l => l.sort((a, b) => !!a.subscriptionId - !!b.subscriptionId));
+}
+
+const notSold = o => !!o && ["demo", "fixture"].includes(o.org_kind);
 async function nextCharges({ query, stripe }, { now = Date.now(), pending = true } = {}) {
   const held = await ORG.withSubscription(query), live = held.filter(o => !ORG.ended(o)), ended = held.filter(ORG.ended);
   let subs = [], stripeError = null;
@@ -198,7 +232,7 @@ async function nextCharges({ query, stripe }, { now = Date.now(), pending = true
   const pend = pending ? await pendingLinks(query, new Set(ids), now) : [];
   const facts = await factsFor(query, [...ids, ...pend.map(p => p.orgId)]);
 
-  const rows = await inBatches(ids, 5, async id => {
+  const read = await inBatches(ids, 5, async id => {
     const f = facts.get(id), w = stewardSide(f, now), tz = w.tz;
     let s = null, problems = [];
     if (!stripeError) {
@@ -209,25 +243,24 @@ async function nextCharges({ query, stripe }, { now = Date.now(), pending = true
         problems.push(...compare(w, s));
       } catch (e) { problems.push(`Stripe couldn't be read for this organization: ${String(e.message || e).slice(0, 160)}`); }
     }
+    // FIX-175: a demo or fixture is left out only when Stripe has nothing running for it. If Stripe could charge, it stays, red.
+    if (notSold(f.org) && s && s.state === "none" && !subs.some(x => !ENDED.has(x.status) && ((x.metadata || {}).orgId === id || [f.org.stripe_customer_id, f.org.stripe_customer_id_test].includes(idOf(x.customer))))) return null;
     const order = f.order, kind = order ? "order" : f.closeLinkId ? "close_link" : "none";
     return { orgId: id, orgName: f.org.name, orgKind: f.org.org_kind || null, plan: order ? order.planName : planWords(f.org.plan), tz, state: s ? s.state : w.state,
       amountCents: s ? s.amountCents : w.amountCents, at: s ? s.at : w.at, on: s ? s.on : w.on, card: s ? s.card : w.card, payBy: s ? s.payBy : w.payBy,
       source: { kind, id: order ? order.id : f.closeLinkId, number: order ? order.number : null }, lastPaid: f.lastPaid ? { ...f.lastPaid, on: dayIn(f.lastPaid.at, tz) } : null,
       steward: w, stripe: s, problems, unsigned: false };
   });
+  const rows = read.filter(Boolean);
   const known = new Set([...live, ...ended].map(o => o.stripe_subscription_id));
-  const orphans = await inBatches(subs.filter(s => !known.has(s.id) && OURS(s.metadata)), 5, async sub => {
-    let s; try { s = await stripeSide(stripe, sub, DEFAULT_TZ); } catch (e) { s = { state: "unknown", amountCents: null, at: null, on: null, card: { onFile: !!cardOf(sub), last4: null } }; }
-    return { orgId: (sub.metadata || {}).orgId || null, orgName: null, subscriptionId: sub.id, plan: planWords((sub.metadata || {}).plan), tz: DEFAULT_TZ, state: s.state, amountCents: s.amountCents, at: s.at, on: s.on, card: s.card,
-      source: { kind: "none", id: null, number: null }, lastPaid: null, steward: null, stripe: s, unsigned: false,
-      problems: [`Stripe holds subscription ${sub.id} and no organization in Steward points at it.`] };
-  });
+  const orphans = await notHeldRows({ query, stripe, subs: subs.filter(x => !known.has(x.id)), rows, heldOf: id => { const o = facts.get(id); return o ? subById.get(o.org.stripe_subscription_id) : null; } });
   const open = pend.map(p => {
     const f = facts.get(p.orgId);
     const w = f ? stewardSide(f, now) : null;
     return { ...p, orgName: f ? f.org.name : p.orgName, plan: p.plan, card: w ? w.card : { onFile: false, last4: null }, payBy: w ? w.payBy : null, steward: null, stripe: null, problems: [], lastPaid: null, unsigned: p.state !== "signed_no_card" };
   });
-  const all = [...rows, ...orphans, ...open].sort((a, b) => (b.problems.length > 0) - (a.problems.length > 0) || (ms(a.at) || Infinity) - (ms(b.at) || Infinity));
+  const sorted = [...rows, ...orphans, ...open].sort((a, b) => (b.problems.length > 0) - (a.problems.length > 0) || (ms(a.at) || Infinity) - (ms(b.at) || Infinity));
+  const all = together(sorted);
   const day = totalDay(now, all);
   return { at: new Date(now).toISOString(), stripeRead: !stripeError, stripeError, rows: all, disagreements: all.filter(r => r.problems.length).length, total: totalOn(all, day) };
 }
@@ -238,10 +271,9 @@ async function pendingLinks(query, has, now) {
   const orders = await query(`SELECT DISTINCT ON (l.org_id) l.* FROM start_links l WHERE l.status <> 'revoked' AND l.created_at > to_timestamp(?) ORDER BY l.org_id, l.created_at DESC`, [(now - PENDING_DAYS * DAY_MS) / 1000]);
   const closes = await query(`SELECT c.* FROM close_links c WHERE c.status = 'open' AND c.replaced_by IS NULL AND c.created_at > to_timestamp(?) ORDER BY c.created_at DESC`, [(now - PENDING_DAYS * DAY_MS) / 1000]);
   const out = [], seen = new Set(has), orgs = await ORG.orgsById(query, [...orders.map(l => l.org_id), ...closes.map(c => c.target_org_id)]);
-  const skip = o => !!o && ["demo", "fixture"].includes(o.org_kind);
   for (const l of orders) {
     const org = orgs.get(l.org_id);
-    if (!org || org.archived_at || seen.has(l.org_id) || l.status === "completed" || skip(org) || (l.order_json || {}).subscribed) continue;
+    if (!org || org.archived_at || seen.has(l.org_id) || l.status === "completed" || notSold(org) || (l.order_json || {}).subscribed) continue;
     seen.add(l.org_id);
     const tz = org.timezone || DEFAULT_TZ, o = l.order_json;
     const fig = o ? F.orderFigures(o, l.signed_at ? ms(l.signed_at) : now, tz) : null;
@@ -253,7 +285,7 @@ async function pendingLinks(query, has, now) {
   }
   for (const c of closes) {
     const key = c.target_org_id || "email:" + String(c.contact_email).toLowerCase(), org = orgs.get(c.target_org_id);
-    if (seen.has(key) || skip(org)) continue;
+    if (seen.has(key) || notSold(org)) continue;
     seen.add(key);
     const t = CP.termsFromRow({ ...c, timezone: org && org.timezone }, now), st = CP.closeState(c, now);
     if (st === "completed") continue;
@@ -277,13 +309,14 @@ function totalOn(rows, day) {
   const cardDue = due.filter(r => r.payBy !== "check"), checks = due.filter(r => r.payBy === "check");   // PAYCHECK-1
   const will = cardDue.filter(r => r.card.onFile), cant = cardDue.filter(r => !r.card.onFile), paid = rows.filter(r => r.lastPaid && r.lastPaid.on === day);
   const waits = rows.filter(r => r.on === day && ["sent", "signed_no_card", "expired"].includes(r.state));
-  const orgs = n => `${n} organization${n === 1 ? "" : "s"}`;
-  const bits = [will.length ? `On ${F_DAY(day)} Steward will charge ${F.usd(sum(will))} to ${orgs(will.length)}.` : paid.length ? "" : `On ${F_DAY(day)} Steward will charge nothing.`];
-  if (paid.length) bits.push(`${F.usd(addUp(paid, r => r.lastPaid.cents))} dated ${F_DAY(day)} is already paid by ${orgs(paid.length)}.`);
-  if (checks.length) bits.push(`${F.usd(sum(checks))} more is invoiced that day to ${orgs(checks.length)} paying by check.`);
-  if (cant.length) bits.push(`${F.usd(sum(cant))} from ${orgs(cant.length)} will fail: no card on file.`);
-  if (waits.length) bits.push(`${F.usd(sum(waits))} more is agreed for that day by ${orgs(waits.length)}, and is charged only once signed with a card saved.`);
-  return { day, willChargeCents: sum(will), orgs: will.length, sentence: bits.filter(Boolean).join(" ") };
+  const heads = l => new Set(l.map(r => r.orgId || r.subscriptionId || (r.source && r.source.id) || r)).size;   // FIX-214: two subscriptions, one organization
+  const orgs = l => `${heads(l)} organization${heads(l) === 1 ? "" : "s"}`;
+  const bits = [will.length ? `On ${F_DAY(day)} Steward will charge ${F.usd(sum(will))} to ${orgs(will)}.` : paid.length ? "" : `On ${F_DAY(day)} Steward will charge nothing.`];
+  if (paid.length) bits.push(`${F.usd(addUp(paid, r => r.lastPaid.cents))} dated ${F_DAY(day)} is already paid by ${orgs(paid)}.`);
+  if (checks.length) bits.push(`${F.usd(sum(checks))} more is invoiced that day to ${orgs(checks)} paying by check.`);
+  if (cant.length) bits.push(`${F.usd(sum(cant))} from ${orgs(cant)} will fail: no card on file.`);
+  if (waits.length) bits.push(`${F.usd(sum(waits))} more is agreed for that day by ${orgs(waits)}, and is charged only once signed with a card saved.`);
+  return { day, willChargeCents: sum(will), orgs: heads(will), sentence: bits.filter(Boolean).join(" ") };
 }
 
-module.exports = { stewardSide, stripeSide, compare, chargeLine, stewardNext, factsFor, nextCharges, totalOn, totalDay, SUB_EXPAND, FIRST_DAY };
+module.exports = { stewardSide, stripeSide, compare, chargeLine, stewardNext, factsFor, nextCharges, totalOn, totalDay, SUB_EXPAND, FIRST_DAY, LISTED };

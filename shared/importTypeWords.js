@@ -60,25 +60,31 @@ const readsAsName = r => /[a-z]/i.test(r) && !/^[a-z]{0,3}[-_ ]?\d+$/i.test(Stri
 // FIX-66 item 3: a credit with the person's email (a Soft Credit Email column) is that person: someone in the file with
 // the email takes it, else the made person carries the email, so Steward matches the one it already has by email
 // (never a new $0 contact for a name spelled another way), and the email is never a custom field on the giver.
-export function softCreditPeople(columnCredits, people, makePerson) {
-  const known = new Set(), emails = new Set(), nameEmail = new Map();
+export function softCreditPeople(columnCredits, people, makePerson, whoAt = null) {
+  const known = new Set(), ids = new Set(), emails = new Set(), nameEmail = new Map(), nameKey = new Map();
   for (const p of people.values()) {
-    if (p.name) { known.add(nk(p.name)); nameEmail.set(nk(p.name), p.email ? String(p.email).toLowerCase() : null); }
+    if (p.name) { known.add(nk(p.name)); nameKey.set(nk(p.name), p.key); nameEmail.set(nk(p.name), p.email ? String(p.email).toLowerCase() : null); }
     for (const q of p.people || []) if (q && q.name) known.add(nk(q.name));
-    for (const id of [p.externalId, ...(p.ids || []), ...(p.otherIds || [])].filter(Boolean)) known.add(String(id).toLowerCase());
+    for (const id of [p.externalId, ...(p.ids || []), ...(p.otherIds || [])].filter(Boolean)) { known.add(String(id).toLowerCase()); ids.add(String(id).toLowerCase()); }
     if (p.email) emails.add(String(p.email).toLowerCase());
   }
   const added = [];
   for (const c of columnCredits) for (const [i, ref] of c.refs.entries()) {
+    let other = false;
     const k = nk(ref), em = String((c.emails || [])[i] || "").toLowerCase();
-    if (em && emails.has(em)) continue;
+    if (em && emails.has(em)) {
+      // FIX-152: `whoAt(email, name)` is the person there with that name. settleSoftCredits reads c.keys before the email
+      const who = whoAt && k && readsAsName(ref) && !ids.has(String(ref).toLowerCase()) ? whoAt(em, String(ref).trim(), c) : undefined;
+      if (who !== null) { if (who) (c.keys = c.keys || {})[i] = who; continue; }
+      other = true;
+    }
     // a name in the file with no other email is that person (the settle step reads the name)
     const sameName = known.has(k) || known.has(String(ref).toLowerCase());
-    if (!k || (sameName && !(em && nameEmail.get(k))) || !readsAsName(ref)) continue;
+    if (!k || (sameName && !(em && nameEmail.get(k))) || !readsAsName(ref)) { if (other && nameKey.has(k)) (c.keys = c.keys || {})[i] = nameKey.get(k); continue; }
     known.add(k);
     if (em) emails.add(em);
     const p = makePerson(String(ref).trim(), c, em || null);
-    people.set(p.key, p);
+    people.set(p.key, p); if (em) (c.keys = c.keys || {})[i] = p.key;
     added.push(p);
   }
   return added;

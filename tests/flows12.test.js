@@ -147,6 +147,12 @@ const PASSWORD = "loadtest1234";
   const rows = await q(`SELECT id, status FROM milestone_drafts WHERE org_id=$1 AND donor_id=$2 ORDER BY created_at`, [ORG, ids.marguerite]);
   ok("§6 Replace it makes the new one and sets the old one aside (one waiting)", d3.status === 201 && rows.filter(r => r.status === "pending_review").length === 1
     && rows.find(r => r.id === d1.body.draftId).status === "dismissed", rows);
+  // FIX-322: Steward's own words, never changed or saved (a walk on staging met "save it", with Save off until a word changes).
+  const own = await api("POST", "/templates/thanks_first/draft", tok, { donorId: ids.marguerite });
+  const [md] = await q(`SELECT status, reviewed_at, sent_at FROM milestone_drafts WHERE id=$1`, [(own.body || {}).draftId || ""]);
+  ok("§6 a template nobody has changed still makes a draft, and it waits, unreviewed and unsent", own.status === 201 && md && md.status === "pending_review" && !md.reviewed_at && !md.sent_at, { own: own.body, md });
+  const paper = await api("POST", "/templates/thanks_first/letter.pdf", tok, { donorId: ids.marguerite });
+  ok("§6 …while a letter, which leaves as it prints, still asks for her own saved words", paper.status === 409 && paper.body.error === "not_reviewed", paper.status);
 
   // ── the browser: §2, §3, §6 ──────────────────────────────────────────────
   const why = (() => {

@@ -118,7 +118,7 @@ async function clear() { await q(`DELETE FROM portal_assets WHERE org_id=$1`, [O
   const url = `http://localhost:${stub.address().port}`;
   const out = await new Promise(resolve => {
     const c = require("child_process").spawn(process.execPath, ["scripts/ci/status.js"], { cwd: require("path").join(__dirname, ".."),
-      env: { ...process.env, STATUS_BACKEND_URL: url, STATUS_FRONTEND_URL: url, STATUS_SKIP_AI: "1", NO_COLOR: "1" } });
+      env: { ...process.env, STATUS_BACKEND_URL: url, STATUS_FRONTEND_URL: url, STATUS_SKIP_AI: "1", STATUS_SMOKE_PASSWORD: "a-stand-in", NO_COLOR: "1" } });
     let o = ""; c.stdout.on("data", d => { o += d; }); c.stderr.on("data", d => { o += d; }); c.on("close", () => resolve(o.replace(/\x1b\[[0-9;]*m/g, "")));
   });
   stub.close();

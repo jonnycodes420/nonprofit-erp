@@ -180,12 +180,13 @@ const runq = async (sql, params) => { const r = await qq(sql, params); return { 
   const ds = rows.donors || [];
   ok("§5 the figure counts its own rows (3 steps)", sk.value === 3 && rows.count === 3, { value: sk.value, count: rows.count });
   ok("§5 every row says why and when", ds.length === 3 && ds.every(d => d.reason && d.reason.length > 8), ds);
-  ok("§5 \"Stopped by Hester, Nov 13\"", ds.some(d => d.reason === "Stopped by Hester, Nov 13"), ds.map(d => d.reason));
-  ok("§5 \"Skipped: no address on file, Nov 12\"", ds.some(d => d.reason === "Skipped: no address on file, Nov 12"), ds.map(d => d.reason));
+  const yr = civilPlusDays(0).startsWith("2026") ? "" : ", 2026";   // the year is said once it isn't this one
+  ok("§5 \"Stopped by Hester, Nov 13\"", ds.some(d => d.reason === "Stopped by Hester, Nov 13" + yr), ds.map(d => d.reason));
+  ok("§5 \"Skipped: no address on file, Nov 12\"", ds.some(d => d.reason === "Skipped: no address on file, Nov 12" + yr), ds.map(d => d.reason));
   ok("§5 a skip with no reason kept says so", ds.some(d => d.reason === "Reason not recorded (before Nov 16)"), ds.map(d => d.reason));
   const ans = ds.filter(d => d.id === ids.ansel);
   // FLOWS-19 item 4: the journey has one step, so it is "step 1" (this read "step 2", the defect).
-  ok("§5 the same person twice: each row names its entry", ans.length === 2 && new Set(ans.map(d => d.entry)).size === 2 && ans.every(d => /^Entered (Oct 2|Nov 1) · step 1, Birthday card$/.test(d.entry)), ans);
+  ok("§5 the same person twice: each row names its entry", ans.length === 2 && new Set(ans.map(d => d.entry)).size === 2 && ans.every(d => ["Oct 2", "Nov 1"].some(x => d.entry === `Entered ${x}${yr} · step 1, Birthday card`)), ans);
 
   // ── §6 NO RAW CODE ON A BANNER, AND SAMPLES SAY SO ────────────────────────
   console.log("\n§6 sentences, never codes");

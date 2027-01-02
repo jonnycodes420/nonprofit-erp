@@ -8,15 +8,21 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 
+const { storedCentsOr0, toDollars } = require("../money/cents");
 const { gate, SOURCE_WAIT_MS } = require("../connections/giftGate");   // FIX-139
 const { askAgain } = require("../connections/sameGiftFile");
 const { giftsByKey, deletedKeys } = require("../core/giftsByKey");   // FIX-163
+const STEPS = require("../money/finishGift");
+const OWED = require("./owedCredits");
+const { namesSince } = require("./rowFacts");
 
 function mount(ctx) {
 const {
   IT, JQ, RECENT_WORK_ACTOR, importGiftExtras, kickRecentWork, orgToday, orgTz, query,
   recalcDonorSummaryBatch, recentJobs, recordGift, run, withAdvisoryLock, writeImportReadoutOnce,
+  applyGiftAsMembershipRenewal, giftFactsNow, onPledgeSettled, recalcPledgePayment,
 } = ctx;
+const finishing = { query, run, applyGiftAsMembershipRenewal, giftFactsNow, onPledgeSettled, recalcPledgePayment };   // FIX-163
 
 // Set-based recalc for MANY donors in ONE query — the import hang fix. The
 // per-donor recalcDonorSummary loop was ~2 round trips per donor; at 1,500+
@@ -72,9 +78,12 @@ const RECENT_BATCH = 50;
 // small transactions, a pause between them, one import's work per org at a time,
 // which the import lock below already makes so).
 const BATCH_PAUSE_MS = () => Math.max(0, Number(process.env.IMPORT_BATCH_PAUSE_MS ?? 100));
+// FIX-237: a request touches its mark while its server lives (runSaved.js), so one that stopped holds this up for a minute, not ten. Going on
+// is safe: the import lock is taken for every batch, and each gift has its work row's own key (keyOf).
 async function importsIdle(orgId) {
   for (;;) {
-    const busy = await query(`SELECT 1 FROM import_in_flight WHERE org_id=? AND started_at > NOW() - INTERVAL '10 minutes' LIMIT 1`, [orgId]);
+    const busy = await query(`SELECT 1 FROM import_in_flight WHERE org_id=? AND started_at > NOW() - INTERVAL '10 minutes'
+      AND (beat_at IS NULL OR beat_at > NOW() - INTERVAL '1 minute') LIMIT 1`, [orgId]);
     if (!busy.length) return;
     await new Promise(r => setTimeout(r, 250));
   }
@@ -83,6 +92,8 @@ async function importsIdle(orgId) {
 // and the job starts again from the work rows that are left. So every row stays until the end, in batches of 50:
 //   1. each gift, under a key made from its work row (keyOf). A row whose gift is in already isn't written again. Two real
 //      gifts of one amount, person and day are two work rows, so two keys: nothing here compares person, amount and day.
+//      One that was in and stopped before its last step (its pledge payment, its renewal: finishGift.js) gets the rest here,
+//      in its place among that person's gifts, so a pledge that was paid reads as paid again at once.
 //   2. only when no gift is left to write, what the rows said: her own fields, who else to credit, whose memory, which company
 //      matches. It can name a person or a company's check that is further down the file, or in the file's next part.
 //   3. in one statement with the end of each batch of 2, its rows are cleared and what went wrong with them is kept
@@ -98,18 +109,38 @@ JQ.handle("importRecent", async ({ orgId, runId }) => {
   finally { recentJobs.delete(runId); }
 });
 
+// FIX-138: a gift that wasn't saved says whose it is and how much. The id only: GET /imports/:id/progress reads the name as it is now.
+const whose = g => ({ rows: `recent gift ${g.date}`, donorId: g.donorId, amount: toDollars(storedCentsOr0(g.amount)) });
 // What the rows said about their gifts. mine: [{ giftId, g }]. One credit after another: two rows naming the same new person at
 // the same moment would make them twice.
 async function writeFacts(orgId, mine, failed, names) {
   const answers = mine.filter(x => x.g.customFields && Object.keys(x.g.customFields).length);
-  if (answers.length) await run(`UPDATE gifts g SET custom_fields = v.cf::jsonb FROM unnest(?::text[], ?::text[]) AS v(id, cf) WHERE g.id = v.id AND g.org_id = ?`,
-    [answers.map(x => x.giftId), answers.map(x => JSON.stringify(x.g.customFields)), orgId]);
+  await require("../core/importedGift").answers(run, orgId, answers.map(x => ({ giftId: x.giftId, customFields: x.g.customFields })));
   const credits = mine.filter(x => x.g.credit);
   if (!credits.length) return;
   try { await importGiftExtras(orgId, credits, RECENT_WORK_ACTOR, names); }
   catch {   // one of them can't be written: each on its own, so the rest still are
-    for (const x of credits) await importGiftExtras(orgId, [x], RECENT_WORK_ACTOR, names).catch(e => { console.error("[import-recent] credit:", e.message); failed(x.g, e.message); });
+    for (const x of credits) await importGiftExtras(orgId, [x], RECENT_WORK_ACTOR, names).catch(e => { console.error("[import-recent] credit:", e.message); failed(x.g, e.message, { saved: true }); });
   }
+}
+
+async function undone(runId, job) {   // Undo may come from another process: the run's own row says so
+  if (!job.cancelled) { const [st] = await query(`SELECT status FROM import_recent_jobs WHERE import_id=?`, [runId]); job.cancelled = !st || st.status === "cancelled"; }
+  return job.cancelled;
+}
+// The credits of the file's older gifts that a stop left (owedCredits.js). Listed first, then no import may be in flight: what is
+// still there belongs to a request that ended, never to one that is writing it now.
+async function olderCredits(orgId, runId, job) {
+  const ids = await OWED.owed(query, orgId, runId);
+  if (!ids.length) return;
+  await importsIdle(orgId);
+  const names = new Map(), wrong = [];
+  const failed = (g, e, more) => wrong.push({ ...whose(g), rows: `gift ${g.date}`, ...more, error: e });
+  await OWED.writeAll({ query, run, withAdvisoryLock }, { orgId, importId: runId, ids, write: async list => {
+    await namesSince(query, orgId, list.map(x => x.g.credit), list[0].since, names);   // somebody merged while Steward was stopped is the record that was kept
+    await writeFacts(orgId, list, failed, names);
+  }, stopped: () => undone(runId, job) });
+  if (wrong.length) await run("UPDATE import_recent_jobs SET errors = errors || ?::jsonb WHERE import_id=? AND org_id=?", [JSON.stringify(wrong.slice(0, MAX_ERRORS)), runId, orgId]);
 }
 
 async function runRecentWork(orgId, runId, job) {
@@ -129,17 +160,22 @@ async function runRecentWork(orgId, runId, job) {
   };
   const batchFrom = async seq => (await query(`SELECT id, seq, gift, created_at::text AS since FROM import_recent_work WHERE import_id=? AND org_id=? AND seq > ? ORDER BY seq LIMIT ${RECENT_BATCH}`, [runId, orgId, seq]))
     .map(r => ({ ...(typeof r.gift === "string" ? JSON.parse(r.gift) : r.gift), _workId: r.id, _since: r.since, _seq: Number(r.seq) }));
-  const failed = (g, e) => seen.set(g._workId, { rows: `recent gift ${g.date}`, error: e });
+  const failed = (g, e, more) => seen.set(g._workId, { ...whose(g), ...more, error: e });   // more: asked, or saved (the gift is in, its credit isn't)
   // 1. The gifts of one batch.
   const writeGifts = async list => {
     // The totals of the people these land on are brought up to date FIRST,
     // so recordGift's "is this their first gift" reads the file's older gifts.
     await recalcDonorSummaryBatch(list.map(g => g.donorId), orgId).catch(e => console.error("[import-recent] recalc:", e.message));
-    const already = await written(list);
+    const already = await written(list), owed = await STEPS.unfinished(query, orgId, runId, [...already.values()]);
     await forEachByDonor(list, async g => {
       if (job.cancelled || seen.has(g._workId)) return;
       seen.set(g._workId, null);
-      if (already.has(g._workId) || deleted.has(keyOf(g))) return;
+      if (already.has(g._workId)) {
+        const ev = owed.get(already.get(g._workId)), wrong = ev ? await STEPS.finish(finishing, orgId, ev).catch(e => [e.message]) : [];
+        if (wrong.length) failed(g, wrong.join(" "));
+        return;
+      }
+      if (deleted.has(keyOf(g))) return;
       try {
         const isNew = IT.treatAsNew(thanks, g.amount);
         // FIX-139: asked again and written in one turn at the gate. The import's lock is held already: import, then gate.
@@ -160,7 +196,7 @@ async function runRecentWork(orgId, runId, job) {
         });
         }, { waitMs: SOURCE_WAIT_MS });
         // JOBS-1: the draft is the gift's event's handler; GET /imports/:id/progress counts the drafts that exist.
-        if (w.asked) failed(g, `${w.asked} Steward asks before adding it.`);
+        if (w.asked) failed(g, `${w.asked} Steward asks before adding it.`, { asked: true });
       } catch (e) {
         console.error("[import-recent] gift:", e.message);
         failed(g, e.message);
@@ -177,6 +213,8 @@ async function runRecentWork(orgId, runId, job) {
     await require("../shared/raceHold").at(`import-facts:${runId}`);
     // A gift that was here before by its own ID has no key of ours: nothing is added to it.
     const ours = await written(list);
+    const credits = list.map(g => g.credit).filter(Boolean);
+    if (credits.length) await namesSince(query, orgId, credits, list[0]._since, names);
     await writeFacts(orgId, list.filter(g => ours.has(g._workId)).map(g => ({ giftId: ours.get(g._workId), g })), failed, names);
     await require("../shared/raceHold").at(`import-rows:${runId}`);
     const kept = list.map(g => seen.get(g._workId)).filter(Boolean).slice(0, MAX_ERRORS - errorsKept); errorsKept += kept.length;
@@ -185,9 +223,7 @@ async function runRecentWork(orgId, runId, job) {
   };
   for (;;) {
     if (job.cancelled) break;
-    // Undo may come from another process: the run's own row says so.
-    const [st] = await query(`SELECT status FROM import_recent_jobs WHERE import_id=?`, [runId]);
-    if (!st || st.status === "cancelled") { job.cancelled = true; break; }
+    if (await undone(runId, job)) break;
     await importsIdle(orgId);
     if (!firstBatch && BATCH_PAUSE_MS()) await new Promise(r => setTimeout(r, BATCH_PAUSE_MS()));   // POLISH-6
     const gifts = await batchFrom(after), list = gifts.length ? gifts : await batchFrom(0);
@@ -204,6 +240,8 @@ async function runRecentWork(orgId, runId, job) {
     if (firstBatch) { firstBatch = false; await require("./testHold").atFirstBatch(withAdvisoryLock, runId); }
   }
   await require("../core/importPeople").gaveDonorRole(run, orgId, runId);   // FIX-95
+  if (job.cancelled) return;
+  await olderCredits(orgId, runId, job);
   if (job.cancelled) return;
   // The one after-change step, once for everybody the run touched so far:
   // its gifts' people and the people it created.

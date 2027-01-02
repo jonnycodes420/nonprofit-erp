@@ -3,6 +3,8 @@
 Read this when you touch file import (CSV, xlsx, workbooks), shape detection, the column mapper, money or date parsing, dedupe on import, exclusions, or export files.
 
 ## Rules
+- **The importer's own words decide what a donor is told about tax (FIX-180).** The keys `benevity:` and `grant:` (also as `file:benevity:`, on a typed gift answered "Same gift"), the type `daf` or
+  `ira`, and the note "Method in your file: ..." are read by `shared/numbers/deductibleElsewhere.js`. Change one there too.
 - **A date Steward can't read is set aside by name (FIX-89),** even when it is the file's only date; a blank stays undated. A
   second date column that isn't used is said on the check page.
 - **The verification sheet is worked out from the file's own rows (MIGRATE-1).** `import_file_rows` holds every money row
@@ -170,7 +172,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   `tests/fixtures/import/messy/make.cjs` computes each key from the rows it writes. (IMPORT-3, after BUILD-77)
 
 - **An import reads in layers and loses nothing (IMPORT-4).** `understand()` in `shared/sheetRead/plan.js` builds
-  People (sheets that list the same people merge: a shared ID first, then email, then the exact name with no
+  People (sheets that list the same people merge: a shared ID first, then email when the names fit, then the exact name with no
   contact detail that disagrees), Roles (donor, pledger, event guest, prospect, volunteer, board, staff, else a
   contact; a person with no gift is never a donor), Money, Engagement (invited, RSVP, attended, table, party size,
   logistics; opted out, do not contact, do not mail, do not call, each with its source) and Everything else.
@@ -247,7 +249,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   then the open total over N years. Never one bare number for a multi-year pledge.
 - **Empty trash is the only way out of "deleted" (FIX-55).** `GET /donors/purge-trash/preview` counts first;
   `POST /donors/purge-trash` needs `confirm: "empty"`, skips records merged into another, and its audit row says how
-  many, never who.
+  many, never who. The 30-day clear-out is the same purge, and both leave whoever's card can still be charged (FIX-161).
 - **A spreadsheet import is a job, written in one transaction (FIX-52).** `POST /sheet-import/commit` writes a
   `sheet_import_jobs` row and the write runs behind it inside `db.withAmbientTransaction` (every `query`/`run`,
   `recordGift` included, goes to one client), batched by table. A failure rolls back the whole file and the job says
@@ -329,7 +331,9 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   household; "Alex, Brad" in a First Name column too. Records already here never change at deploy: Data health's
   "Couples written with a comma" line proposes them (the typed form, or "Brad Hollins Alex" on an imported record),
   fixes them only on her click (`/data-health/couples/apply`: the record becomes the first person, the second is made
-  beside them, one new household, gifts stay put) and undoes the click whole (`name_fixes`).
+  beside them, one new household, gifts stay put) and undoes the click whole (`name_fixes`). **Both people keep every
+  "do not" the couple had** (FIX-179, `server/dataHealth/coupleSplit.js`), and a record marked deceased is never proposed: nobody
+  can say which of the two died.
 - **One person spelled two ways on two lists of one event is a question (FIX-59).** When an event's file brings in more
   than one list (a guest list and a seating chart), a name on a later list that `nearNames.nearDuplicate` reads as a
   spelling, a nickname or a couple's form of someone on an earlier list is one grouped question
@@ -358,6 +362,8 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   makes no second person the household already holds.
 
 - **An import foots in rows AND dollars, once (MONEY-4).** `server/imports/footing.js` is the one footing: "File $X = imported $Y + set aside $Z (future-dated …; matches deleted people …)". The receipt's lines, its findings and the Imports list's flag all read it, so they cannot disagree; never a stored "reconciled".
+- **A file with no gifts foots in what it brings (FIX-138).** Notes: rows = history lines + open tasks + set aside. Volunteers: the people and
+  shifts read are the ones saved or already here. `noGiftRows` in `footing.js`; it still warns when something wasn't saved, never by silence.
 - **A gift sheet keyed by the people sheet's ID is gifts, with or without a name column (IMPORT-11).** A table of amounts
   with no name whose ID column holds a people table's IDs is that list's gifts (`shared/sheetWorkbook.js`), read by
   the one reader (`wantsAdaptiveReading` sends it there, never to the workbook screen). The preview says "60 people
@@ -380,6 +386,10 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   A refund with no gift to stand against is still set aside. A soft credit, from a column (Soft Credit Name(s)) or a row
   of its own (DonorPerfect S, LGL "Soft Credit"), is a `gift_soft_credits` row and never money. A tribute, the anonymous
   mark and a pledge link (PLINK, Pledge ID) are written onto the gift (`server/imports/giftExtrasWrite.js`).
+- **Anonymous has one list of headings and one list of yes words (FIX-257).** `shared/anonymousWords.js` holds both; a heading is matched whole,
+  with a closing "?" or "(Y/N)" taken off; never match the word anywhere, or "Not Anonymous" marks a gift. A cell that isn't a clear yes or no stays in
+  the note. Notes from older imports are read only through `shared/numbers/anonymousGifts.js`, and not once somebody has settled that gift's mark.
+  A soft credit's row puts its words on the note of the gift it credits.
 - **A system's people file is a known shape of its own, paired with its gifts file (IMPORT-12).** Bloomerang
   Constituents, DonorPerfect Donors and Neon Accounts join their gift files on the system's own ID, as Salesforce's pair
   does. A system's codes are read as its manual gives them: DonorPerfect's record type M is a split's main row (set
@@ -413,8 +423,8 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     ID, otherwise the same amount on or before its date, in the file or among the org's gifts) is that gift's refund
     (`refund_of`). An unmatched one is "a refund with no gift to match" by name, set aside.
   · **Only people become people.** A total line ("TOTAL CONTACTS: 3", no email, phone or address) is set aside on any
-    sheet. A row with an email and no name asks once, "3 people have only an email. Use the email as their name, or set
-    them aside?", set aside by default (`answers.emailOnly = "name"`). HONOR-1 replaced "Mark them as the notes say,
+    sheet. A person's row with an email and no name asks once, "3 people have only an email. Use the email as their name, or set
+    them aside?", set aside by default (`answers.emailOnly = "name"`). A row that carries a "do not" is not part of that question: it marks (FIX-189, below). A GIFT with an email and no name has its own rule (FIX-212, at the end of this file). HONOR-1 replaced "Mark them as the notes say,
     never ticked" on the one reader: see "What a file says about a person" below.
   · **On gifts joined by ID, the ID names the person**, so a row equal to the rows above it is a gift, never a "total row".
   · **A workbook's Pledges sheet keyed by name writes its pledges** (the name and email ride with the ID), through the
@@ -424,6 +434,9 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     `shown = written + here + waiting` (`shared/workbookReceipt.js`), and anything else is a difference. "Written" is read
     back by the ids the request wrote, the queue of this month's gifts included (`server/core/importSaved.js`), never by
     who was new or by an organization's totals. A gift whose ID is on file is "here" only when it is the same person's.
+    `workbookEnd` in that file decides everything the last screen says, and the screen only draws it. "Not finished" is only for a
+    line that doesn't add up; a line with a gift waiting or a person to check has no check mark. A gift from this month that fails
+    after the answer is named there, with its amount; its job keeps the donor's id and never the name.
   · **A mark in the file is kept on somebody already here (FIX-138).** Deceased, the four "do not" marks and the monthly
     giver mark are added on every import screen and never taken off by a No or a blank. "Deceased" goes on only when it is
     surely one person (`surelySamePerson`: title, middle initial and Jr. included), because two people can share an email; the
@@ -608,6 +621,28 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   person in the file's next part. The key says which row, never "same person, amount and day": two real gifts are two rows.
   A gift somebody deleted stays deleted. "Two gifts" on a row from a file is keyed by its question
   (`same-gift:<question id>`). (FIX-163)
+- A gift that was in when a restart came gets the rest of its own steps from `server/money/finishGift.js`: the donor role, the
+  timeline line, the pledge payment, the renewal, the audit row. `recordGift` takes the same steps (the pledge payment
+  from `server/core/pledgePaid.js`), so a step added to one is in both. It is told by its `gift.recorded` event, which isn't `ready`, never by what is missing: a finished gift can
+  rightly have paid no pledge. It reads the pledge as it is now, so one she closed stays closed. (FIX-163)
+- What an older gift's row credits, dedicates or matches (more than 30 days old, `server/imports/combined.js`) is saved in the
+  file's own transaction (`import_owed_credits`, `server/imports/owedCredits.js`), written after the response 50 at a time, and
+  cleared as each 50 is in. A restart finishes what is left. Undo forgets it. Nothing a file said is ever held only in memory. (FIX-163)
+- Whether a spreadsheet is in is asked of its `imports` row, which is written in the file's transaction: never of the job's progress, and
+  never of its gifts (a list of people has none). `readJob` (`server/imports/sheetFinish.js`) is the one reading of a job; it writes nothing.
+  Nothing that runs after the commit may say "rolled back". What is left to do is saved in the same transaction (`import_finish`) and
+  taken by the import, or by the `importFinish` job when its server stopped. A step added there is safe to run twice or claimed with
+  `once()`, sends nothing, and never keeps "done" from her. Undo wins. (FIX-237)
+- **After a COMMIT that lost its answer, ask Postgres how the transaction ended** (`howItEnded`), never whether the row is there yet: it can
+  land seconds later. What a newer file or a person can change since (her column answers) is saved in the file's own transaction,
+  never by the last steps. (FIX-237)
+- **Every import writes its `imports` row in the file's own transaction** (the workbook, notes and `/gifts/import-history` doors through
+  `server/imports/runSaved.js`: `door`, `before`, `sure`, `saveRun`). A new way in does the same, and never leaves it to the browser. What the
+  browser would still have asked for goes in `import_finish`, and `runFinish.js` does what it didn't. (FIX-237)
+- **A step taken after the file is saved never looks a person up by name or email again.** Their id is settled in the file's transaction
+  (`server/core/rowPeople.js` `settle`), and `now` follows a merge. What can't be placed is said on the Imports list (`semantics.js` `notPlaced`). (FIX-237)
+- **An import's id is made once for each preview and sent with every press.** The same id again is answered from what is saved. After a
+  lost connection the screen asks `/imports/:id/standing`; it never guesses. (FIX-237)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
   person the file created is removed rather than kept alive by them.
 
@@ -724,7 +759,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   and marked nobody is a line on the timeline: "Check this record. From your import of …, row 4: …". So is every note with a death
   in it that the rule turned down; only a plain no ("Deceased: 0") is left out. First and Last name a row when both are there, never a
   Preferred Name, a Household Name or a spouse's columns. Title "Mr. & Mrs." is a row for two people; a Salutation isn't. Never write
-  a second rule for who died.
+  a second rule for who died. She sees the same rows before the import, in a box with nothing to press (`deathsHeld`, `personMarks.js`).
 - **A cell that names a "do not" counts, whatever words it uses (FIX-153).** `shared/doNotWords.js` is the one list: the headers of
   each mark, read by the everyday screen and the workbook screen both, and the words a cell uses ("DNC", "No mail please"). In a
   do-not column a yes, an x or a date sets the column's mark, and a cell that names a "do not" sets the column's mark and the one it
@@ -754,8 +789,23 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   (`server/imports/giftIdLedger.js`, read by `knownGifts.js`).
 - **A file that isn't people or gifts is refused in one sentence.** No column readable as a name, email, amount or date:
   "This file doesn't have any columns Steward can read as people or gifts." No mapping question; the commit answers 422.
-- **A row with only an email is asked about**, whether the email is in the Email column, the Name column or alone on the
-  row; with no readable amount it is a person with no gift. Only a row wider than its header "reads shifted".
+- **A row with only an email and a "do not" marks everybody with that email (FIX-189).** Same question per flag, same default. Each person is named
+  beside the email, except a client, who is left alone and never counted or named. Nobody is added. An inbox many people share marks nobody.
+  A list of nothing but emails is asked about first and holds the import (`answers.emailList`; `emailList:<sheet>` for each, when a workbook has more
+  than one); its title is not an answer. A row's ID says whose it is before its email does. "NC" is a mark only in a column about contact
+  (`shared/sheetRead/addressMarks.js`, `server/imports/addressMarks.js`; what is kept, `server/core/keptAddresses.js`).
+- **An email nobody has is remembered (FIX-189).** `kept_address_marks`, one row per email and import, written only when the import is real ("Preview
+  first" writes none until it is accepted). A trigger on `donors` marks whoever turns up with it, by any door, as `system:kept-marks`, with a line naming
+  the file. Never add the look-up to a door. The send gate refuses the address, and refuses when it can't read the marks. A mark staff took off
+  stays off. Undo takes the marks and the remembered emails, and a mark a second file also gave stays until that one is undone too.
+- **A company in a second name column is read (FIX-189).** Little Green Light's Constituent Name, eTapestry's, Bloomerang's and Donorbox's, only when the row has no person's name.
+- **A greeting column tells two people at one email apart (FIX-307).** Salutation, Greeting or Dear: a single title goes with the name as written and is
+  compared by FIX-152's rule. It is never saved as their greeting and never read for who died.
+- **A Spouse column fills only a blank (FIX-316).** `spouse_name` NULL is a blank; "" is a name somebody cleared and stays. `partnerIn`
+  (`shared/partnerName.js`) reads the cell on both import screens: "None" is nobody, "(deceased)" is a timeline line. `server/core/spouseFill.js` is the
+  one writer. It skips an organization, a partner already linked, and a partner with a row of their own, and counts a name it kept.
+- **A row with only an email and nothing else is asked about**, whether the email is in the Email column, the Name column or alone on the
+  row; with no readable amount it is a person with no gift. With an amount it is a gift, and FIX-212 (at the end) says whose. Only a row wider than its header "reads shifted".
 - **The receipt foots to the file.** It starts from the file's own Amount column and names each part not counted: "File
   total $4,310 · total row $2,155 not counted · 1 email-only row with no amount" (`server/imports/fileTotal.js`).
 - **"Done" is the last thing an import writes (FIX-62).** Her column answers, and the after-change step (totals, Lapsing, On track), are written before the job says done. A restart between the two lost them.
@@ -796,3 +846,34 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   the difference is written. The gift is refunded in full on the total, and a refund waits when its gift waits.
 - **Fees are said, never kept.** Imports have no place for them, and the gift is the whole amount.
 - **A bank statement is refused in one sentence** (`BANK_STATEMENT`), whatever its columns are called by the person.
+- **A time that names its zone, or stands under a UTC header, is the organization's day** (FIX-210, `shared/sheetRead/moments.js`). A cell with only a
+  day keeps it. A row carries the day as written (`fileDay`), and matching by ID reads both. Without an ID, the import a saved gift
+  came from says which day it saved (`summary_json.giftDays`, `server/imports/savedDays.js`). Never match on either day: two evenings in a row mix up.
+
+## FIX-236 · what an old total covers (29 Dec 2026)
+
+- **One rule, `lifetime.js` `AFTER_IMPORT`** (or `IN_IMPORT`), says which gifts an old system's total already holds. Never write it out again, and ask `IS NOT TRUE`, never `NOT`: with no date it answers null. The one copy by hand is `check-numbers.js`, on purpose.
+
+## FIX-212 · gifts with an email and no name, and gifts saved a day late (29 Dec 2026)
+
+- **Whose a nameless gift is, in this order** (`shared/sheetRead/onlyEmail.js`, `server/imports/namelessRows.js`): the donor its payment is already on; the one
+  person in the file with that email or Stripe customer number; the one person in Steward with it, first or second email. Two or more, the file's and
+  Steward's counted together: set aside, both named. Nobody: she is asked (`answers.emailGifts`, "email" or "aside"), nothing is suggested, and Import waits.
+- **Never a guessed name.** Somebody added under an email is tagged `needs-name`, and a later file's name fills in and drops the tag. An email address is
+  nobody's first name: every greeting asks `shared/spokenName.cjs`, and opens "Hello".
+- **The row's key uses the email as its name and must not change,** or the same file comes in twice.
+- **A gift saved a day late** (an import from before FIX-210) is listed when its file comes in again, and moves only when she presses the button and Import
+  (`server/imports/lateDays.js`). When two saved gifts could be the row's, it is said and not moved.
+- **A saved gift's day or amount is changed by `moveGift` and nothing else (FIX-212).** `server/donors/moveGift.js` carries it to the books, pledges and drafts in
+  the same transaction, and `giftBooks` in the truth check compares each gift with its line. Correct a gift's day and `server/imports/savedDays.js` must know, or
+  the next import of its file brings it in again.
+
+## FIX-292 · what people give each month (31 Dec 2026)
+
+- **A sheet of monthly givers is a list of people, and never makes a gift** (`shared/monthlyGivers.js`). It says how often, has nearly one row a
+  person, and has a plan's own day or a name that says so. The day of the gift itself makes it gifts. A name alone, a check number or transaction ID, or any other day
+  is asked, and Import waits. Never pick gifts, or monthly givers, without saying so. A CSV has no sheet name, so its file name counts as one, but only to ask, until the rows say how often.
+- **`monthlyFact` is the one rule** for who gets the mark and the two tags (`card-failed`, 60 to 200 days; `stale-frequency`, 100 days). `keepMarks` is the one save.
+  A mark already there is left alone. A row that marks nobody is on the receipt with its line and what the file said.
+- **A workbook's Recurring row finds its person by ID, then email, then a full name only one person in the file has** (`shared/importShape/workbookRecurring.js`), by
+  FIX-152's name rule. Two people on one ID are told apart by email or name, or listed. The sheet's own amount wins unless the gifts show a monthly pattern.

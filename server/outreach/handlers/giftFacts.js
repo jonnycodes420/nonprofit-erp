@@ -9,14 +9,26 @@
 //
 // An event whose door died before stating them (not `ready`) is decided on the
 // record as it stands now, which is the best answer left.
+//
+// FIX-282 · A GIFT THAT WAITED, OR WHOSE PERSON CHANGED, IS JUDGED WHEN IT RUNS. The facts saved with a gift that waits for its day or
+// for a yes say nobody had given (it counted nowhere, so not even itself: a first gift never started a welcome), and the facts saved
+// before a merge are the other record's. For those, and only those, `judged` asks again, for the person the gift is on now.
 "use strict";
 const { PAID_AN_INSTALLMENT } = require("../../core/incomeKinds");
+const { wasPutBack } = require("../../core/planBack");
+const { giftPlace } = require("../../../shared/numbers/giftCount");
+const { giftPerson } = require("../../core/whoNow");
+const { dep } = require("../../shared/outbox");
+const { LAPSED_DAYS } = require("../../../shared/numbers/lapseRule");
+const { addDays } = require("../../../shared/numbers/orgTime");
 
 // A gift removed before its handlers ran (an undo, a delete) starts nothing.
 async function giftFacts(p, { query }) {
-  const [g] = await query(`SELECT id FROM gifts WHERE id = ? AND org_id = ?`, [p.giftId, p.orgId]);
+  const [g] = await query(`SELECT id, recurring_subscription_id AS plan FROM gifts WHERE id = ? AND org_id = ?`, [p.giftId, p.orgId]);
   if (!g) return null;
-  if (p.ready) return p;
+  // FIX-161: a plan Steward lost track of and put back isn't new, and neither is whoever gives it.
+  if (g.plan && await wasPutBack(p.orgId, g.plan)) p = { ...p, planPutBack: true };
+  if (p.ready) return judged(p, query);
   const [d] = await query(
     `SELECT d.gift_count, d.stage, d.status, d.stripe_subscription_status,
             (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = d.org_id AND x.donor_id = d.id AND x.id <> ?
@@ -29,6 +41,26 @@ async function giftFacts(p, { query }) {
   return { ...p, giftCount: Number(d.gift_count), status: d.status, stage: d.stage, subscriptionStatus: d.stripe_subscription_status || null,
            priorRecurringNoted: d.prior_recurring_noted, priorRecurring: d.prior_recurring, appliedInstallment: d.installment,
            appliedMembership: false };
+}
+
+async function judged(p, query) {
+  // Somebody merged into this person since the gift was saved, or taken out again: the gift may be the kept record's own, and its facts
+  // from before somebody who had already given was merged in.
+  const d = await giftPerson(query, p.orgId, p.giftId);
+  if (!d || (!p.movedFrom && p.dayCame !== true && !d.marks.length)) return p;
+  const at = await giftPlace(query, p.orgId, p.giftId);
+  if (!at) return p;   // no date: nobody can say what came before it
+  // What this gift has already started stands: a second run after a merge must not add a next-gift journey to its welcome.
+  const started = await dep("journeysStartedBy")(p.orgId, d.id, p.giftId);
+  const giftCount = started.includes("first_gift") ? 1 : started.includes("next_gift") || started.includes("lapsed_return") ? Math.max(2, at.place) : at.place;
+  const counts = { ...p, giftCount, subscriptionStatus: p.subscriptionStatus || d.sub || null, priorRecurringNoted: at.noted, priorRecurring: at.monthly };
+  // It only waited: its person was marked Lapsed or not when it was saved, which is what any other gift goes by.
+  if (!p.movedFrom && !d.marks.length) return counts;
+  // Back after lapsing, once somebody was merged: one of the records was marked Lapsed, and neither had given in the year before this gift.
+  const marked = [p, d, ...d.marks].some(x => x.stage === "lapsed" || x.status === "lapsed");
+  const cameBack = marked && !!at.lastDate && at.lastDate <= addDays(at.day, -LAPSED_DAYS);
+  const not = v => (v === "lapsed" ? null : v || null);
+  return { ...counts, status: cameBack ? "lapsed" : not(p.status), stage: cameBack ? "lapsed" : not(p.stage) };
 }
 
 // The live gift triggers: never for history, an import, or a gift already

@@ -24,7 +24,7 @@
   { "name": "WORKER", "reason": "an old prod switch; staging sets STEWARD_PROCESS instead" },
   { "name": "DEMO_NOTIFY_EMAIL", "reason": "demo mail: staging captures all mail, nothing is delivered" },
   { "name": "DEMO_SMTP_FROM", "reason": "demo mail: staging captures all mail, nothing is delivered" },
-  { "name": "DEMO_ADMIN_PASSWORD", "reason": "SECURE-DEMO: only a production seed run reads it (scripts/lib/demoPassword.js); staging's demo keeps the scratch password" },
+  { "name": "DEMO_ADMIN_PASSWORD", "reason": "SECURE-DEMO, FIX-250: only a demo seed run and scripts/ops/demo-logins.js read it (scripts/lib/demoPassword.js); on staging they take STAGING_WALK_PASSWORD, which staging already has" },
   { "name": "FOUNDER_EMAIL", "reason": "founder notices go from prod only" },
   { "name": "OPS_APPROVER_EMAIL", "reason": "invariant changes are approved on prod's /ops only" },
   { "name": "RESEND_DOMAIN_VERIFIED", "reason": "staging sends nothing through Resend" },

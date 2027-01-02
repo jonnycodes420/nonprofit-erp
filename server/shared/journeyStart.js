@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const TL = require("../donors/timelineLine");
 const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
+const KEPT = require("../core/keptFund");   // FIX-170
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
 // RACE-1 — one journey writer per person at a time, and a TEST_MODE hold.
@@ -16,12 +17,19 @@ const { withPersonLock } = require("./personLock");
 const raceHold = require("./raceHold");
 // FLOWS-19 item 3 — a paused journey never acts.
 const JP = require("./journeyPaused");
+const SENDS = require("../outreach/sendStates");
 // FIX-116 — a journey that starts from a date the organization keeps itself.
 const FDS = require("./fieldDateStart");
+const DBQ = require("../db/query");
+// FIX-206 · SQL: the add that is starting them ($id, $id, $org, their place on its list; null: no add) is still going, has not been undone
+// and has not counted them yet, and can't until this start is saved. So an Undo either finds this person or keeps them from starting.
+const NOT_UNDONE = `(?::text IS NULL OR EXISTS (SELECT 1 FROM journey_batches jb WHERE jb.id=?::text AND jb.org_id=?::text AND jb.status='running' AND jb.undone_at IS NULL AND jb.undo_started_at IS NULL AND jb.done <= ?::int FOR SHARE))`;
+// FIX-206 · SQL: this journey (a plan's id) came from an add somebody has pressed Undo on (server/outreach/journeys.js).
+const beingUndone = planId => require("../outreach/journeys").ADD_SQL.beingUndone(planId);
 
 function mount(ctx) {
 const {
-  GR, openThreadTx, orgTime, orgToday, orgTz, query, registerJourneyEngine, run, uuid, withTransaction,
+  GR, openThreadTx, orgTime, orgToday, orgTz, query, registerJourneyEngine, run, uuid,
 } = ctx;
 
 // ── BUILD-99 (major gifts) Part 3 — CULTIVATION PLANS ──────────────────────
@@ -79,6 +87,16 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
   const J = await journeyMod();
   const PL = await planMod();
   if (!J.TRIGGER_KEYS.includes(triggerKey)) return { started: false, reason: "unknown_trigger" };
+  // FIX-206: an add that was stopped goes over its last people again. Somebody it already started is one it started, never
+  // "already in this journey", and gets the first step if the stop came before it.
+  const mine = opts.alreadyMine && await opts.alreadyMine();
+  if (mine) {
+    if (mine.status === "active" && !mine.opened) {
+      await spaceDonorTouches(orgId, donorId);
+      await advanceCultivationPlan(orgId, donorId, { actorId: JOURNEY_ACTOR.id, actorName: JOURNEY_ACTOR.name, today: opts.today });
+    }
+    return { started: true, resumed: true, planId: mine.id, journeyId: mine.template_id, name: mine.template_name };
+  }
 
   const [donor] = await query(
     `SELECT id, name, assigned_to, assigned_to_name, deceased, do_not_contact, do_not_solicit, birth_month, birth_day, custom_fields, created_import_id FROM donors
@@ -117,6 +135,8 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
   // fund or a campaign; "joins a group" names its group. A journey whose
   // narrowing this event does not meet is simply not a candidate.
   const amountCents = Number(opts.amountCents);
+  // FIX-170: a gift told of just before a merge, or a journey put back after one, may name the fund that was merged away
+  const away = rows.some(t => (t.trigger_filters || {}).fundId) ? await KEPT.awayMap(query, orgId) : new Map(), kept = f => String(away.get(f) || f || "");
   const filtered = rows.filter(t => {
     if (opts.forceJourneyId) return true;      // named by a person, not matched by a rule
     const tf = t.trigger_filters || {};
@@ -124,7 +144,7 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
     if (triggerKey === "gift_over" && !(Number.isFinite(need) && need > 0)) return false;
     if (J.isGiftTrigger(triggerKey) && Number.isFinite(need) && need > 0
         && !(Number.isFinite(amountCents) && amountCents >= need)) return false;
-    if (tf.fundId && String(tf.fundId) !== String(opts.fundId || "")) return false;
+    if (tf.fundId && kept(tf.fundId) !== kept(opts.fundId)) return false;
     if (tf.campaignId && String(tf.campaignId) !== String(opts.campaignId || "")) return false;
     if (triggerKey === "joined_group" && String(tf.groupId || "") !== String(opts.groupId || "")) return false;
     // JOURNEYS-3 — an hours journey that watches one milestone fires on that one.
@@ -236,7 +256,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
   // ── ONLY ONE OF THESE AT A TIME, AND THE REASON IS WRITTEN DOWN ────────
   // Between exclusive journeys, a person already working through one is left
   // alone UNLESS the new one outranks it. Equal priority does not replace.
-  let replacedId = null, reason = null, replacedStep = null;
+  let replacedId = null, reason = null;
   const rival = winner.exclusive ? current.filter(c => c.exclusive)
     .sort((x, y) => Number(y.priority) - Number(x.priority))[0] : null;
   if (rival) {
@@ -245,34 +265,29 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
                currentName: rival.template_name };
     }
     reason = J.replacementReason(rival.template_name, v.name);
-    await run(`UPDATE cultivation_plans SET status='abandoned', closed_at=NOW(), replaced_reason=?
-                WHERE id=? AND status='active'`, [reason, rival.id]);
-    const [openStep] = await query(
-      `SELECT id, thread_id FROM cultivation_plan_steps WHERE plan_id=? AND status='open'`, [rival.id]);
-    if (openStep) {
-      // Its thread is handed on rather than left holding a stopped plan's step.
-      await run(`UPDATE cultivation_plan_steps SET status='skipped', closed_at=NOW(),
-                   closed_by=?, closed_by_name=?, skip_reason=? WHERE id=?`,
-        [JOURNEY_ACTOR.id, JOURNEY_ACTOR.name, reason, openStep.id]);
-      replacedStep = openStep;
-    }
     replacedId = rival.id;
   }
 
-  const planId = newId("cp");
+  // FIX-206 · ONE PERSON IS ALL OR NOTHING. The new journey, its steps, its line and the end of the one it replaces are saved
+  // together. A stop in between used to end the old journey and start nothing, or leave a journey with no steps. The new one is
+  // written first, so a start that is refused leaves everything as it was. Inside a caller's transaction (an import), that one is used.
+  const planId = newId("cp"), fromGift = opts.forceJourneyId ? null : (opts.giftId || null);
+  const refused = await (DBQ.inAmbientTransaction() ? f => f() : DBQ.withAmbientTransaction)(async () => {
   let ins;
   try {
     ins = await query(
     `INSERT INTO cultivation_plans (id,org_id,donor_id,template_id,template_name,applied_on,status,
                                     owner_id,owner_name,created_by,created_by_name,
-                                    trigger_key,priority,replaced_plan_id,replaced_reason,trigger_event,started_import_id,source_gift_id,field_date)
+                                    trigger_key,priority,replaced_plan_id,replaced_reason,trigger_event,started_import_id,source_gift_id,field_date,batch_id)
      SELECT ?::text,?::text,?::text,?::text,?::text,?::text,'active',?::text,?::text,?::text,?::text,
-            ?::text,?::int,?::text,?::text,?::text,?::text,?::text,?::jsonb
+            ?::text,?::int,?::text,?::text,?::text,?::text,?::text,?::jsonb,?::text
       WHERE NOT EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id=?::text AND x.donor_id=?::text
                           AND x.template_id=?::text AND x.status='active')
         AND ${require("../core/ownDates").STILL_HERE}
+        AND ${NOT_UNDONE}
+        AND ${require("../core/giftStarts").GIFT_HERE}
      ON CONFLICT DO NOTHING
-     RETURNING id`,
+     RETURNING id, status`,
     [planId, orgId, donor.id, winner.id, v.name, today,
      donor.assigned_to || null, donor.assigned_to_name || null,
      JOURNEY_ACTOR.id, JOURNEY_ACTOR.name,
@@ -284,7 +299,10 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
      // LIVE-1 — the import whose gift started this, so the import's undo stops it.
      opts.importId || null,
      // FLOWS-11: the gift that started it, so deleting that gift stops it (server/donors/giftThanks.js).
-     opts.forceJourneyId ? null : (opts.giftId || null), opts.fieldDate ? JSON.stringify(opts.fieldDate) : null, orgId, donor.id, winner.id, donor.id, orgId]);
+     fromGift, opts.fieldDate ? JSON.stringify(opts.fieldDate) : null,
+     // FIX-206: the add that started them, in the same statement, so there is never one without the other.
+     opts.batchId || null, orgId, donor.id, winner.id, donor.id, orgId, opts.batchId || null, opts.batchId || null, orgId, opts.batchPlace || 0,
+     fromGift, fromGift, orgId]);
   } catch (e) {
     // A unique index: a concurrent fire of the same event, or the same journey, won.
     if (e.code === "23505") return { started: false, reason: "already_enrolled_for_event", eventKey };
@@ -298,7 +316,24 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
   if (!ins.length) {
     const [won] = eventKey ? await query(`SELECT 1 FROM cultivation_plans WHERE org_id=? AND template_id=? AND donor_id=? AND trigger_event=? LIMIT 1`,
       [orgId, winner.id, donor.id, eventKey]) : [];
-    return won ? { started: false, reason: "already_enrolled_for_event", eventKey } : { started: false, reason: "race_lost" };
+    if (won) return { started: false, reason: "already_enrolled_for_event", eventKey };
+    const gone = fromGift && !(await require("../core/giftStarts").isHere(query, orgId, fromGift));   // FIX-270
+    return { started: false, reason: gone ? "gift_gone" : "race_lost" };
+  }
+
+  // FIX-283: erased since this began. The database stored the journey ended, and nothing else is started for them.
+  if (ins[0].status !== "active") return { started: false, reason: "donor_not_found" };
+
+  let replacedStep = null;
+  if (replacedId) {
+    await run(`UPDATE cultivation_plans SET status='abandoned', closed_at=NOW(), replaced_reason=?
+                WHERE id=? AND status='active'`, [reason, replacedId]);
+    [replacedStep] = await query(
+      `SELECT id, thread_id FROM cultivation_plan_steps WHERE plan_id=? AND status='open'`, [replacedId]);
+    // Its thread is handed on rather than left holding a stopped plan's step.
+    if (replacedStep) await run(`UPDATE cultivation_plan_steps SET status='skipped', closed_at=NOW(),
+                   closed_by=?, closed_by_name=?, skip_reason=? WHERE id=?`,
+        [JOURNEY_ACTOR.id, JOURNEY_ACTOR.name, reason, replacedStep.id]);
   }
 
   for (const s of steps) {
@@ -329,9 +364,11 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
   await run(
     `INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by,logged_by_name)
      VALUES (?,?,?,'note',?,?,?,?)`,
-    [lineId, orgId, donor.id, today, line, JOURNEY_ACTOR.id, JOURNEY_ACTOR.name])
-    .then(() => run(`UPDATE cultivation_plans SET start_interaction_id=? WHERE id=?`, [lineId, planId]))
-    .catch(e => console.error("[journey] timeline:", e.message));
+    [lineId, orgId, donor.id, today, line, JOURNEY_ACTOR.id, JOURNEY_ACTOR.name]);
+  await run(`UPDATE cultivation_plans SET start_interaction_id=? WHERE id=?`, [lineId, planId]);
+  return null;
+  });
+  if (refused) return refused;
 
   // One touch a week across every journey this person is in, then the
   // soonest step takes their one open thread.
@@ -427,7 +464,16 @@ async function donorInAudience(orgId, donorId, audience = {}) {
 // due sooner, the thread is handed to the sooner one and the other step goes
 // back to waiting, so the Thread always shows what is next.
 function advanceCultivationPlan(orgId, donorId, opts = {}) {
-  return withPersonLock("journey", orgId, donorId, () => advanceCultivationPlanNow(orgId, donorId, opts));
+  return withPersonLock("journey", orgId, donorId, () => DBQ.inOneSave(() => advanceCultivationPlanNow(orgId, donorId, opts)));
+}
+// FIX-258: the step that finished, the Thread, the step that opens, its line and its email or draft are one save. So nothing in
+// here asks for a second connection, and what may fail by itself goes in an `aside` (server/db/query.js).
+//
+// How a closed Thread reads on its step: one somebody decided against is skipped, any other way is done.
+async function closedAs(th) {
+  const { DISMISS_REASONS } = await import("../../shared/threadShape.js");
+  const why = th && th.close_kind === "dismissed" && DISMISS_REASONS.find(r => r.key === th.close_reason);
+  return why ? { status: "skipped", why: why.label } : { status: "done", why: null };
 }
 async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, today } = {}) {
   const PL = await planMod();
@@ -457,11 +503,12 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
     // officer did the thing.
     const open = steps.find(s => s.status === "open");
     if (open && open.thread_id) {
-      const [th] = await query("SELECT id, closed_at, close_kind FROM threads WHERE id=? AND org_id=?", [open.thread_id, orgId]);
+      const [th] = await query("SELECT id, closed_at, close_kind, close_reason FROM threads WHERE id=? AND org_id=?", [open.thread_id, orgId]);
       if (!th || th.closed_at) {
-        await run("UPDATE cultivation_plan_steps SET status='done', closed_at=NOW(), closed_by=?, closed_by_name=? WHERE id=? AND status='open'",
-          [actorId || null, actorName || null, open.id]);
-        open.status = "done";
+        const as = await closedAs(th);
+        await run("UPDATE cultivation_plan_steps SET status=?, skip_reason=COALESCE(?, skip_reason), closed_at=NOW(), closed_by=?, closed_by_name=? WHERE id=? AND status='open'",
+          [as.status, as.why, actorId || null, actorName || null, open.id]);
+        open.status = as.status;
       }
     }
     if (steps.some(s => s.status === "open")) { live.push({ plan, steps }); continue; }
@@ -490,12 +537,18 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
   cands.sort((x, y) => String(x.step.due_date).localeCompare(String(y.step.due_date))
     || Number(y.plan.priority) - Number(x.plan.priority));
   const { plan, step } = cands[0];
+  // FIX-258: a thank-you's lock and gifts before any Thread, as everybody else takes them (server/thanks/contactStep.js).
+  const CS = require("../thanks/contactStep"), held = live.map(l => l.steps.find(s => s.status === "open"));
+  if ([step, ...held].some(s => s && CS.isThank(s))) await CS.holdAll(orgId, [donorId]);
   // FIX-85: no "Call" to somebody with no number. The words are chosen once, whoever moved the journey on, so the Thread,
   // the journey's own step and the timeline all say the same one.
   step.label = await require("../insights/channel").stepLabel(query, orgId, donorId, step.label);
 
   // A journey step holding the thread but due LATER than this one hands it over.
   const holder = live.map(l => ({ plan: l.plan, step: l.steps.find(s => s.status === "open") })).find(h => h.step);
+  // FIX-258: a step never opens with neither its email nor its draft. When both failed, only the opening goes back (the step that
+  // finished stays finished), and the next check tries again (server/outreach/firstSteps.js).
+  return DBQ.aside(async () => {
   if (holder && holder.step.thread_id && String(holder.step.due_date) > String(step.due_date)) {
     const { changes } = await run(
       `UPDATE threads SET next_step_type=?, next_step_label=?, due_date=?
@@ -504,6 +557,7 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
     if (changes) {
       await run("UPDATE cultivation_plan_steps SET status='pending', thread_id=NULL WHERE id=? AND status='open'", [holder.step.id]);
       await run("UPDATE cultivation_plan_steps SET status='open', thread_id=?, label=? WHERE id=? AND status='pending'", [holder.step.thread_id, step.label, step.id]);
+      await thanksOf(orgId, holder.step, false);
       await journeyStepOpened(orgId, donorId, plan, step);
       return plan.id;
     }
@@ -513,32 +567,42 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
   // RACE-1: a suite can stop here, with the plans read and the Thread not yet
   // opened, the moment FLAKE-2's lost step needed (tests/race1-concurrency).
   await raceHold.at(`journey-open:${donorId}:${plan.template_id}`);
-  const opened = await withTransaction(async client => openThreadTx(client, {
+  // FIX-206, FIX-258: on the save's own connection. A second one would wait on the first for ever.
+  const opened = await openThreadTx(DBQ.ambientClient(), {
     orgId, donorId,
     step: { type: step.step_type, label: step.label, due: step.due_date },
     openedOn: today || step.due_date,
     ownerId: plan.owner_id, ownerName: plan.owner_name,
     actorId: actorId || plan.created_by, actorName: actorName || plan.created_by_name,
-  }));
+  });
   // `openThreadTx` returns null when the donor already has an open thread (the
   // ON CONFLICT is the arbiter, never a check-then-insert). The step waits.
   if (!opened) return plan.id;
   await run("UPDATE cultivation_plan_steps SET status='open', thread_id=?, label=? WHERE id=? AND status='pending'", [opened.id, step.label, step.id]);
   await journeyStepOpened(orgId, donorId, plan, step);
   return plan.id;
+  }).catch(e => {
+    if (!e.nothingToSend) throw e;
+    console.error(`[journey] step not opened, no email or draft could be written: ${e.message}`);
+    return plan.id;
+  });
 }
 
 // A step that opens lands in three places: the Thread (its thread), the
 // Calendar (calendar.js reads the step and the thread as one item), and the
 // person's timeline, one line per step, here. Its template draft, if any, is
 // written for review.
+// FIX-285: when it is the thank-you of the gift that started the journey, it takes the place of that gift's task, and gives it back when it waits again.
+const thanksOf = async (orgId, step, open) => require("../thanks/contactStep").isThank(step) && DBQ.aside(() => require("../thanks/contactStep").journeyThanks(orgId, step.id, { open })).catch(e => console.error("[journey] thank-you:", e.message));
 async function journeyStepOpened(orgId, donorId, plan, step) {
-  await TL.timelineLine({ orgId, donorId, actorId: JOURNEY_ACTOR.id, actorName: JOURNEY_ACTOR.name,
+  await DBQ.aside(() => TL.writeTimelineLine({ orgId, donorId, actorId: JOURNEY_ACTOR.id, actorName: JOURNEY_ACTOR.name, inTurn: true,
     note: `Journey step: ${step.label}, due ${step.due_date} (${plan.template_name}).`,
-    key: `journey-step:${step.id}`, metadata: { via: "journey_step", step_id: step.id, plan_id: plan.id } });
+    key: `journey-step:${step.id}`, metadata: { via: "journey_step", step_id: step.id, plan_id: plan.id } }))
+    .catch(e => console.error("[timeline] line not written:", e.message));
   // AUTO-1: a step whose switch is on is scheduled to send itself instead.
-  const auto = await scheduleAutoSend(orgId, donorId, plan, step).catch(e => { console.error("[journey] auto-send schedule:", e.message); return false; });
-  if (!auto) await journeyTemplateDraft(orgId, donorId, step).catch(e => console.error("[journey] template draft:", e.message));
+  await thanksOf(orgId, step, true);
+  const auto = await DBQ.aside(() => scheduleAutoSend(orgId, donorId, plan, step)).catch(e => { console.error("[journey] auto-send schedule:", e.message); return false; });
+  if (!auto) await journeyTemplateDraft(orgId, donorId, step).catch(e => { throw Object.assign(e, { nothingToSend: true }); });
 }
 
 // EMAIL-1 — A STEP THAT NAMES A TEMPLATE GETS ITS WORDS WRITTEN, NOT SENT.
@@ -550,6 +614,7 @@ async function journeyStepOpened(orgId, donorId, plan, step) {
 async function journeyTemplateDraft(orgId, donorId, step) {
   const tid = String(step.draft_kind || "").startsWith("template:") ? String(step.draft_kind).slice(9) : null;
   if (!tid) return null;
+  if ((await query(`SELECT 1 WHERE ${beingUndone("?::text")}`, [step.plan_id])).length) return null;   // FIX-206
   const t = await emailCompose.templateFor(orgId, tid);
   if (!t) return null;
   const [donor] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, orgId]);
@@ -559,11 +624,11 @@ async function journeyTemplateDraft(orgId, donorId, step) {
   const key = `journey-step:${step.id}`;
   const id = newId("md");
   await run(
-    `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,template_id,created_by,created_by_name)
-     SELECT ?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','journey',?::text,?::text,?::text
+    `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,template_id,words_rule,created_by,created_by_name)
+     SELECT ?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','journey',?::text,?::int,?::text,?::text
       WHERE NOT EXISTS (SELECT 1 FROM milestone_drafts WHERE org_id=?::text AND milestone_key=?::text)
      ON CONFLICT DO NOTHING`,   // RACE-1: milestone_drafts_journey_step_once (server/db/race1Indexes.js)
-    [id, orgId, donorId, key, words.subject || step.label || t.name, words.body, t.id,
+    [id, orgId, donorId, key, words.subject || step.label || t.name, words.body, t.id, require("../../shared/numbers/draftRender").WORDS_RULE,
      JOURNEY_ACTOR.id, JOURNEY_ACTOR.name, orgId, key]);
   // SENDS-3 item 6: a step undone and opened again gets back the draft its undo archived.
   await run(`UPDATE milestone_drafts SET status='pending_review', archived_at=NULL, archived_by=NULL, archived_by_name=NULL
@@ -603,6 +668,9 @@ async function autoStepOn(orgId, templateId, seq) {
 // the switch was turned on for. Returns true when it took the step (so no
 // review draft is written; the step is hers to Skip until it goes).
 async function scheduleAutoSend(orgId, donorId, plan, step) {
+  // FIX-258: a step that opens again (an Undo, or a sooner journey that took its place) keeps the email it has: one that waits still
+  // goes, and one that went, or may have, never goes again. A draft beside it would be a second email.
+  if ((await query(`SELECT 1 FROM journey_sends j WHERE j.step_id=? AND (${SENDS.WENT("j")} OR (${SENDS.WAITS("j")} AND j.attempts < 3))`, [step.id])).length) return true;
   if (!plan.template_id || plan.field_date) return false;   // FIX-116: a file can bring 300 dates at once, so this trigger never sends
   const tid = String(step.draft_kind || "").startsWith("template:") ? String(step.draft_kind).slice(9) : null;
   if (!tid) return false;
@@ -614,8 +682,9 @@ async function scheduleAutoSend(orgId, donorId, plan, step) {
   const id = newId("jsend");
   const r = await run(
     `INSERT INTO journey_sends (id,org_id,template_id,plan_id,step_id,seq,donor_id,email_template_id,auto_step_id,send_on,status,created_by,created_by_name)
-     VALUES (?,?,?,?,?,?,?,?,?,?,'scheduled',?,?) ON CONFLICT (step_id) DO NOTHING`,
-    [id, orgId, plan.template_id, plan.id, step.id, idx, donorId, tid, on.id, nextAutoSendDay(today, step.due_date), AUTO_ACTOR.id, AUTO_ACTOR.name]);
+     SELECT ?::text,?::text,?::text,?::text,?::text,?::int,?::text,?::text,?::text,?::text,'scheduled',?::text,?::text WHERE NOT ${beingUndone("?::text")}
+     ON CONFLICT (step_id) DO NOTHING`,
+    [id, orgId, plan.template_id, plan.id, step.id, idx, donorId, tid, on.id, nextAutoSendDay(today, step.due_date), AUTO_ACTOR.id, AUTO_ACTOR.name, plan.id]);
   return !!(r && r.changes);
 }
 
@@ -684,6 +753,7 @@ function audienceClauses(audience = {}, alias = "d") {
   }
   return { sql: sql.length ? " AND " + sql.join(" AND ") : "", params };
 }
+require("./outbox").configure({ advanceCultivationPlan });   // FIX-242: outreach/handlers/journeys.js moves a waiting journey on
 return { AUTO_ACTOR, AUTO_WINDOW, JOURNEY_ACTOR, advanceCultivationPlan, audienceClauses, autoStepOn, journeyMod, journeyTemplateDraft, journeyTouchGap, maybeStartJourney, nextAutoSendDay, planMod };
 }
 

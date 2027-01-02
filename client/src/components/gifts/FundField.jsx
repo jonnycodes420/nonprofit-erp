@@ -12,6 +12,7 @@ import { T, fmtFull } from "../shared";
 import { FundBadge } from "../FundName";
 import { fundDisplayName, FUND_RESTRICTED_BADGE } from "../../../../shared/giftWords.js";   // FLOWS-15 item 4
 import { emptyFund, emptyFundLabel } from "../../lib/fundChoice";
+import { fundsToOffer } from "../../lib/fundsToOffer";
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 const base = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box" };
@@ -45,8 +46,9 @@ export default function FundField({ value, onChange, amount, style, testid = "gi
   // FLOWS-15 item 4: the fund's one name (shared/giftWords.js fundDisplayName); a restricted fund is
   // grouped under "Restricted" in the list and wears the one badge once chosen, never "(restricted)" in its name.
   const opt = f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>;
-  const open = funds.filter(f => !f.restricted), held = funds.filter(f => f.restricted);
-  const fundOpts = held.length ? <>{open.map(opt)}<optgroup label={FUND_RESTRICTED_BADGE}>{held.map(opt)}</optgroup></> : funds.map(opt);
+  const offered = fundsToOffer(funds, v.fund_id, (v.lines || []).map(l => l.fundId));   // FIX-170
+  const open = offered.filter(f => !f.restricted), held = offered.filter(f => f.restricted);
+  const fundOpts = held.length ? <>{open.map(opt)}<optgroup label={FUND_RESTRICTED_BADGE}>{held.map(opt)}</optgroup></> : offered.map(opt);
   const chosen = funds.find(f => f.id === (v.fund_id || (!editing && def && def.id)));   // MONEY-5: an edit with no fund has none
 
   if (!v.split) return (
@@ -57,7 +59,7 @@ export default function FundField({ value, onChange, amount, style, testid = "gi
         {fundOpts}
       </select>
       {chosen && chosen.restricted && <FundBadge />}
-      {funds.length > 1 && (
+      {offered.length > 1 && (
         <button type="button" data-testid={testid + "-split"}
           onClick={() => set({ split: true, lines: [{ fundId: v.fund_id || (def && def.id) || "", amount: amount ? String(amount) : "" }, { fundId: "", amount: "" }] })}
           style={{ background: "none", border: "none", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: "2px 4px" }}>

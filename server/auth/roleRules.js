@@ -93,6 +93,47 @@ function refusalFor(req) {
   return null;
 }
 
+// ── WHAT AN ANSWER TOOK TO READ (FIX-232) ──────────────────────────────────
+// A read this file's rules let through says so on its answer, so that whoever keeps what it said (Atlas's lines,
+// server/atlas/whose.js) keeps the permission with it. requireAuth says it for a page's own routes; a route whose
+// permission is its question's, not its address's, says it itself (Room to give asked in Ask, a Wealth Score).
+const TOOK = "X-Steward-Took";
+function took(req, ...what) {
+  if (!what.length) return;
+  req.took = new Set([...(req.took || []), ...what]);
+  if (req.res && !req.res.headersSent) req.res.set(TOOK, [...req.took].join(" "));
+}
+function doorTook(req) {
+  const rule = ruleFor(req.method, patternOf(req));
+  if (rule === "majorGifts" || rule === "billing") took(req, rule);
+}
+// The permissions a kept answer can need that this person doesn't have now. A Wealth Score's is its own module's to say
+// (server/wealth/access.js registers it); until it has, nobody but its own rule opens it.
+let maySeeWealth = async () => false, wealthSays = "Wealth Scores are not open to you.";
+const registerWealth = (fn, sentence) => { maySeeWealth = fn; wealthSays = sentence; };
+// FIX-253: the sentence that closes something naming the Wealth Score to this person, or null when it is open to them.
+const wealthClosed = async (userId, orgId, what) => (!JSON.stringify(what || {}).includes("wealth_score") || (await maySeeWealth(userId, orgId)) ? null : wealthSays);
+async function lacks(user) {
+  const out = [], mg = hasMajorGifts(user), wealth = !(user.portfolio && user.portfolio.canWealth === false);
+  if (!mg) out.push("majorGifts");
+  if (!isAdmin(user)) out.push("billing");
+  if (!(mg && wealth) && !(await maySeeWealth(user.userId, user.orgId))) out.push("wealth");
+  return out;
+}
+// FIX-253: for a route whose permission is what it is asked for (a figure, a report), not its address. True when it has
+// refused, with the sentence the pages use; otherwise it says on the answer what was read.
+function needsMajorGifts(req, res) {
+  if (hasMajorGifts(req.user)) { took(req, "majorGifts"); return false; }
+  res.status(403).json(MAJOR_GIFTS_ONLY);
+  return true;
+}
+// What a read of one of Steward's own routes took, kept for the request that made it.
+function alsoTook(req, headers) {
+  const what = String(headers.get(TOOK) || "").split(" ").filter(Boolean);
+  took(req, ...what);
+  return what;
+}
+
 // ── GIVING STRENGTH, TAKEN OUT OF EVERY ANSWER ─────────────────────────────
 const STRENGTH_KEYS = new Set(["generosity", "generosity_score", "generosity_parts", "generosityParts", "generosityScore"]);
 // A copy without them, never an edit: an answer may be a shared, cached or
@@ -131,13 +172,14 @@ function shapeAnswers(req, res) {
 const ATLAS_BILLING = /\b(billing|our subscription|steward'?s? (plan|price|bill|invoices?|subscription)|what (do we pay|does steward cost)|how much (do we pay|does steward cost)|setup fee|our plan('?s)? price)\b/i;
 // Not "wealth" (an admin can open Wealth Scores to the team: WEALTH-1 answers those) and not "portfolio" (ACCESS-3's own card).
 const ATLAS_MG = /\b(pipeline|open asks?|major gifts? (page|pipeline|dashboard|card)|moves management|room to give|screening results?|prospect briefs?|giving strength|generosity scores?|care plans?)\b/i;
+const MAJOR_GIFTS_LINE = "That's on the Major Gifts page, which is for admins and staff with the Major gifts permission, so I can't answer it for you. An admin can tick it for you in Settings → Team.";
 function atlasRefusal(text, user) {
   const t = String(text || "");
   if (!isAdmin(user) && ATLAS_BILLING.test(t)) return "Billing is for admins, so I can't answer that for you. Ask an admin on your team about the plan.";
   if (!hasMajorGifts(user) && ATLAS_MG.test(t))
-    return "That's on the Major Gifts page, which is for admins and staff with the Major gifts permission, so I can't answer it for you. An admin can tick it for you in Settings → Team.";
+    return MAJOR_GIFTS_LINE;
   return null;
 }
 
 module.exports = { ADMIN_ONLY, MAJOR_GIFTS_ONLY, CHROME, CHROME_KEEPS, STRENGTH_KEYS, patternOf, ruleFor, refusalFor, shapeAnswers, strip,
-  hasMajorGifts, isAdmin, atlasRefusal };
+  hasMajorGifts, isAdmin, atlasRefusal, MAJOR_GIFTS_LINE, took, needsMajorGifts, doorTook, alsoTook, lacks, registerWealth, wealthClosed };

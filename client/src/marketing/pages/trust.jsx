@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Hero, FaqS, FinalCta } from "../lib";
 import { API } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
-import { SUBPROCESSORS, WHEN_WORDS } from "../../../../shared/subprocessors.js";
+import { SUBPROCESSORS, WHEN_WORDS, SCREENING_NOTE } from "../../../../shared/subprocessors.js";
 
 // HONEST-4 item 1: a line with nothing real to measure (no live connection in a real org) shows no
 // status word and no percentage, the way HubSpot leaves a status blank. Its sentence says why.
@@ -80,7 +80,7 @@ export function Subprocessors() {
       lede="Every company that receives your organization's or your donors' information when you use Steward, what it gets and why. Built from Steward's own code." noCta />
     <section style={{ paddingTop: 0 }}><div className="wrap"><div className="cards">
       {SUBPROCESSORS.map(s => <div className="card" key={s.name}><h4>{s.name}</h4><p>{s.what}</p><p style={{ opacity: 0.8 }}>{s.why} {WHEN_WORDS[s.when]}.</p></div>)}
-    </div></div></section>
+    </div><p style={{ marginTop: 28 }}>{SCREENING_NOTE}</p></div></section>
     <FinalCta />
   </>;
 }
@@ -95,13 +95,13 @@ export function YourData() {
       <h3>When a donor asks what you hold</h3>
       <p>Open their record, choose More, then Export this person's data. You get one file with their profile, gifts, pledges, receipts, notes, the emails and meetings logged with them, events, volunteer hours and their opt-outs. Only owners and admins can do this, and the download is recorded in your audit log.</p>
       <h3>When a donor asks to be forgotten</h3>
-      <p>Open their record, choose More, then Erase this person at the bottom of that menu, and type ERASE to confirm. Their name, contact details, notes, tags, photo and every logged email, meeting and conversation are removed for good, including the copies of their name on ledger lines and receipt records. Their gifts stay as anonymous gifts, so your books, the receipts you already issued and every total still match to the cent.</p>
+      <p>Open their record, choose More, then Erase this person at the bottom of that menu, and type ERASE to confirm. Their name, contact details, notes, tags, photo and every logged email, meeting and conversation are removed for good, including the copies of their name on ledger lines and receipt records. Their gifts stay on your books with no name, on their own line in Finance. Your totals no longer count them. Receipts already issued keep their number and amount, without the name.</p>
       <p>Two things stay, on purpose. If they asked not to be emailed, their address stays on your do-not-email list, so they are never emailed again by accident. And your audit log keeps the history of changes made before the erasure; it records that the erasure happened and who did it, never what was erased.</p>
       <h3>Reach us</h3>
       <p>Write to <a href="mailto:jonathan@stewardapp.dev">jonathan@stewardapp.dev</a>. A person reads every message.</p>
       <p>See also: <a href="/subprocessors">who else touches your data</a> and <a href="/security">security and trust</a>.</p>
     </div></section>
-    <FaqS items={[["Can we undo an erasure?", "No. It asks twice because it cannot be undone."], ["Do the donor's gifts disappear?", "No. They stay as anonymous gifts so your totals, receipts and books are unchanged."]]} />
+    <FaqS items={[["Can we undo an erasure?", "No. It asks twice because it cannot be undone."], ["Do the donor's gifts disappear?", "No. They stay on your books with no name, on their own line in Finance. Your totals no longer count them. Receipts already issued keep their number and amount, without the name."]]} />
     <FinalCta />
   </>;
 }

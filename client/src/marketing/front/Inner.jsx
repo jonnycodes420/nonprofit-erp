@@ -12,7 +12,7 @@ import { Pic, picSrc } from "./pics";
 import Voices from "./Voices";
 import { BOOK_HREF, reduce } from "./Shell";
 
-function Next({ href, label, alt }) {
+export function Next({ href, label, alt }) {
   return <div className="next"><span><small>Next</small><Link to={href}>{label}</Link></span>
     {alt ? <Link className="btn ghost" to={alt[0]}>{alt[1]}</Link> : <Link className="btn" to={BOOK_HREF} data-mag>Book a conversation</Link>}</div>;
 }
@@ -96,7 +96,7 @@ const SAMPLE = [
 const SWAP_MS = 3200;
 
 // The living sample card: every 3.2s the bottom row fades out and a new sample person slides in at the top.
-function Today() {
+export function Today() {
   const [rows, setRows] = useState(() => SAMPLE.slice(0, 3).map((d, i) => ({ d, k: i, cls: "" })));
   useEffect(() => {
     if (reduce()) return undefined;
@@ -114,6 +114,20 @@ function Today() {
   return <div className="today" role="img" aria-label="Sample Steward screen listing three donors to call today, each with a reason">
     <b>Who needs you today</b><small>Sample names, made up for this page</small>
     <div className="rows" data-sample-rows>{rows.map(({ d: [i, c, n, r, go], k, cls }) => <div className={"row" + (cls ? " " + cls : "")} key={k}><span className="av" style={{ background: c }}>{i}</span><span><span className="n">{n}</span><br /><span className="r">{r}</span></span><span className="go">{go}</span></div>)}</div>
+  </div>;
+}
+
+// A figure opened into the gifts behind it: How we help and Steward CRM (Crm.jsx) both show it.
+export function OpenFigure() {
+  return <div className="today opn" role="img" aria-label="Sample figure opened into the gifts behind it">
+    <small>Given this fiscal year</small>
+    <b className="big">$57,656.70</b>
+    <div className="gl"><span>Fenwick Holloway Trust</span><span>Dec 9</span><span>$2,500.00</span></div>
+    <div className="gl"><span>Margaret Reyes</span><span>Dec 4</span><span>$250.00</span></div>
+    <div className="gl"><span>Daniel Thornton</span><span>Nov 22</span><span>$100.00</span></div>
+    <div className="gl"><span>&hellip; 275 more gifts</span><span></span><span></span></div>
+    <div className="gl tot"><span>278 gifts, net of 2 refunds</span><span></span><span>$57,656.70</span></div>
+    <small>Sample figures, made up for this page</small>
   </div>;
 }
 
@@ -142,6 +156,7 @@ export function FrontHelp() {
           <h3 className="sf">The money you need is already in your database.</h3>
           <p>It's in the donor who gave every spring for six years and hasn't this year. It's in the first gift nobody thanked. Steward finds those people every morning, tells you why each one matters, and puts the next step in your hand before they're gone.</p>
           <ul><li>Lapsing donors caught while there's still time</li><li>Every first gift thanked while it still counts</li><li>Gifts entered as fast as you can type</li></ul>
+          <p style={{ marginTop: 18 }}><Link className="inl" to="/crm">See everything in Steward CRM</Link></p>
         </div>
         <div className="vis">
           <Today />
@@ -172,16 +187,7 @@ export function FrontHelp() {
           <ul><li>Board reports that foot to the gift</li><li>Refunds, soft credits and pledges counted the same everywhere</li><li>An audit line for every change, who made it and when</li></ul>
         </div>
         <div className="vis">
-          <div className="today opn" role="img" aria-label="Sample figure opened into the gifts behind it">
-            <small>Given this fiscal year</small>
-            <b className="big">$57,656.70</b>
-            <div className="gl"><span>Fenwick Holloway Trust</span><span>Dec 9</span><span>$2,500.00</span></div>
-            <div className="gl"><span>Margaret Reyes</span><span>Dec 4</span><span>$250.00</span></div>
-            <div className="gl"><span>Daniel Thornton</span><span>Nov 22</span><span>$100.00</span></div>
-            <div className="gl"><span>&hellip; 275 more gifts</span><span></span><span></span></div>
-            <div className="gl tot"><span>278 gifts, net of 2 refunds</span><span></span><span>$57,656.70</span></div>
-            <small>Sample figures, made up for this page</small>
-          </div>
+          <OpenFigure />
         </div>
       </article>
       <article className="card c5" style={{ "--i": 3 }} data-rv>

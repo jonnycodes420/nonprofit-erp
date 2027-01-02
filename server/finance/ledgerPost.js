@@ -62,13 +62,13 @@ async function postGiftRow(q, r) { return (await postGiftRows(q, [r])).size > 0;
 //   `n`     the last placeholder the statement already uses
 //   `hold`  leave the line out and say only whether it is owed
 // `sql` goes after the gift's CTE. `booked` and `owed` are what to select: the line went in; or it is owed and didn't
-// (no chart yet, no fund, held), which postOwed below writes straight after. An organization that turned posting off owes none.
+// (no chart yet, no fund, held; `fund` is the one it went to), which postOwed below writes straight after. An organization that turned posting off owes none.
 function statement(r, { from, n, hold = false }) {
   let k = n;
   const params = [], P = v => { params.push(v); return `$${++k}`; };
   const org = P(r.orgId);
   const posts = `EXISTS (SELECT 1 FROM ${from}) AND ${SAVE.POSTS_SQL(org)}`;
-  if (hold) return { sql: "", params, booked: "FALSE", owed: `(${posts})` };
+  if (hold) return { sql: "", params, booked: "FALSE", owed: `(${posts})`, fund: "NULL::text" };
   const date = P(r.date), said = P(r.description || null), amount = P(r.amount), fund = P(r.fundId || null), person = P(r.donorId);
   const sql = `,
      booked AS (INSERT INTO fin_transactions (id,org_id,date,description,vendor_donor,amount,type,account_id,fund_id,donor_id,source,gift_id,created_by,created_by_name)
@@ -79,24 +79,20 @@ function statement(r, { from, n, hold = false }) {
          JOIN LATERAL (SELECT COALESCE(${fund}::text, ${DF.DEFAULT_FUND_SQL(org)}) AS id) f ON f.id IS NOT NULL
          CROSS JOIN LATERAL (SELECT ${SAVE.PERSON_NAME_SQL(person)} AS name) d
         WHERE ${posts}
-       ON CONFLICT (gift_id) WHERE gift_id IS NOT NULL DO NOTHING RETURNING id)`;
-  return { sql, params, booked: "EXISTS (SELECT 1 FROM booked)", owed: `(${posts} AND NOT EXISTS (SELECT 1 FROM booked))` };
+       ON CONFLICT (gift_id) WHERE gift_id IS NOT NULL DO NOTHING RETURNING id, fund_id)`;
+  return { sql, params, booked: "EXISTS (SELECT 1 FROM booked)", fund: "(SELECT fund_id FROM booked)", owed: `(${posts} AND NOT EXISTS (SELECT 1 FROM booked))` };
 }
 
 // The line a saved gift still owes, written straight after it: the chart is made if there is none. The gift is read and held in
-// the same statement, so one deleted in between gets no line. Never throws, the gift is saved: a line that still can't be
-// written waits under Waiting to post. True when it is on the books.
-async function postOwed(q, r, ensureOrgLedger) {
-  try {
-    return await SAVE.apart(q, async () => {
-      await ensureOrgLedger(r.orgId, { heal: true });
-      const L = statement(r, { from: "g", n: 2 });
-      const [done] = await q(`WITH g AS (${SAVE.GIFT_HELD_SQL("$1", "$2")})${L.sql}
-        SELECT ${L.booked} OR EXISTS (SELECT 1 FROM fin_transactions WHERE gift_id = $1) AS booked`, [r.giftId, r.orgId, ...L.params]);
-      return !!(done && done.booked);
-    });
-  } catch (e) { console.error("[gift] ledger stamp:", e.message); return false; }
-}
+// the same statement, so one deleted in between gets no line. Gives back { fund_id } when it is on the books, else null. It may
+// throw, and the caller says what that means: the gift is saved, and a line that can't be written waits under Waiting to post.
+const postOwed = (q, r, ensureOrgLedger) => SAVE.apart(q, async () => {
+  await ensureOrgLedger(r.orgId, { heal: true });
+  const L = statement(r, { from: "g", n: 2 });
+  const [done] = await q(`WITH g AS (${SAVE.GIFT_HELD_SQL("$1", "$2")})${L.sql}
+    SELECT fund_id FROM booked UNION ALL SELECT fund_id FROM fin_transactions WHERE gift_id = $1`, [r.giftId, r.orgId, ...L.params]);
+  return done || null;
+});
 
 const { GROUP_KEY, groupLabel, fyFromOf, waitingGifts, groupsFor, goneToTrash } = require("../../shared/numbers/waitingToPost");
 

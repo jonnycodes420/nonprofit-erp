@@ -140,11 +140,12 @@ export function ImportsHistory(){
               {open.giftLine&&<ImportGiftLine line={open.giftLine} importId={open.id} style={{marginBottom:12}}/>}
               {/* HARDEN-1: a file of people is counted in people, never "0 rows in the file" */}
               {/* IMPORT-7: a spreadsheet's receipt says each sheet's rows, each count named */}
+              {open.spousesSentence&&<div data-testid="import-receipt-spouses" style={{fontSize:12.5,color:T.ink,marginBottom:12}}>{open.spousesSentence}</div>}{/* FIX-316 */}
               {/* MONEY-4: the receipt foots in rows AND dollars, from the same footing the Imports list's flag reads (server/imports/footing.js). */}
               {open.footing&&!open.peopleSentence&&<div data-testid="import-receipt-footing" style={{fontSize:12.5,color:open.footing.balanced?T.ink3:T.terraText,marginBottom:12}}>
                 <div data-testid="import-receipt-footing-rows">{open.footing.rowsSentence}</div>
                 {open.footing.fileTotalSentence&&<div data-testid="import-receipt-file-total">{open.footing.fileTotalSentence}</div>}
-                <div data-testid="import-receipt-footing-dollars" style={{fontWeight:700}}>{open.footing.dollarsSentence}</div>
+                {open.footing.dollarsSentence&&<div data-testid="import-receipt-footing-dollars" style={{fontWeight:700}}>{open.footing.dollarsSentence}</div>}
                 {open.footing.dollars&&open.footing.dollars.moneySentence&&<div data-testid="import-receipt-footing-money">{open.footing.dollars.moneySentence}.</div>}
                 {/* ATLAS-14: Atlas proposes a fix for each set-aside row it can read again; nothing is written before Approve */}
                 {open.footing.rows&&open.footing.rows.setAside>0&&!open.reversedAt&&<button type="button" data-testid="import-receipt-ask-atlas" onClick={()=>openAtlas(null,{text:"Fix the set-aside rows",send:true})}

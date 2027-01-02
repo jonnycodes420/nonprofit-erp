@@ -210,7 +210,8 @@ async function main() {
 }
 
 if (require.main === module) {
-  main().then(() => process.exit(0)).catch(e => { console.error(e.message); process.exit(1); });
+  // Exit once what was printed has been handed over: into a pipe, exit() alone threw away the end of a long list.
+  main().then(() => process.stdout.write("", () => process.exit(0))).catch(e => { console.error(e.message); process.exit(1); });
 }
 
 module.exports = { decide, plan, gather, normName, apply };

@@ -16,8 +16,9 @@
 "use strict";
 const GPE = require("./givingPageEdit");
 
-const lockedPage = async (query, id, orgId) => (await query(
-  `SELECT *, to_char(ends_on,'YYYY-MM-DD') AS ends_on_text FROM giving_pages WHERE id = ? AND org_id = ? FOR UPDATE`, [id, orgId]))[0] || null;
+// FIX-170: with a fund that was merged away read as the one it is now.
+const lockedPage = async (query, id, orgId) => require("../core/keptFund").rowOnKept(query, orgId, (await query(
+  `SELECT *, to_char(ends_on,'YYYY-MM-DD') AS ends_on_text FROM giving_pages WHERE id = ? AND org_id = ? FOR UPDATE`, [id, orgId]))[0] || null);
 
 const waiting = pg => (pg && pg.draft_settings && typeof pg.draft_settings === "object" ? pg.draft_settings : null);
 const num = v => (v == null ? null : Number(v));

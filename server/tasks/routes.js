@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const REPEAT = require("./repeat"); const TPAIR = require("../thanks/thankPair"); const DONE_UNDO = require("../thanks/doneUndo");   // HONEST-12 item 4   // MONEY-3 item 6: a thank-you's task and draft move together
+const SEES = require("../auth/ownerSees");   // FIX-253
 const TDONE = require("./threadDone");   // FLOWS-1: every way a repeating task is finished makes its next one
 const ItemRefs = require("../donors/itemRefs");   // THREAD-2: the things a sentence names
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -110,11 +111,11 @@ async function linkedTaskChange(req, taskId, { done, due }) {
   if (done === 1 && !th.closed_at) {
     const intId = newId("int");
     const today = orgToday(await orgTz(orgId));                   // ORG_TZ_SEAM_OK
-    await withTransaction(async client => {
-      await runTx(client, `INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by,logged_by_name,metadata)
+    await require("../db/query").inOneStep(async () => {   // FIX-258: the tick's own save when it is in one
+      await run(`INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by,logged_by_name,metadata)
                            VALUES (?,?,?,?,?,?,?,?,?)`,
         [intId, orgId, th.donor_id, "note", today, `${th.next_step_label}: done.`, who.id, who.name, JSON.stringify({ via: "task_done", threadId: th.id })]);
-      await runTx(client, `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND closed_at IS NULL`,
+      await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND closed_at IS NULL`,
         [intId, th.id, orgId]);
     });
   }
@@ -145,13 +146,10 @@ const TASK_JOINS = `LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org
 // own rule (composeThreads), so Home's Thread and Home's numbers agree.
 async function taskScope(req) {
   const base = await taskScopeOrg(req);
-  // ACCESS-2: a portfolio user's tasks are about their people, or about no
-  // person and theirs (server/auth/portfolio.js visibleSql).
-  const vis = require("../auth/portfolio").visibleSql(req);
-  if (base.refused || !vis.scoped) return base;
-  return { sql: `${base.sql} AND ((t.donor_id IS NULL AND t.assigned_to = ?)
-      OR t.donor_id IN (SELECT donors.id FROM donors WHERE donors.org_id = t.org_id${vis.sql}))`,
-    params: [...base.params, req.user.userId, ...vis.args] };
+  // ACCESS-2, FIX-232: which tasks a portfolio user has is one rule, the door's too (server/auth/portfolio.js taskSql).
+  const theirs = require("../auth/portfolio").taskSql(req.user, req.user.orgId);
+  if (base.refused || !theirs) return base;
+  return { sql: `${base.sql} AND ${theirs.sql}`, params: [...base.params, ...theirs.args] };
 }
 async function taskScopeOrg(req) {
   const { orgId, userId } = req.user;
@@ -231,6 +229,22 @@ async function taskCounts(orgId, scope) {
   out.open = out.today + out.upcoming + out.overdue + out.later + out.nodate;
   return { ...out, asOf: days.today };
 }
+// FIX-253: will the person a task is given to see it? (../auth/ownerSees.js)
+// Body: { ownerId, taskIds } or { ownerId, donorId, householdId }. Reads, writes nothing.
+app.post("/tasks/owner-sees", requireAuth, wrap(async (req, res) => {
+  if (req.audit) req.audit.skip("asks who will see a task and writes nothing");
+  const b = req.body || {}, orgId = req.user.orgId, ids = Array.isArray(b.taskIds) ? b.taskIds : null;
+  // Somebody limited is told nothing. The gate answers 404 for a person or a task that is hidden, so one that isn't there is the same.
+  const PF = require("../auth/portfolio");
+  if (PF.isScoped(req.user)) {
+    const [there] = await query(`SELECT (SELECT COUNT(*) FROM tasks WHERE org_id = ? AND id = ANY(?::text[]))::int AS tasks, (SELECT COUNT(*) FROM donors WHERE org_id = ? AND id = ?)::int AS people`,
+      [orgId, (ids || []).map(String), orgId, String(b.donorId || "")]);
+    return there.tasks < new Set((ids || []).map(String)).size || (b.donorId && !there.people) ? res.status(404).json(PF.NOT_FOUND) : res.json({ sentence: null });
+  }
+  if (ids && ids.length !== 1) return res.json({ sentence: await SEES.noteForMany(req.user, orgId, b.ownerId, ids) });
+  const [t] = ids ? await query("SELECT donor_id, household_id FROM tasks WHERE id = ? AND org_id = ?", [String(ids[0]), orgId]) : [{ donor_id: b.donorId, household_id: b.householdId }];
+  res.json({ sentence: t ? await SEES.noteFor(req.user, orgId, b.ownerId, { donorId: t.donor_id, householdId: t.household_id }) : null });
+}));
 app.get("/tasks/counts", requireAuth, wrap(async (req, res) => {
   const scope = await taskScope({ ...req, query: { ...req.query, view: req.query.view || "count" } });
   if (scope.refused) return OU.refuse(res, "staff");
@@ -279,11 +293,12 @@ app.post("/tasks/parse", requireAuth, wrap(async (req, res) => {
 app.get("/donors/:id/tasks", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId)))
     return res.status(404).json({ error: "Donor not found" });
+  const theirs = require("../auth/portfolio").taskSql(req.user, req.user.orgId);   // FIX-232
   const tasks = await query(
     // FLOWS-5: the Calendar's rule too (server/tasks/openTaskRule.js), so a thank-you shows once in both.
-    `SELECT t.* FROM tasks t WHERE t.org_id = ? AND t.donor_id = ? AND ${require("./openTaskRule").SHOWN("t")} AND ${require("./openTaskRule").ONE_THANKS("t")}
+    `SELECT t.* FROM tasks t WHERE t.org_id = ? AND t.donor_id = ? AND ${require("./openTaskRule").SHOWN("t")} AND ${require("./openTaskRule").ONE_THANKS("t")}${theirs ? ` AND ${theirs.sql}` : ""}
       ORDER BY t.done ASC, t.due ASC NULLS LAST, t.created_at DESC`,
-    [req.user.orgId, req.params.id]
+    [req.user.orgId, req.params.id, ...(theirs ? theirs.args : [])]
   );
   res.json(tasks);
 }));
@@ -347,7 +362,7 @@ app.post("/tasks", requireAuth, checkWriteAccess, require("../forms/refuse").tas
   if (rows[0]?.assigned_to && rows[0].assigned_to !== req.user.userId) {
     queueTaskAssignmentEmail(rows[0], req.user.userId).catch(e => console.error("[task] assign email:", e.message));
   }
-  res.status(201).json(rows[0]);
+  res.status(201).json(await SEES.withNote(req, rows[0]));
 }));
 
 // TASKS-2 — the optional fields of a task, validated once for create, edit
@@ -432,7 +447,7 @@ app.patch("/tasks/:id", requireAuth, checkWriteAccess, require("../forms/refuse"
   }
   const row = await readTask(orgId, t.id);
   if (reassigned && reassigned !== req.user.userId) queueTaskAssignmentEmail(row, req.user.userId).catch(e => console.error("[task] reassign email:", e.message));
-  res.json(row);
+  res.json(b.assignedTo || b.donorId ? await SEES.withNote(req, row) : row);
 }));
 
 // TASKS-2 — Snooze: the task moves to a later day and remembers why and from
@@ -452,72 +467,8 @@ app.post("/tasks/:id/snooze", requireAuth, checkWriteAccess, wrap(async (req, re
   res.json({ ...(await readTask(orgId, t.id)), previousDue: t.due || "" });
 }));
 
-// TASKS-2 — Bulk: reassign, move a day, mark done, or delete, many at once.
-// A next step or a grant deadline changes through its own record (FIX-31);
-// one that cannot is SKIPPED and named, never half-done. The answer carries
-// what each row was before, so the screen's Undo can put every one back.
-app.post("/tasks/bulk", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const orgId = req.user.orgId;
-  const b = req.body || {};
-  const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(String))].slice(0, 200) : [];
-  const action = String(b.action || "");
-  if (!ids.length || !["reassign", "move", "done", "undone", "delete", "restore"].includes(action))
-    return res.status(400).json({ error: "bad_bulk", sentence: "Pick some tasks and one thing to do to them." });
-  const rows = await query(`SELECT id, title, due, done, recur, assigned_to, assigned_to_name, link_kind, thread_id FROM tasks WHERE org_id=? AND id = ANY(?::text[])`, [orgId, ids]);   // REDTEAM-2: one bound array
-  let owner = null;
-  if (action === "reassign") {
-    const { ok, user: u } = await OU.orgUser(orgId, b.assignedTo);
-    if (!ok || !b.assignedTo) return OU.refuse(res, "assignedTo");
-    owner = u;
-  }
-  if (action === "move" && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.due || ""))) return res.status(400).json({ error: "bad_due_date", sentence: "The date must be a day." });
-  const before = [], changed = [], skipped = [], undoIds = [];
-  for (const t of rows) {
-    const prior = { id: t.id, due: t.due || "", done: t.done, assignedTo: t.assigned_to || null };
-    if (action === "reassign") {
-      await run("UPDATE tasks SET assigned_to=?, assigned_to_name=?, reassign_note=?, updated_at=NOW() WHERE id=? AND org_id=?",
-        [owner.id, owner.name || "", String(b.note || "").slice(0, 500) || null, t.id, orgId]);
-      if (t.link_kind === "next_step" && t.thread_id)
-        await run("UPDATE threads SET owner_id=?, owner_name=? WHERE id=? AND org_id=? AND closed_at IS NULL", [owner.id, owner.name, t.thread_id, orgId]);
-    } else if (action === "move") {
-      const linked = await linkedTaskChange(req, t.id, { due: b.due });
-      if (linked && linked.refused) { skipped.push({ id: t.id, title: t.title, sentence: linked.refused.sentence }); continue; }
-      if (!linked) await run("UPDATE tasks SET due=?, updated_at=NOW() WHERE id=? AND org_id=?", [b.due, t.id, orgId]);
-    } else if (action === "done" || action === "undone") {
-      const done = action === "done" ? 1 : 0;
-      if (t.done === done) continue;
-      const linked = await linkedTaskChange(req, t.id, { done });
-      if (linked && linked.refused) { skipped.push({ id: t.id, title: t.title, sentence: linked.refused.sentence }); continue; }
-      if (!linked) await run(`UPDATE tasks SET done=?, completed_at=${done ? "NOW()" : "NULL"}, completed_by_name=?, closed_reason=${done ? "closed_reason" : "NULL"}, updated_at=NOW() WHERE id=? AND org_id=?`,
-        [done, done ? actor(req).name : null, t.id, orgId]);
-      if (done) await REPEAT.afterDone({ query, run }, orgId, t, (await taskDays(orgId)).today); else await REPEAT.afterUndone({ run }, orgId, t); await TPAIR.onTick({ query, run }, { orgId, taskId: t.id, done, who: actor(req) });   // FLOWS-1; MONEY-3 item 6
-    } else if (action === "delete") {
-      if (t.link_kind === "next_step" || t.link_kind === "deadline") {
-        skipped.push({ id: t.id, title: t.title, sentence: t.link_kind === "deadline" ? "A grant deadline goes when it is taken off the grant." : "A next step goes when it is dismissed on the Thread." });
-        continue;
-      }
-      const undoId = await trashRow("tasks", t.id, req);
-      if (undoId) undoIds.push(undoId);
-    } else if (action === "restore") {
-      // Undo of a reassign or a move: each row back as it was.
-      const want = (Array.isArray(b.before) ? b.before : []).find(x => x && x.id === t.id);
-      if (!want) continue;
-      if (want.assignedTo !== undefined && want.assignedTo !== t.assigned_to) {
-        const [u] = want.assignedTo ? await query("SELECT id, name FROM users WHERE id=? AND org_id=?", [want.assignedTo, orgId]) : [null];
-        await run("UPDATE tasks SET assigned_to=?, assigned_to_name=?, updated_at=NOW() WHERE id=? AND org_id=?", [u ? u.id : null, u ? u.name : null, t.id, orgId]);
-        if (t.link_kind === "next_step" && t.thread_id && u)
-          await run("UPDATE threads SET owner_id=?, owner_name=? WHERE id=? AND org_id=? AND closed_at IS NULL", [u.id, u.name, t.thread_id, orgId]);
-      }
-      if (want.due !== undefined && String(want.due) !== String(t.due || "")) {
-        const linked = await linkedTaskChange(req, t.id, { due: want.due });
-        if (!linked && /^(\d{4}-\d{2}-\d{2})?$/.test(String(want.due))) await run("UPDATE tasks SET due=?, updated_at=NOW() WHERE id=? AND org_id=?", [want.due, t.id, orgId]);
-      }
-    }
-    before.push(prior); changed.push(t.id);
-  }
-  if (req.audit) req.audit.after({ action, changed, skipped: skipped.map(x => x.id) });
-  res.json({ action, changed, skipped, before, undoIds, undoSeconds: UNDO_SECONDS });
-}));
+// TASKS-2 — Bulk: reassign, move a day, mark done, or delete, many at once, with its Undo saved first (FIX-209, ./bulk.js).
+app.post("/tasks/bulk", requireAuth, checkWriteAccess, require("./bulk").handler({ query, run, wrap, actor, OU, trashRow, linkedTaskChange, taskDays, UNDO_SECONDS }));
 
 app.put("/tasks/:id", requireAuth, checkWriteAccess, require("../forms/refuse").taskDue, wrap(async (req, res) => {
   const { title, due, priority, type, done, donorId, assignedTo } = req.body;
@@ -564,7 +515,7 @@ app.put("/tasks/:id", requireAuth, checkWriteAccess, require("../forms/refuse").
   if (assignedTo !== undefined && newAssignee && newAssignee !== priorAssignee && newAssignee !== req.user.userId) {
     queueTaskAssignmentEmail(rows[0], req.user.userId).catch(e => console.error("[task] reassign email:", e.message));
   }
-  res.json(rows[0]);
+  res.json(newAssignee || donorId ? await SEES.withNote(req, rows[0]) : rows[0]);
 }));
 
 // One-click complete/reopen — the primary Tasks action (write-gated).
@@ -614,7 +565,7 @@ app.post("/tasks/:id/complete", requireAuth, checkWriteAccess, DONE_UNDO.askFirs
   // meeting is finished the same way: the Calendar's Mark done used to close
   // it with no "How did it go?" and no "What's next?". A deadline's task keeps
   // its plain tick.
-  let viaConversation = false;
+  let viaConversation = null;   // her logged line, when a conversation finished it
   let outcomeKind = !t.link_kind ? ts.kindOf(t) : null;
   if (t.link_kind === "next_step" && t.thread_id) {
     const [th] = await query("SELECT next_step_type FROM threads WHERE id=? AND org_id=?", [t.thread_id, orgId]);
@@ -628,34 +579,37 @@ app.post("/tasks/:id/complete", requireAuth, checkWriteAccess, DONE_UNDO.askFirs
     if (!i) return res.status(422).json({ error: "needs_outcome",
       kind: outcomeKind,
       sentence: `Say how the ${outcomeKind === "call" ? "call" : "meeting"} went and what's next (or "No next step") to finish it.` });
-    viaConversation = true;
+    viaConversation = { id: i.id };
     // FEEL-1: a conversation logged with "No next step" no longer closes the
     // person's open step by itself (a skip skips only its own step); the step
-    // this task belongs to closes here, on her line, as it did before.
-    if (t.link_kind === "next_step" && t.thread_id)
-      await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND donor_id=? AND closed_at IS NULL`,
-        [i.id, t.thread_id, orgId, t.donor_id]);
+    // this task belongs to closes below, on her line, as it did before.
     // JOURNEYS-4 — the outcome she picked rides onto the task, where a
     // task_outcome journey reads it (lifecycleRows).
     const J4 = await journeyMod();
     const picked = J4.TASK_OUTCOME_KEYS.includes(String(i.outcome || "")) ? i.outcome
       : (J4.TASK_OUTCOME_KEYS.includes(String(req.body.outcome || "")) ? String(req.body.outcome) : null);
-    if (picked) await run("UPDATE tasks SET outcome=? WHERE id=? AND org_id=?", [picked, t.id, orgId]);
+    viaConversation.outcome = picked;
   }
   // FIX-31: a next step's or a deadline's task is ticked through that record,
   // and the record's trigger ticks the task: one record, every view. When the
   // conversation already closed the next step, there is nothing left to tick.
-  const fresh = viaConversation ? (await query("SELECT done FROM tasks WHERE id=? AND org_id=?", [t.id, orgId]))[0] : null;
-  const linked = await require("../effects/planEffects").oneMove(orgId, t.donor_id, async () => {   // FIX-62: the close and what it moved, one turn
+  // FIX-62: the close and what it moved, one turn. FIX-258: a tick is one save, and answers once it is saved.
+  const PE = require("../effects/planEffects");
+  const linked = await (done === 1 ? PE.oneSave : PE.oneMove)(orgId, t.donor_id, async () => {
+    if (viaConversation && t.link_kind === "next_step" && t.thread_id)
+      await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND donor_id=? AND closed_at IS NULL`,
+        [viaConversation.id, t.thread_id, orgId, t.donor_id]);
+    if (viaConversation && viaConversation.outcome) await run("UPDATE tasks SET outcome=? WHERE id=? AND org_id=?", [viaConversation.outcome, t.id, orgId]);
+    const fresh = viaConversation ? (await query("SELECT done FROM tasks WHERE id=? AND org_id=?", [t.id, orgId]))[0] : null;
     const linked = fresh && fresh.done === 1 ? { ok: true } : await linkedTaskChange(req, t.id, { done });
     if (linked && linked.refused) return linked;
     if (!linked) await run("UPDATE tasks SET done=?, closed_reason=CASE WHEN ?::int = 0 THEN NULL ELSE closed_reason END, updated_at=NOW() WHERE id=? AND org_id=?", [done, done, t.id, orgId]);
     if (done !== (t.done ? 1 : 0)) await require("./taskTickEffects").afterTick({ query, run, actor, advanceCultivationPlan }, req, t, done);   // UNDO-1 item 3
+    await run(`UPDATE tasks SET completed_at=${done ? "COALESCE(completed_at, NOW())" : "NULL"}, completed_by_name=? WHERE id=? AND org_id=?`,
+      [done ? actor(req).name : null, t.id, orgId]);
     return linked;
   });
   if (linked && linked.refused) return res.status(409).json(linked.refused);
-  await run(`UPDATE tasks SET completed_at=${done ? "COALESCE(completed_at, NOW())" : "NULL"}, completed_by_name=? WHERE id=? AND org_id=?`,
-    [done ? actor(req).name : null, t.id, orgId]);
   // TASKS-2 · A REPEAT. Finishing a repeating task makes the next one, once;
   // taking the tick back takes the untouched next one away again.
   // FLOWS-1: the one place a next repeat is made (repeat.js), for every way a task is finished.
@@ -686,7 +640,7 @@ app.get("/tasks/:id/thank", requireAuth, wrap(async (req, res) => {
   if (!t || !t.donor_id) return res.status(404).json({ error: "Task not found" });
   const g = await taskGiftToThank(req.user.orgId, t, req.query.giftId);
   const [d] = await query("SELECT id, name, email FROM donors WHERE id=? AND org_id=?", [t.donor_id, req.user.orgId]);
-  const [gc] = await query("SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=? AND donor_id=? AND amount > 0", [req.user.orgId, t.donor_id]);
+  const [gc] = await query(`SELECT COUNT(*)::int AS n FROM gifts g WHERE org_id=? AND donor_id=? AND ${require("../../shared/numbers/money").GIFT("g")}`, [req.user.orgId, t.donor_id]);
   res.json({ giftCount: gc ? gc.n : 0, gift: g ? { id: g.id, amount: Number(g.amount), date: String(g.date || "").slice(0, 10), thanked: g.thanked === true } : null,
              donor: d ? { id: d.id, name: d.name, email: d.email || null } : null });
 }));
@@ -821,11 +775,12 @@ app.delete("/tasks/:id", requireAuth, wrap(async (req, res) => {
 // arrives. `donorId` asks for one donor's thread and bypasses scope and cap —
 // a donor record shows its own thread whoever owns it.
 const GIFT_START_NEXT = "Send the drafted note, or dismiss it";   // JOURNEYS-5
-async function composeThreads(orgId, { donorId = null, scope = "mine", userId = null, isAdmin = false, cap = null, visible = null } = {}) {
+async function composeThreads(orgId, { donorId = null, scope = "mine", userId = null, isAdmin = false, cap = null, visible = null, viewer = null } = {}) {
   // ACCESS-2B: for someone who sees only their own people, the Thread is about
   // them only (server/auth/portfolio.js visibleSql over `d`); "" for everyone else.
   const vis = visible && visible.sql ? visible : { sql: "", args: [] };
   const DDth = await import("../../shared/displayDate.js");   // CHECK-2: a line Steward wrote reads "Fri, Oct 23"
+  const PFth = require("../auth/portfolio"), theirs = PFth.taskSql(viewer, orgId, "k");   // FIX-232: only the tasks that are theirs
   const org = await orgTz(orgId);
   const today = orgToday(org);                         // ORG_TZ_SEAM_OK
   const rank = await threadRankMod();
@@ -866,7 +821,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
   // is not a follow-up and does not belong on a donor's record.
   const taskRows = await query(
     `SELECT k.id, k.title, k.due, k.type, k.donor_id, k.assigned_to, k.assigned_to_name, k.calendar_event_id,
-            k.created_at, k.source_gift_id, k.gift_start_id, gs.started_at AS gift_started_at, gs.declined_at AS gift_declined_at, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
+            k.created_at, k.source_gift_id, ${require("../thanks/thankPair").THANK_TASK("k")} AS thanks, k.gift_start_id, gs.started_at AS gift_started_at, gs.declined_at AS gift_declined_at, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
             sg.amount AS source_gift_amount, sg.date AS source_gift_date
        FROM tasks k
        JOIN donors d ON d.id = k.donor_id AND d.org_id = k.org_id
@@ -880,11 +835,11 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
         AND NOT EXISTS (SELECT 1 FROM grant_milestones m JOIN threads th ON th.id = m.thread_id AND th.closed_at IS NULL
                          WHERE m.id = k.milestone_id AND m.org_id = k.org_id AND k.link_kind = 'deadline')
         ${donorId ? "AND k.donor_id = ?" : ""}
-        ${effScope === "all" || !userId ? "" : "AND (k.assigned_to = ? OR (k.assigned_to IS NULL AND d.assigned_to = ?))"}${vis.sql}
-      ORDER BY k.due ASC, k.id ASC`,
+        ${effScope === "all" || !userId ? "" : "AND (k.assigned_to = ? OR (k.assigned_to IS NULL AND d.assigned_to = ?))"}${vis.sql}${theirs ? ` AND ${theirs.sql}` : ""}
+      ORDER BY k.due ASC, sg.date DESC NULLS LAST, k.id ASC`,
     [...(donorId
       ? (effScope === "all" || !userId ? [orgId, donorId] : [orgId, donorId, userId, userId])
-      : (effScope === "all" || !userId ? [orgId] : [orgId, userId, userId])), ...vis.args]);
+      : (effScope === "all" || !userId ? [orgId] : [orgId, userId, userId])), ...vis.args, ...(theirs ? theirs.args : [])]);
 
   // ── The rank signals, read in BATCHES ────────────────────────────────────
   // Four queries for the whole list, never one per row (the BUILD-15 board
@@ -967,6 +922,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
       // FIX-14: the rail's next step shows "Edited" from these.
       edited_at: t.edited_at || null, edited_by_name: t.edited_by_name || null,
       owner: t.owner_id ? { id: t.owner_id, name: t.owner_name } : null,
+      thankYou: require("../thanks/thankPair").isThankThread(t),   // FIX-285
       calendarEventId: t.calendar_event_id || null,   // FIX-33: a meeting step opens its meeting
       lastTouch, snoozedUntil: snoozedOut ? t.snoozed_until : null,
       followon: t.followon_type ? { type: t.followon_type, label: t.followon_label, due: t.followon_due } : null,
@@ -990,7 +946,8 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
     // out from this donor's own gifts (engagement.js; never wealth data).
     if (t.next_step_type === "check_in_ask" || /\bask\b/i.test(String(t.next_step_label || ""))) {
       // ONE-MOVE-1: the person's one move's ask (Home's), engagement's only when there is no move
-      const pa = await require("../insights/personAsk").askFor(query, orgId, t.donor_id, today, () => engagementMod.suggestedAsk(query, orgId, t.donor_id)).catch(() => null);
+      const apart = await PFth.apart(viewer, orgId, [t.donor_id]);
+      const pa = await require("../insights/personAsk").askFor(query, orgId, t.donor_id, today, () => engagementMod.suggestedAsk(query, orgId, t.donor_id, { apart }), apart).catch(() => null);
       list[list.length - 1].suggestedAsk = pa && pa.ask && !pa.ask.noAsk ? pa.ask : null;
     }
   }
@@ -1011,6 +968,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
       stepRef: k.calendar_event_id ? { kind: "meeting", id: k.calendar_event_id, donorId: k.donor_id, date: due } : { kind: "task", id: k.id, donorId: k.donor_id },
       // JOURNEYS-5: an unfinished gift reads as what happened, and the step is the note.
       nextStep: { type: k.type || "task", label: k.gift_start_id && !k.gift_declined_at ? GIFT_START_NEXT : k.title, due, time: null, originalDue: null },
+      thankYou: k.thanks === true,   // FIX-285: this line is a gift's thank-you, with its own Mark done on the person's page
       // FIX-33: a meeting's prep and after tasks open the meeting they belong to.
       calendarEventId: k.calendar_event_id || null,
       // FIX-34: Done on a task row finishes THAT task, through its own route,
@@ -1068,7 +1026,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
     }
   }
   // Rank + band + cap in the ONE place that decides it.
-  const forRank = await require("../majorGifts/top100Lead").annotate(query, orgId, shownList.map(t => ({ ...t, ...t.signals })), today);   // TOP100-1: Top 100 touches lead
+  const forRank = await require("../majorGifts/top100Lead").annotate(query, orgId, shownList.map(t => ({ ...t, ...t.signals })), today, viewer);   // TOP100-1: Top 100 touches lead
   const q = rank.buildQueue(forRank, today, { cap: donorId ? 0 : (cap == null ? rank.QUEUE_CAP : cap) });
   let ranked = q.list.map(r => {
     const { signals, ...rest } = r;
@@ -1175,6 +1133,7 @@ app.get("/threads", requireAuth, wrap(async (req, res) => {
     userId: req.user.userId,
     isAdmin: req.user.role === "admin",
     visible: require("../auth/portfolio").visibleSql(req, "d"),   // ACCESS-2B: their people only
+    viewer: req.user,
   }) });
 }));
 
@@ -1209,15 +1168,21 @@ app.post("/threads/:id/dismiss", requireAuth, wrap(async (req, res) => {
         WHERE id = ?`, [on, on, req.params.id]);
     return res.json({ ok: true, snoozedUntil: on, dueDate: on, originalDue: t.original_due_date || t.due_date });
   }
-  await run(
-    "UPDATE threads SET closed_at = NOW(), close_kind = 'dismissed', close_reason = ? WHERE id = ?",
-    [reason, req.params.id]);
+  // FIX-258: the Thread and the journey it moves on are one save, in the person's own turn, and she is answered once it is saved.
+  const shut = await require("../effects/planEffects").oneSave(orgId, t.donor_id, async () => {
+  const { changes } = await run(
+    "UPDATE threads SET closed_at = NOW(), close_kind = 'dismissed', close_reason = ? WHERE id = ? AND org_id = ? AND closed_at IS NULL",
+    [reason, req.params.id, orgId]);
+  if (!changes) return false;   // somebody else closed it a moment ago
   // BUILD-99 Part 3 — a dismissal closes a plan step too. Deciding not to do
   // something is still deciding; the plan moves on rather than sitting on a
   // thread nobody is going to act on.
   await advanceCultivationPlan(orgId, t.donor_id, {
     actorId: actor(req).id, actorName: actor(req).name,
-  }).catch(e => console.error("[plan] advance:", e.message));
+  });
+  return true;
+  });
+  if (!shut) return res.status(400).json({ error: "Thread is already closed" });
   res.json({ ok: true, dismissed: reason });
 }));
 
@@ -1280,62 +1245,12 @@ app.post("/donors/:id/threads", requireAuth, checkWriteAccess, wrap(async (req, 
   }));
   // RACE-1: a press beside another loses at the index; it answers 409, as a later press does.
   if (!thread) return res.status(409).json({ error: "thread_open", message: `${donor.name} already has an open next step.` });
-  res.status(201).json({ thread });
+  const ownerNote = named.user ? await SEES.noteFor(req.user, orgId, named.user.id, { donorId: donor.id }).catch(() => null) : null;   // FIX-253
+  res.status(201).json({ thread, ...(ownerNote ? { ownerNote } : {}) });
 }));
 
-// POST /threads/plan — the same act, for a selection. "Call these twenty
-// lapsed donors" in one request. A donor who ALREADY has an open thread is
-// SKIPPED and REPORTED, never overwritten: the whole point of the one-open
-// rule is that a commitment already made outranks a plan being drawn up.
-const BULK_PLAN_MAX = 200;
-app.post("/threads/plan", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { orgId, userId } = req.user;
-  const ids = Array.isArray(req.body?.donorIds) ? req.body.donorIds.map(String).filter(Boolean) : [];
-  if (!ids.length) return res.status(400).json({ error: "donorIds must be a non-empty array" });
-  if (ids.length > BULK_PLAN_MAX) return res.status(400).json({ error: `At most ${BULK_PLAN_MAX} donors at a time` });
-
-  const shape = await threadShapeMod();
-  const label = shape.sanitizeStepLabel(req.body?.label);
-  if (!label) return res.status(400).json({ error: "A next step needs a label, say what you are going to do." });
-  const due = String(req.body?.due || "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return res.status(400).json({ error: "due must be a date (YYYY-MM-DD)" });
-
-  const org = await orgTz(orgId);
-  const today = orgToday(org);                          // ORG_TZ_SEAM_OK
-  const userRow = await query("SELECT name FROM users WHERE id=?", [userId]);
-  const userName = userRow[0]?.name || "";
-
-  // Org-scoped up front: an id from another org is not found, never planted.
-  // REDTEAM-2: the ids as one bound array, not a placeholder list built into the text.
-  const donors = await query(
-    `SELECT id, name, assigned_to, assigned_to_name FROM donors
-      WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND id = ANY(?::text[])`, [orgId, ids]);
-  const byId = new Map(donors.map(d => [d.id, d]));
-  const openAlready = new Set((await query(
-    `SELECT donor_id FROM threads WHERE org_id = ? AND closed_at IS NULL AND donor_id = ANY(?::text[])`,
-    [orgId, ids])).map(r => r.donor_id));
-
-  const planned = [], skipped = [];
-  for (const id of ids) {
-    const d = byId.get(id);
-    if (!d) { skipped.push({ donorId: id, reason: "not_found" }); continue; }
-    if (openAlready.has(id)) { skipped.push({ donorId: id, donorName: d.name, reason: "already_open" }); continue; }
-    try {
-      const t = await withTransaction(client => openThreadTx(client, {
-        orgId, donorId: id, step: { type: shape.nextStepTypeForLabel(label), label, due, time: null },
-        openedOn: today, ownerId: d.assigned_to || userId,
-        ownerName: d.assigned_to ? d.assigned_to_name : userName,
-        actorId: userId, actorName: userName,
-      }));
-      planned.push({ donorId: id, donorName: d.name, threadId: t?.id || null });
-    } catch (e) {
-      // The partial unique index is the arbiter under a race — a loser is a
-      // skip with a reason, never a 500 and never a second open thread.
-      skipped.push({ donorId: id, donorName: d.name, reason: "already_open" });
-    }
-  }
-  res.status(201).json({ planned: planned.length, skipped: skipped.length, details: { planned, skipped } });
-}));
+// POST /threads/plan — the same act, for a selection: every step and its Undo, or nothing (FIX-209, ./planMany.js).
+app.post("/threads/plan", requireAuth, checkWriteAccess, wrap(require("./planMany").handler({ OU, queryTx, runTx, withTransaction, actor, orgToday, orgTz, openThreadTx, threadShapeMod })));
 
 app.get("/threads/health", requireAuth, wrap(async (req, res) => {
   const days = /^\d+$/.test(String(req.query.days || "")) ? Math.min(365, parseInt(req.query.days, 10)) : 30;
@@ -1393,7 +1308,7 @@ app.get("/digests/preview", requireAuth, wrap(async (req, res) => {
   const org = orgRows[0];
   if (!org) return res.status(404).json({ error: "Org not found" });
   const tier = orgPlanTier(org);
-  const [me] = await query("SELECT id, name, role FROM users WHERE id=?", [req.user.userId]);
+  const [me] = await query("SELECT id, name FROM users WHERE id=?", [req.user.userId]);
   // Preview the most-recently-completed period (what actually gets emailed),
   // matching the tick — offset -1.
   if (type === "monthly") {
@@ -1405,7 +1320,7 @@ app.get("/digests/preview", requireAuth, wrap(async (req, res) => {
     return res.json({ type, window: mo, report, locked: tier !== "team" });
   }
   const wk = weekBounds(-1, await orgTz(org.id));   // ORG_TZ_SEAM_OK
-  const isOfficerScope = tier === "team" && me.role !== "admin";
+  const isOfficerScope = tier === "team" && !(await require("../auth/access").isAdminHere(req));
   const sections = await composeWeekInReview(org.id, wk, isOfficerScope ? me.id : null);
   const teamRollup = isOfficerScope ? (await composeWeekInReview(org.id, wk, null)).totals : null;
   res.json({ type, window: wk, scope: isOfficerScope ? "officer" : "org", tier, sections, teamRollup });
@@ -1444,11 +1359,11 @@ app.get("/note-reminders", requireAuth, wrap(async (req, res) => {
     [req.user.orgId, status]
   );
   // TRUTH-3: talking points are filled from the person's figures today, like every draft.
-  const R = require("../drafts/render"), read = R.figureReader(req.user.orgId);
+  const R = require("../core/draftText"), read = R.figureReader(req.user.orgId);
   const out = [];
   for (const r of rows) {
     const pts = typeof r.talking_points === "string" ? JSON.parse(r.talking_points) : r.talking_points;
-    out.push({ ...r, talking_points: status === "pending" ? await R.renderPoints(req.user.orgId, r.donor_id, pts, read) : pts });
+    out.push({ ...r, talking_points: status === "pending" ? await R.renderPoints(req.user.orgId, r.donor_id, pts, r.words_rule, read) : pts });
   }
   res.json(out);
 }));
@@ -1462,11 +1377,13 @@ app.post("/note-reminders/:id/send", requireAuth, wrap(async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: "Not found or already handled" });
   const reminder = rows[0];
-  const points = typeof reminder.talking_points === "string" ? JSON.parse(reminder.talking_points) : reminder.talking_points;
+  // FIX-279: the points as she read them, on the record and kept with the reminder.
+  const points = await require("../core/draftText").renderPoints(req.user.orgId, reminder.donor_id,
+    typeof reminder.talking_points === "string" ? JSON.parse(reminder.talking_points) : reminder.talking_points, reminder.words_rule);
 
   await run(
-    "UPDATE note_reminders SET status='sent', sent_at=NOW(), sent_by=? WHERE id=?",
-    [req.user.userId, reminder.id]
+    "UPDATE note_reminders SET status='sent', sent_at=NOW(), sent_by=?, talking_points=? WHERE id=?",
+    [req.user.userId, JSON.stringify(points), reminder.id]
   );
   const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
   await run(

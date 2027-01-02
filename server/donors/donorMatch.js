@@ -152,7 +152,7 @@ function whyLine(whys) {
 
 async function historyLine(orgId, id, q) {
   if (q.snapshot) return q.snapshot.history(id);
-  const [h] = await q(`SELECT COUNT(*)::int AS n, MIN(LEFT(date,4)) AS since FROM gifts WHERE org_id=? AND donor_id=? AND amount > 0`, [orgId, id]);
+  const [h] = await q(`SELECT COUNT(*)::int AS n, MIN(LEFT(date,4)) AS since FROM gifts g WHERE org_id=? AND donor_id=? AND ${require("../../shared/numbers/money").GIFT("g")}`, [orgId, id]);
   const n = h ? Number(h.n) : 0;
   return n ? `${n} ${n === 1 ? "gift" : "gifts"} since ${h.since}` : "no gifts yet";
 }
@@ -312,13 +312,13 @@ async function jointFor(orgId, names, person, q = query) {
 // Only for reads that happen inside one request; a write never goes through it.
 async function orgSnapshot(orgId, q = query) {
   const rows = await q(
-    `SELECT d.id, d.name, d.email, d.phone, d.address, d.zip, d.household_id, d.spouse_name, d.is_client,
+    `SELECT d.id, d.name, d.email, d.phone, d.address, d.zip, d.household_id, d.spouse_name, d.is_client, d.salutation, d.middle_name, d.suffix, d.created_import_id, d.file_name_as_written,
             d.external_donor_id, d.external_donor_ids, COALESCE(h.name,'') AS hh_name
        FROM donors d LEFT JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
       WHERE d.org_id=? AND d.deleted_at IS NULL
       ORDER BY d.created_at ASC NULLS LAST, d.id`, [orgId]);
-  const hist = await q(`SELECT donor_id, COUNT(*)::int AS n, MIN(LEFT(date,4)) AS since FROM gifts
-                         WHERE org_id=? AND amount > 0 AND donor_id IS NOT NULL GROUP BY donor_id`, [orgId]);
+  const hist = await q(`SELECT donor_id, COUNT(*)::int AS n, MIN(LEFT(date,4)) AS since FROM gifts g
+                         WHERE org_id=? AND ${require("../../shared/numbers/money").GIFT("g")} AND donor_id IS NOT NULL GROUP BY donor_id`, [orgId]);
   const byId = new Map(), byEmail = new Map(), byName = new Map(), byHh = new Map(), byExt = new Map();
   const push = (m, k, v) => { if (!k) return; const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
   for (const r of rows) {

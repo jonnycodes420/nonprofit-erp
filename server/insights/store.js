@@ -19,6 +19,7 @@
 //            another ask is the same build (the queue keeps one waiting row
 //            per key); while one runs, an ask makes the one waiting row, so
 //            ten gifts in a minute are one or two builds, never ten.
+//            FIX-303: builds take turns over every org (jobQueue.js `turns`).
 //   read     a request reads the stored answer and the org's fingerprint now.
 //            Equal: fresh. Different: the stored answer is served with
 //            stale: true and a build is queued. None stored yet: the caller
@@ -102,29 +103,32 @@ async function build(orgId, asOf = null) {
 }
 const shiftDay = (d, n) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 
-JQ.handle("handler:insights", (p) => build(p.orgId, p.asOf || null));
+// FIX-303: the largest org's build is seconds, so ten minutes is one that hung: it gives its turn to the others then, not after an hour.
+JQ.handle("handler:insights", (p) => build(p.orgId, p.asOf || null), { turns: true, timeoutMs: 10 * 60 * 1000 });
 
 // Ask for a build. Never throws; resolves once the ask is on the queue. A
 // build waits BUILD_DEBOUNCE_MS (asks in that time are the same build), and at
 // least twice the org's last build time, so one busy org's builds never take
-// more than a third of the worker.
-// FIX-80: never behind bulk work (PRIORITY.INSIGHTS, ahead of a person's own jobs and any import's).
-// `now`: built at once, ahead of everything else for the org (PRIORITY.NOW), a waiting build brought forward to
-// it. An erasure (Core, server/donors/personData.js) asks for the same job by its key, at NOW, through the queue.
+// more than a third of the worker. That holds for one org; over all of them the queue
+// runs one build at a time and rests as long as it took, so together they take about half of one lane (FIX-303).
+// FIX-80: never behind bulk work (PRIORITY.INSIGHTS, ahead of a person's own jobs and any import's, in its turn).
+// `now`, or `laterMs: 0` (somebody is waiting for it): built at once, ahead of everything else and outside the
+// turns (PRIORITY.NOW), a waiting build brought forward to it. An erasure (Core, server/donors/personData.js) asks for the same job by its key, at NOW, through the queue.
 async function schedule(orgId, { asOf = null, laterMs = null, now = false } = {}) {
   if (!orgId) return null;
   try {
     let wait = now ? 0 : laterMs;
+    const waited = wait === 0;
     if (wait == null) {
       await ensure();
       const [last] = await query(`SELECT MAX(ms)::int AS ms FROM stored_insights WHERE org_id = ?`, [orgId]);
       wait = Math.max(BUILD_DEBOUNCE_MS(), 2 * ((last && last.ms) || 0));
     }
     const key = asOf ? `insights:${orgId}:${asOf}` : `insights:${orgId}`;
-    const priority = now ? JQ.PRIORITY.NOW : JQ.PRIORITY.INSIGHTS;
+    const priority = waited ? JQ.PRIORITY.NOW : JQ.PRIORITY.INSIGHTS;
     // A caller who will wait for the build (a button, a TEST_MODE read) brings a build already waiting
-    // out its debounce forward to now, at its own priority.
-    return await JQ.enqueue({ name: "handler:insights", orgId, key, payload: { orgId, asOf }, runAfterMs: wait, priority, forward: wait === 0 });
+    // out its debounce, or its turn, forward to now.
+    return await JQ.enqueue({ name: "handler:insights", orgId, key, payload: { orgId, asOf }, runAfterMs: wait, priority, forward: waited });
   } catch (e) { console.error("[insights] enqueue:", e.message); return null; }
 }
 

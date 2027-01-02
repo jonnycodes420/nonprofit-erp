@@ -24,10 +24,11 @@ async function closeCheckout(stripe, link) {
   return true;
 }
 
-// { ok } or { cardIn: true }. Throws what Stripe says.
-async function start(d, { link, org, product }) {
+// { ok } or { cardIn: true }. Throws what Stripe says. `own` is the subscription this order made on an earlier try whose
+// save failed: Stripe forgets the idempotency key after about a day, so it is used, not made again (FIX-175).
+async function start(d, { link, org, product, own = null }) {
   const { billingStripe: stripe } = d;
-  if (!(await closeCheckout(stripe, link))) return { cardIn: true };
+  if (!(await closeCheckout(stripe, link)) || (own && own.collection_method === "charge_automatically")) return { cardIn: true };
   const FOOT = require("../../shared/billing/invoiceFooter");
   if (link.order_json.subscribed) {
     if (!org.stripe_subscription_id) throw new Error("This org has no Stripe subscription to move to invoices.");
@@ -41,7 +42,7 @@ async function start(d, { link, org, product }) {
   const pieces = require("./orderRoutes").checkoutPieces(link, product);
   const metadata = { startLinkId: link.id, orgId: org.id, plan: pieces.plan };
   // Idempotent: two tabs, or a retry after an answer that never arrived, are one subscription.
-  const sub = await stripe.subscriptions.create({ customer, ...INVOICED, items: [pieces.lineItem], trial_end: LT.trialEnd(new Date(link.first_charge_at)), metadata },
+  const sub = own || await stripe.subscriptions.create({ customer, ...INVOICED, items: [pieces.lineItem], trial_end: LT.trialEnd(new Date(link.first_charge_at)), metadata },
     { idempotencyKey: `order-check-${link.id}` });
   await require("./startComplete").onCheckoutCompleted({ id: `check:${link.id}`, mode: "subscription", customer, subscription: sub.id, metadata }, { payBy: "check" });
   return { ok: true };

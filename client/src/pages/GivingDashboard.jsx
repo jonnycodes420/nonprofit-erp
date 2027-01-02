@@ -28,11 +28,13 @@
 // Feature-flagged: the server's /network/config gates this page; with
 // DONOR_ACCOUNTS_ENABLED off the page renders a quiet unavailable state.
 import React, { useEffect, useRef, useState } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { useNavigate } from "react-router-dom";
 import { resolvePairing, cardChrome } from "../lib/portalTheme";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import { fmtDay } from "../lib/money"; // BUILD-64 Part 4 — the ONE donor-facing date formatter
 import { countLabel } from "../../../shared/countWords.js";
+import { useFault, focusHere, isEmail } from "../lib/formFault";   // FIX-298
 
 export const CONSUMER_BRAND = "Steward"; // plain Steward (go-live 2026-08-12); rename = one commit (the list just below)
 
@@ -87,7 +89,7 @@ const S = {
   h2: { fontFamily: SERIF, fontSize: 22, fontWeight: 400, margin: 0 },
   eyebrow: { fontSize: 11, textTransform: "uppercase", letterSpacing: "0.09em", color: G.sageDeep, fontWeight: 700 },
   label: { fontSize: 12, textTransform: "uppercase", letterSpacing: "0.07em", color: G.sageDeep, margin: "12px 0 4px", fontWeight: 600 },
-  input: { width: "100%", padding: "11px 12px", fontSize: 15, border: `1px solid ${G.hair}`, borderRadius: 8, background: G.white, color: G.ink, boxSizing: "border-box", fontFamily: SANS },
+  input: { width: "100%", padding: "11px 12px", fontSize: 15, border: "1px solid #857c6b", borderRadius: 8, background: G.white, color: G.ink, boxSizing: "border-box", fontFamily: SANS },
   btn: { background: G.brass, color: G.ink, border: "none", borderRadius: 8, padding: "12px 24px", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: SANS },
   btnSm: { background: G.brass, color: G.ink, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: SANS },
   quiet: { background: "transparent", color: G.emerald, border: `1px solid ${G.emerald}`, borderRadius: 8, padding: "9px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: SANS },
@@ -186,9 +188,9 @@ function GivingStyles() {
 function Header({ onSignOut, flush, wide }) {
   return (
     <div style={{ background: G.ink, padding: "18px 0 16px", borderBottom: flush ? "none" : `3px solid ${G.brass}` }}>
-      <div className={wide ? "gd-landwrap" : "gd-headwrap"} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "baseline" }}>
-          <span style={{ fontFamily: SERIF, fontSize: 26, letterSpacing: "-0.02em", color: G.cream }}>Steward</span>
+      <div className={wide ? "gd-landwrap" : "gd-headwrap"} style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center" }}>
+          <StewardLogo on="dark" height={27} />
           <span style={{ fontSize: 12, letterSpacing: "0.02em", color: G.sage, marginLeft: 12, fontWeight: 600 }}>Your giving</span>
         </div>
         {onSignOut && (
@@ -239,34 +241,44 @@ function AuthCard({ onSignedIn, mode, setMode }) {
   }, [fromSlug]);
   const [password, setPassword] = useState("");
   const [consent, setConsent] = useState(false);
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
+  const fault = useFault();   // FIX-298: said, with the cursor; the same words whether or not the address is known
   const [busy, setBusy] = useState(false);
+  // "Reset password" and the other small links go away when pressed: the cursor moves to the email box of what they opened.
+  const card = useRef(null), was = useRef(mode);
+  useEffect(() => {
+    if (was.current === mode) return;
+    was.current = mode;
+    const el = card.current && card.current.querySelector("#gd-email");
+    if (el) el.focus({ preventScroll: true });
+  }, [mode]);
   const go = async () => {
-    setBusy(true); setErr(""); setMsg("");
+    fault.say("");
+    if (!isEmail(email)) { fault.say("Please type your email address.", "email"); return; }
+    if ((mode === "login" || mode === "signup") && !password) { fault.say("Please type your password.", "password"); return; }
+    setBusy(true);
     try {
       if (mode === "login") {
         const r = await afetch("/login", { method: "POST", body: { email, password } });
         if (r.status === 200) return onSignedIn();
-        setErr(r.body?.message || "That email and password don't match.");
+        fault.say(r.body?.message || "That email and password don't match.", "password");
       } else if (mode === "signup") {
         const r = await afetch("/signup", { method: "POST", body: { email, password, consent } });
-        if (r.status === 200) setMsg("Check your email to verify your account.");
-        else setErr(r.body?.error || "Something went wrong.");
+        if (r.status === 200) fault.tell("Check your email to verify your account.");
+        else fault.say(r.body?.error || "Something went wrong.");
       } else if (mode === "link") {
         // BUILD-49 — the password-free alternate: a one-time emailed sign-in link.
         const r = await afetch("/request-link", { method: "POST", body: { email } });
-        if (r.status === 200) setMsg("If that address has an account, a sign-in link is on its way.");
-        else setErr(r.body?.error || "Something went wrong.");
+        if (r.status === 200) fault.tell("If that address has an account, a sign-in link is on its way.");
+        else fault.say(r.body?.error || "Something went wrong.");
       } else {
         const r = await afetch("/request-reset", { method: "POST", body: { email } });
-        if (r.status === 200) setMsg("If that address has an account, a reset link is on its way.");
-        else setErr(r.body?.error || "Something went wrong.");
+        if (r.status === 200) fault.tell("If that address has an account, a reset link is on its way.");
+        else fault.say(r.body?.error || "Something went wrong.");
       }
     } finally { setBusy(false); }
   };
   return (
-    <div style={{ ...S.card, margin: 0, padding: "26px 28px", boxShadow: "0 18px 50px rgba(15,26,18,0.35)" }}>
+    <div ref={card} style={{ ...S.card, margin: 0, padding: "26px 28px", boxShadow: "0 18px 50px rgba(15,26,18,0.35)" }}>
       {fromTheme && mode === "signup" && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, paddingBottom: 12, marginBottom: 14, borderBottom: `2px solid ${fromTheme.accent || G.brass}` }}>
           {fromTheme.logo && <img src={resolveAssetUrl(fromTheme.logo)} alt="" style={{ height: 34, maxWidth: 150, objectFit: "contain" }} />}
@@ -288,11 +300,11 @@ function AuthCard({ onSignedIn, mode, setMode }) {
           your giving at one organization with another.
         </p>
       )}
-      <div style={S.label}>Email address</div>
-      <input style={S.input} type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
+      <label htmlFor="gd-email" style={{ ...S.label, display: "block" }}>Email address</label>
+      <input id="gd-email" {...fault.box("email")} style={S.input} type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
       {(mode === "login" || mode === "signup") && (<>
-        <div style={S.label}>Password</div>
-        <input style={S.input} type="password" value={password} onChange={e => setPassword(e.target.value)}
+        <label htmlFor="gd-password" style={{ ...S.label, display: "block" }}>Password</label>
+        <input id="gd-password" {...fault.box("password")} style={S.input} type="password" value={password} onChange={e => setPassword(e.target.value)}
           autoComplete={mode === "signup" ? "new-password" : "current-password"} />
       </>)}
       {mode === "signup" && (
@@ -306,8 +318,8 @@ function AuthCard({ onSignedIn, mode, setMode }) {
           {busy ? "Working…" : mode === "login" ? "Sign in" : mode === "signup" ? "Create account" : mode === "link" ? "Email me a sign-in link" : "Email me a link"}
         </button>
       </div>
-      {msg && <p style={{ ...S.muted, marginTop: 10 }}>{msg}</p>}
-      {err && <p style={S.err}>{err}</p>}
+      {fault.told && <p {...fault.status} style={{ ...S.muted, marginTop: 10 }}>{fault.told}</p>}
+      {fault.words && <p {...fault.alert} style={S.err}>{fault.words}</p>}
       {/* Password is the primary path; the emailed sign-in link and reset are
           small quiet links (BUILD-50) — account creation lives in the hero. */}
       {mode === "login" ? (
@@ -442,11 +454,11 @@ function TokenLanding({ kind, onDone }) {
   if (!token) return <div style={S.card}><p style={S.muted}>This link is incomplete, request a fresh one.</p></div>;
   return (
     <div style={{ ...S.card, maxWidth: 440 }}>
-      {err ? (<><h2 style={{ ...S.h2, marginBottom: 8 }}>Link expired</h2><p style={S.muted}>{err}</p></>)
+      {err ? (<><h2 style={{ ...S.h2, marginBottom: 8 }}>Link expired</h2><p role="alert" tabIndex={-1} ref={focusHere} style={S.muted}>{err}</p></>)
         : needPw ? (<>
           <h2 style={{ ...S.h2, marginBottom: 8 }}>Choose a new password</h2>
-          <div style={S.label}>New password</div>
-          <input style={S.input} type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" />
+          <label htmlFor="gd-new-password" style={{ ...S.label, display: "block" }}>New password</label>
+          <input id="gd-new-password" style={S.input} type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" />
           <div style={{ marginTop: 14 }}><button style={S.btn} onClick={submit}>Set password</button></div>
         </>) : <p style={S.muted}>One moment…</p>}
     </div>
@@ -603,7 +615,7 @@ function TakeoverHeader({ org, onSignOut }) {
   const quietLine = (
     <div style={{ maxWidth: 1060, margin: "0 auto", padding: "10px 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
       <span data-testid="steward-quiet-line" style={{ fontSize: 12, color: G.muted, fontFamily: SANS }}>
-        <span style={{ fontFamily: SERIF, fontSize: 13 }}>Steward</span> · your giving account
+        <StewardLogo height={16} style={{ marginRight: 8 }} /> Your giving account
       </span>
       {onSignOut && (
         <button onClick={onSignOut}
@@ -765,7 +777,7 @@ function DirectorySearch({ autoFocus, onChanged, btnBg, btnFg }) {
   };
   const mailBody = encodeURIComponent(
     "I use Steward to keep my giving in one place, history, receipts, and recurring gifts.\n\n" +
-    "It looks like your organization isn't on it yet. If you're curious: https://www.stewardapp.dev\n\n" +
+    "It looks like your organization isn't on it yet. If you're curious: https://www.stewardgives.com\n\n" +
     "Thanks for everything you do.");
   return (
     <div>
@@ -928,7 +940,7 @@ function Home({ me, dash, loadDash, takeover, onOpenOrg }) {
                 {!tt && <div style={{ ...S.eyebrow, marginTop: 6 }}>{grp.orgName}</div>}
                 {grp.rows.map(r => (
                   <div key={r.id} style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderBottom: `1px solid ${G.hair}` }}>
-                    <div><span style={S.muted}>{r.status}{r.pausedAt ? " (paused)" : ""}</span></div>
+                    <div><span style={S.muted}>{r.stands || <>{r.status}{r.pausedAt ? " (paused)" : ""}</>}</span></div>
                     <div>{fmtMoney(r.amount)}/{r.interval}</div>
                   </div>
                 ))}
@@ -970,7 +982,7 @@ function Home({ me, dash, loadDash, takeover, onOpenOrg }) {
 
 function AccountPanel({ me, connectFor, onOrgsChanged, accent }) {
   const [aliasEmail, setAliasEmail] = useState("");
-  const [msg, setMsg] = useState("");
+  const fault = useFault();
   const [info, setInfo] = useState(me);
   const aliasRef = useRef(null);
   useEffect(() => { if (connectFor && aliasRef.current) aliasRef.current.focus(); }, [connectFor]);
@@ -992,10 +1004,11 @@ function AccountPanel({ me, connectFor, onOrgsChanged, accent }) {
         <div key={a.id} style={{ ...S.muted, padding: "3px 0" }}>{a.email} {a.verified ? "· verified" : "· awaiting confirmation"}</div>
       ))}
       <div style={{ display: "flex", gap: 8, marginTop: 8, maxWidth: 420 }}>
-        <input ref={aliasRef} style={S.input} placeholder="another-email@you.org" value={aliasEmail} onChange={e => setAliasEmail(e.target.value)} />
+        <input {...fault.box("alias")} ref={el => { aliasRef.current = el; fault.box("alias").ref(el); }} aria-label="Another email address you give with" autoComplete="email" style={S.input} placeholder="another-email@you.org" value={aliasEmail} onChange={e => setAliasEmail(e.target.value)} />
         <button style={quiet} onClick={async () => {
+          if (!isEmail(aliasEmail)) { fault.say("Please type an email address.", "alias"); return; }
           const r = await afetch("/aliases", { method: "POST", body: { email: aliasEmail } });
-          setMsg(r.body?.message || ""); setAliasEmail(""); reload();
+          const words = r.body?.message || r.body?.error || ""; if (r.status === 200) fault.tell(words); else { fault.say(words, "alias"); return; } setAliasEmail(""); reload();
         }}>Add</button>
       </div>
       <p style={{ ...S.muted, fontSize: 13 }}>Give under another email? Confirm it and that history appears here. Nothing links without your confirmation.</p>
@@ -1016,7 +1029,7 @@ function AccountPanel({ me, connectFor, onOrgsChanged, accent }) {
         Hiding an organization removes it from your dashboard. It never deletes
         that organization's own records of your giving, their records are theirs.
       </p>
-      {msg && <p style={{ ...S.muted, marginTop: 8 }}>{msg}</p>}
+      {(fault.told || fault.words) && <p {...(fault.words ? fault.alert : fault.status)} style={{ ...S.muted, marginTop: 8 }}>{fault.told || fault.words}</p>}
     </div>
   );
 }

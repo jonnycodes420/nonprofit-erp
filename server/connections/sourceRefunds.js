@@ -18,7 +18,7 @@
 // person undid stays counted in `recorded`, so the next check does not record it again.
 "use strict";
 const CORE = require("../donors/refundCore");
-const { sumDollars } = require("../money/cents");
+const { onFile } = require("../donors/refundOnce");
 const { centsOf } = require("../../shared/numbers/money");
 
 // Is a gift on the books? The books are Money's, so Money hands over the answer (server/boot/steps-4.js).
@@ -106,22 +106,28 @@ async function refundGift(ctx, { orgId, giftId, paymentId, group, provider, labe
   return ctx.withAdvisoryLock(`gift:${giftId}`, async () => {
     const [g] = await ctx.query(
       `SELECT g.*, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-        WHERE g.id=? AND g.org_id=? AND g.refund_of IS NULL AND g.stripe_payment_id IS NULL`, [giftId, orgId]);
+        WHERE g.id=? AND g.org_id=? AND g.refund_of IS NULL AND g.stripe_payment_id IS NULL FOR UPDATE OF g`, [giftId, orgId]);   // FIX-209: as a group's decision left it
     const out = { recorded: [], cents: 0, donorId: g ? g.donor_id : null };
     const giftCents = g ? CORE.toC(g.amount) : 0;
     if (!(giftCents > 0)) return out;
     const had = parse(g.source_refunds);
     const { steps, state } = refundSteps(had, group, giftCents, paymentId, provider);
     const onBooks = await books.giftPosted(ctx.query, orgId, giftId);
-    for (const s of steps) {
+    for (let i = 0, again = 0; i < steps.length; i++) {
+      const s = steps[i];
+      // FIX-205: the gift as it is now. If it changes before the save nothing is written, and this one is looked at again.
+      const was = await onFile(ctx.query, orgId, giftId);
       const rows = await ctx.query("SELECT id, amount, external_id FROM gifts WHERE org_id=? AND refund_of=?", [orgId, giftId]);
-      const already = -sumDollars(rows.map(r => r.amount));
       const hers = rows.find(r => !r.external_id && !state.claimed.includes(r.id) && -CORE.toC(r.amount) === s.cents);
       if (hers) { state.claimed.push(hers.id); continue; }
-      const left = giftCents - already, cents = Math.min(s.cents, left);
+      const cents = Math.min(s.cents, was.left);
       if (cents <= 0) continue;
-      const w = await CORE.writeRefund(ctx, { orgId, g, cents, left, day: s.on || day, today: day, reason: `Given back in ${label}`, who,
+      const w = await CORE.writeRefund(ctx, { orgId, g, cents, was, day: s.on || day, today: day, reason: `Given back in ${label}`, who,
         externalId: `${provider}:refund:${s.key}`, post: onBooks });
+      if (w.moved) {
+        if (++again > 5) throw new Error("the gift kept changing");   // tried again at the next read, and never counted as recorded
+        i--; continue;
+      }
       if (!w.duplicate) { out.recorded.push({ refundId: w.refundId, cents }); out.cents += cents; }
     }
     if (JSON.stringify(state) !== JSON.stringify(had)) await ctx.run("UPDATE gifts SET source_refunds=?::jsonb WHERE id=? AND org_id=?", [JSON.stringify(state), giftId, orgId]);

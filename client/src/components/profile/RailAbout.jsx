@@ -6,6 +6,8 @@ import { householdHref } from "../../lib/appUrls";
 import { linkedPeople } from "../../lib/linkedPeople";
 import { ContactFlag, RoleLine, relationshipLine, throughWords } from "./profileShared";
 import { Phone, T, firstNameOf, fmtFull } from "../shared";
+import { isViewer } from "../../lib/viewOnly";
+import { greetingName } from "../../../../shared/greeting.js";   // FIX-316
 import { birthdayLabel } from "../../../../shared/birthday.js";
 import { ClosenessLine, ImportRefusalsLine, statusTagItems } from "../ProfileStatus";
 import { ScoreCard } from "../ScoreWhy";
@@ -64,6 +66,57 @@ function AboutThemNote({donorId,initial,isReadOnly}){
       style={{background:"none",border:"none",padding:0,margin:0,textAlign:"left",font:"inherit",fontSize:13,color:RAIL.text,lineHeight:1.45,whiteSpace:"pre-wrap",overflowWrap:"anywhere",cursor:"text"}}>{text}</button>;
 }
 
+// FIX-316 · THE SPOUSE OR PARTNER ON FILE, and how letters greet them both (shared/greeting.js, the one rule).
+// Enter saves, Esc cancels. Nobody on file is a quiet link, unless a partner is already linked in Related.
+function SpouseLine({donor,isReadOnly,linked}){
+  const[name,setName]=useState(donor.spouseName||"");
+  const[draft,setDraft]=useState(null);
+  const[err,setErr]=useState("");
+  const[busy,setBusy]=useState(false);
+  // The page reads her again a moment after a save. That sets the name shown, and never closes a box somebody is typing in.
+  useEffect(()=>{setName(donor.spouseName||"");},[donor.id,donor.spouseName]);
+  useEffect(()=>{setDraft(null);setErr("");},[donor.id]);
+  if(donor.kind==="organisation")return null;
+  const canChange=!isReadOnly&&!isViewer();
+  const close=()=>{setDraft(null);setErr("");};
+  const greeted=spouseName=>greetingName({...donor,spouseName});
+  const alone=greeted("");
+  const willGreet=v=>{
+    const as=greeted(v);
+    if(!as)return"There is no first name to greet, so letters open with Hello.";
+    if(as===alone)return v||/ and /.test(alone)?`Letters will greet them as ${as}.`:`Letters will greet ${as} alone.`;
+    return`Letters will greet them as ${as}. Leave it empty to greet ${alone} alone.`;
+  };
+  const save=async()=>{
+    if(draft===null||busy)return;
+    const next=draft.replace(/\s+/g," ").trim();
+    if(next===name){close();return;}
+    setBusy(true);
+    try{const r=await apiFetch(`/donors/${encodeURIComponent(donor.id)}/spouse`,{method:"PATCH",body:JSON.stringify({spouseName:next})});setName(r&&typeof r.spouseName==="string"?r.spouseName:next);close();}
+    catch(e){setErr((e&&e.sentence)||errorMessage(e,"The name did not save."));}
+    setBusy(false);
+  };
+  if(draft!==null)return<div data-testid="dp-spouse-edit" style={{display:"flex",flexDirection:"column",gap:6}}>
+    <label style={{display:"flex",flexDirection:"column",gap:4,fontSize:12,color:RAIL.dim}}>Spouse or partner
+      <input autoFocus data-testid="dp-spouse-input" value={draft} maxLength={200} aria-describedby="dp-spouse-says"
+        onChange={e=>{setDraft(e.target.value);setErr("");}}
+        onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();close();}else if(e.key==="Enter"){e.preventDefault();save();}}}
+        style={{width:"100%",boxSizing:"border-box",background:T.white,border:"1px solid "+RAIL.line,borderRadius:8,padding:"8px 10px",color:T.ink,fontSize:13,fontFamily:"inherit",outline:"none"}}/></label>
+    <div id="dp-spouse-says" data-testid="dp-spouse-says" role={err?"alert":undefined} style={{fontSize:12,color:err?RAIL.strong:RAIL.dim,lineHeight:1.45}}>{err||willGreet(draft.trim())}</div>
+    <div style={{display:"flex",gap:14,fontSize:12.5}}>
+      <button type="button" data-testid="dp-spouse-save" disabled={busy} onClick={save} style={{...QUIET,color:RAIL.strong,fontWeight:700}}>{busy?"Saving…":"Save"}</button>
+      <button type="button" data-testid="dp-spouse-cancel" onClick={close} style={QUIET}>Cancel</button></div>
+  </div>;
+  if(!name)return !canChange||linked?null:<button type="button" data-testid="dp-spouse-add" onClick={()=>setDraft("")} style={{...QUIET,textAlign:"left",fontSize:12.5}}>Add a spouse or partner</button>;
+  return<div data-testid="dp-spouse" style={{fontSize:13,color:RAIL.text,lineHeight:1.45}}><FieldTools under donorId={donor.id} field="spouse_name" text={name}>
+    <div style={{display:"flex",justifyContent:"space-between",gap:10}}>
+      <span style={{minWidth:0,overflowWrap:"anywhere"}}><span style={{color:RAIL.dim}}>Spouse or partner </span>{name}</span>
+      {canChange&&<button type="button" data-testid="dp-spouse-change" aria-label="Change the spouse or partner" onClick={()=>setDraft(name)} style={{...QUIET,fontSize:12.5,flexShrink:0}}>Change</button>}
+    </div>
+    <div data-testid="dp-spouse-greets" style={{fontSize:12,color:RAIL.dim}}>{greeted(name)?`Letters greet them as ${greeted(name)}.`:"There is no first name to greet, so letters open with Hello."}</div>
+  </FieldTools></div>;
+}
+
 function RailAboutSections({setRelPickerOpen,noGifts,R,aboutStatusTags,canMajorGifts,contactPerson,donor,handleReassign,household,isAdmin,isReadOnly,isTeam,onSelectRelatedDonor,orgTeam,publicFiling,railData,reassignId,reassignLoading,relationships,broughtIn,givesThrough,scores,setConvoOpen,setReassignId,setRelatedOpen,setShowReassign,showReassign,status,onEdit}){
   const cx=(railData&&railData.contact)||{};
   const wealth=railData&&railData.wealth;   // WEALTH-1: the rail carries it only for someone who may see it
@@ -114,6 +167,7 @@ function RailAboutSections({setRelPickerOpen,noGifts,R,aboutStatusTags,canMajorG
               <RailSection title="About" testid="dp-rail-about">
                 <div style={{display:"flex",flexDirection:"column",gap:6}}>
                   <AboutThemNote donorId={donor.id} initial={donor.aboutThem||""} isReadOnly={isReadOnly}/>
+                  <SpouseLine donor={donor} isReadOnly={isReadOnly} linked={(relationships||[]).some(r=>r.relationshipType==="spouse"||r.relationshipType==="partner")}/>
                   <RoleLine donor={donor} isReadOnly={isReadOnly} noGifts={noGifts} birthday={donor.birthday?birthdayLabel(donor.birthday.month,donor.birthday.day,donor.birthday.year):""}/>
                   {donor.sourceRecurring&&(
                 <div data-testid="donor-source-recurring"

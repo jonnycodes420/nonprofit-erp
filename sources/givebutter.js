@@ -80,7 +80,8 @@ const wasRefunded = x => !!x && (x.refunded === true || (typeof x.refunded === "
 const FAILED = ["failed", "declined", "canceled", "cancelled", "voided"];
 const PENDING = ["pending", "processing", "authorized"];
 
-function mapTransaction(t) {
+const dayOf = (v, tz) => toCivilDate(v, tz, { midnightIsDay: true });
+function mapTransaction(t, { timezone } = {}) {
   const id = String(firstOf(t, FIELD_MAP.externalId) ?? "").trim();
   if (!id) return { drop: "no_external_id" };
 
@@ -105,7 +106,7 @@ function mapTransaction(t) {
   else if (PENDING.includes(raw)) return { drop: "pending", id };
   else if (!PAID.includes(raw)) return { drop: "unknown_status", id };
 
-  const when = toCivilDate(firstOf(t, FIELD_MAP.occurredAt));
+  const when = dayOf(firstOf(t, FIELD_MAP.occurredAt), timezone);
   if (!when) return { drop: "bad_date", id };
 
   const first = firstOf(t, FIELD_MAP.donorFirst);
@@ -115,7 +116,7 @@ function mapTransaction(t) {
 
   const fee = toCents(firstOf(t, FIELD_MAP.fee));
   const ref = firstOf(t, FIELD_MAP.recurringRef);
-  const backOn = gone.map(x => toCivilDate(typeof x.refunded === "string" && x.refunded !== "true" ? x.refunded : x.refunded_at)).filter(Boolean).sort().pop() || null;
+  const backOn = gone.map(x => dayOf(typeof x.refunded === "string" && x.refunded !== "true" ? x.refunded : x.refunded_at, timezone)).filter(Boolean).sort().pop() || null;
   const refundedCents = status === "refunded" ? cents : status === "completed" && backCents > 0 ? Math.min(backCents, cents) : null;
 
   return {
@@ -137,9 +138,9 @@ function mapTransaction(t) {
 }
 
 // FIX-113: what can still be said about a transaction that isn't a gift yet. Givebutter never says it was a bank payment.
-function factsOf(t) {
+function factsOf(t, timezone) {
   const raw = String(firstOf(t, FIELD_MAP.status) ?? "").toLowerCase(), when = firstOf(t, FIELD_MAP.occurredAt), cents = toCents(firstOf(t, FIELD_MAP.amount));
-  return { on: toCivilDate(when), at: instantOf(when), cents: cents > 0 ? cents : null, over: FAILED.includes(raw) || REFUNDED.includes(raw),
+  return { on: dayOf(when, timezone), at: instantOf(when), cents: cents > 0 ? cents : null, over: FAILED.includes(raw) || REFUNDED.includes(raw),
     name: String([firstOf(t, FIELD_MAP.donorFirst), firstOf(t, FIELD_MAP.donorLast)].filter(Boolean).join(" ") || firstOf(t, FIELD_MAP.donorName) || "").trim() };
 }
 
@@ -147,7 +148,7 @@ function factsOf(t) {
 // the note at the top of this file: this is the one contract, not a second
 // channel. `externalId` is namespaced so it can never collide with a real
 // transaction id from the same account.
-function mapStoppedPlan(p, { today }) {
+function mapStoppedPlan(p, { today, timezone } = {}) {
   const id = String(firstOf(p, PLAN_FIELDS.id) ?? "").trim();
   if (!id) return { drop: "no_external_id" };
   const status = String(firstOf(p, PLAN_FIELDS.status) ?? "").toLowerCase();
@@ -155,7 +156,7 @@ function mapStoppedPlan(p, { today }) {
 
   const cents = toCents(firstOf(p, PLAN_FIELDS.amount));
   if (cents == null || cents <= 0) return { drop: "bad_amount", id };
-  const when = toCivilDate(firstOf(p, PLAN_FIELDS.lastEvent)) || today;
+  const when = dayOf(firstOf(p, PLAN_FIELDS.lastEvent), timezone) || today;
   if (!when) return { drop: "bad_date", id };
 
   const first = firstOf(p, PLAN_FIELDS.first);
@@ -165,7 +166,8 @@ function mapStoppedPlan(p, { today }) {
 
   return {
     row: {
-      externalId: `plan:${id}:${status}:${when}`,
+      // The key keeps London's day, as every plan already read has it: a new day here would raise the same stopped plan again.
+      externalId: `plan:${id}:${status}:${toCivilDate(firstOf(p, PLAN_FIELDS.lastEvent), "UTC") || today}`,
       occurredAt: when,
       amountCents: cents,
       feeCents: 0,
@@ -207,7 +209,7 @@ function hasNextPage(body, page) {
 // One page of transactions per call; the plans are read ONCE, on the page that
 // ends the walk, so a stopped plan is noticed on every sync without costing a
 // request per page.
-async function fetchRows({ credentials, since, until, cursor, http, today, backfill = false, env = process.env }) {
+async function fetchRows({ credentials, since, until, cursor, http, today, timezone, backfill = false, env = process.env }) {
   const key = credentials?.apiKey;
   if (!key) throw Object.assign(new Error("Givebutter: no API key"), { code: "NO_CREDENTIALS" });
   const base = String(env.GIVEBUTTER_API_BASE || BASE).replace(/\/$/, "");
@@ -217,7 +219,7 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   const body = await get(http, `${base}/transactions?${qs}`, key);
 
   const read = readPageOf();
-  for (const t of await nameContacts(items(body), { base, key, http })) read.add(mapTransaction(t), () => factsOf(t));
+  for (const t of await nameContacts(items(body), { base, key, http })) read.add(mapTransaction(t, { timezone }), () => factsOf(t, timezone));
 
   const more = hasNextPage(body, page);
   const notices = [];
@@ -230,7 +232,7 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
       for (let pp = 1, last = false; !last && pp <= MAX_PLAN_PAGES; pp++) {
         const plans = await get(http, `${base}/plans?${new URLSearchParams({ per_page: String(PAGE_LIMIT), page: String(pp) })}`, key);
         for (const p of items(plans)) {
-          const out = mapStoppedPlan(p, { today });
+          const out = mapStoppedPlan(p, { today, timezone });
           if (out.drop) continue;
           read.rows.push(out.row);
           stopped++;
@@ -258,14 +260,14 @@ const nameContacts = (list, { base, key, http }) => attachPeople(list, { http, k
 const contactOf = c => (!c ? null : { email: firstOf(c, ["primary_email", "email", "emails.0.value", "emails.0"]), first_name: firstOf(c, ["first_name", "firstName"]),
   last_name: firstOf(c, ["last_name", "lastName"]), name: firstOf(c, ["name", "company"]) });
 
-async function testCredentials({ credentials, http, today, env = process.env }) {
+async function testCredentials({ credentials, http, today, timezone, env = process.env }) {
   const key = credentials?.apiKey;
   if (!key) throw Object.assign(new Error("Givebutter: no API key"), { code: "NO_CREDENTIALS" });
   const base = String(env.GIVEBUTTER_API_BASE || BASE).replace(/\/$/, "");
   const body = await get(http, `${base}/transactions?${new URLSearchParams({ per_page: String(PAGE_LIMIT), page: "1" })}`, key);
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(today || ""));
   const from = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] - 7)).toISOString().slice(0, 10) : null;
-  const money = items(body).map(mapTransaction)
+  const money = items(body).map(t => mapTransaction(t, { timezone }))
     .filter(o => o.row?.status === "completed" && (!from || o.row.occurredAt >= from))
     .map(o => o.row);
   return {

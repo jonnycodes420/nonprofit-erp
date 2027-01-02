@@ -73,7 +73,7 @@ async function mkOrg(id, plan, status) {
       exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: 402 } },
     { name: "create grant", m: "POST", p: () => "/grants", b: () => ({ funder: "PM44 Fdn", amount: 1000, status: "prospecting" }),
       exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: 402 } },
-    { name: "record pledge", m: "POST", p: o => `/donors/${donor(o)}/pledges`, b: () => ({ amount: 100, dueDate: "2026-12-01" }),
+    { name: "record pledge", m: "POST", p: o => `/donors/${donor(o)}/pledges`, b: () => ({ amount: 100, dueDate: "2026-12-01", secondPledge: true }),
       exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: 402 } },
 
     // ── FIX-32. ONE PLAN, EVERYTHING INCLUDED. The major-gifts layer used to
@@ -130,7 +130,7 @@ async function mkOrg(id, plan, status) {
     { name: "export CSV zip (admin)", m: "GET", p: () => "/org/export/csv", b: () => undefined,
       exp: { teamStaff: 403, teamAdmin: "open", coreAdmin: "open", roAdmin: "open" } },
     { name: "solicitations CSV (Team artifact)", m: "GET", p: () => "/reports/solicitations?format=csv", b: () => undefined,
-      exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: "open" } }, // FIX-32: no Team artifact any more; every org pulls it
+      exp: { teamStaff: 403, teamAdmin: "open", coreAdmin: "open", roAdmin: "open" } }, // FIX-32: every org pulls it. FIX-253: for an admin, or staff with the Major gifts tick
   ];
 
   // workflow ids per org (provision lazily via GET)

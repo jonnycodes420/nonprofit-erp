@@ -28,22 +28,21 @@ async function blockPageLook({ query, gpOrgSql }, orgId, page, opts = {}) {
   const PH = await import("../../shared/placeholderCopy.js");
   // A page with no gift form: no bar, no fee, no donor count. Only the mark,
   // the colours, the photos, the words and the tax line apply.
-  const pg = { cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null, form: null,
+  const pg = { cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null, page: page.widgets, form: null,
     campaignId: null, raisedAmount: 0, goalAmount: 0, showGoal: false, donorCount: 0 };
   const look = await require("./lookPayload").lookPayload(org, pg, design, {
     legalName: org.legal_name || "", ein: PH.publicEin(org.ein), receiptAddress: org.receipt_address || "",
     receiptsEmailed: false, coverFeesEnabled: false, contactEmail: org.give_contact || "", lookAsked: opts.lookAsked || "",
   });
   // The page's own words for the look's hero: the look's words where she wrote
-  // them, else the page's hero block (its heading, the line under it, its
-  // photo), else the page title. Never a sample sentence. The headline arrives
+  // them, else the page's hero block (its heading, the line under it; its
+  // photo is lookPayload's), else the page title. Never a sample sentence. The headline arrives
   // already split (the italic half), so the page needs none of the look code.
   const hero = (Array.isArray(page.widgets) ? page.widgets : []).find(w => w && w.type === "hero" && w.hidden !== true) || {};
   const words = look.words || {};
   const headline = String(words.headline || hero.heading || page.title || "").trim();
   const out = { ...look, layers: design.layers || null, headline, headlineParts: L.splitHeadline(headline),
-    lede: String(words.lede || hero.sub || "").trim(),
-    hero: look.hero || (typeof hero.image === "string" && hero.image ? { url: hero.image, alt: hero.alt || "", fx: 0.5, fy: 0.5 } : null) };
+    lede: String(words.lede || hero.sub || "").trim() };
   // DONOR-4 item 1: no section without its photo (named, never stored, on a GET).
   const need = (out.hero ? 0 : 1) + Math.max(0, 4 - out.photos.length);
   const more = need ? await require("../shared/startPhotos").pickStartPhotos(orgId, page.id || orgId, need, { base: opts.base || "", skip: [out.hero && out.hero.url, ...out.photos.map(p => p.url)] }).catch(() => []) : [];

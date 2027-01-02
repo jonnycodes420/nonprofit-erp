@@ -22,6 +22,8 @@
 //       phone calls keeps a person off Calls to make.
 //   §9  ⌘K finds the words of an imported call.
 //   §10 Undo removes everything the history import added, and only that.
+//   §11 Its receipt adds up in history lines and tasks (FIX-138), a volunteer file's in people and shifts, and each still
+//       warns when something wasn't saved. Red on main: every such import said "0 gifts created" and "Does not reconcile".
 //
 // HOW IT WOULD GO RED: drop the folded id (§1 and §2's 1,910 fall to 1,848);
 // set a flag at preview or without confirmation (§3); leave the tags in (§4);
@@ -157,6 +159,33 @@ async function reset() {
     const cm = await api("POST", "/history-import/commit", tok, { importId: RUN_HIST, fileName: "steward-test-notes-messy.csv",
       headers: nFile.headers, rows: nFile.rows, confirmFlags, create: createGroup.indexes });
     ok("§3 the history comes in", cm.status === 200 && cm.body.interactions > 2000, `${cm.status} ${JSON.stringify(cm.body).slice(0, 240)}`);
+
+    // ── §11 · its receipt adds up in history lines, not in gifts (FIX-138) ─
+    const receipt = async id => ((await api("GET", "/imports", tok)).body.imports || []).find(i => i.id === id) || {};
+    const big = await receipt(RUN_HIST), nHist = v => v.toLocaleString("en-US");
+    const [saved] = await q(`SELECT (SELECT COUNT(*) FROM interactions WHERE org_id=$1 AND import_id=$2)::int AS lines, (SELECT COUNT(*) FROM tasks WHERE org_id=$1 AND import_id=$2)::int AS tasks`, [ORG, RUN_HIST]);
+    ok("§11 the big file reconciles, and its sentence is what the database has", big.reconciled === true && (big.findings || []).length === 0 && big.footing.rows.setAside > 0
+      && big.footing.rowsSentence === `${nHist(nFile.rows.length)} rows in the file = ${nHist(saved.lines)} history lines + ${nHist(saved.tasks)} open tasks + ${nHist(nFile.rows.length - saved.lines - saved.tasks)} set aside ✓` && big.footing.dollarsSentence === null, [big.reconciled, big.findings, big.footing && big.footing.rowsSentence]);
+    const [who] = await q(`SELECT name, email FROM donors WHERE org_id=$1 AND email IS NOT NULL AND email <> '' AND deleted_at IS NULL AND email IN (SELECT email FROM donors WHERE org_id=$1 GROUP BY email HAVING COUNT(*)=1) ORDER BY id LIMIT 1`, [ORG]);
+    const small = async (id, rows, create = []) => { await api("POST", "/history-import/commit", tok, { importId: id, fileName: "small.csv", headers: ["Name", "Email", "Date", "Type", "Note"], rows: rows.map(([Name, Email, Date, Note]) => ({ Name, Email, Date, Type: "Note", Note })), create }); return receipt(id); };
+    const oneRow = await small("imp_import2h_one", [[who.name, who.email, "2024-05-01", "Liked the tour"]]);
+    ok("§11 a file with one note says one history line, and not \"0 gifts created\"", oneRow.reconciled === true && oneRow.footing.rowsSentence === "1 row in the file = 1 history line + 0 set aside ✓" && !(oneRow.findings || []).length, [oneRow.findings, oneRow.footing && oneRow.footing.rowsSentence]);
+    const four = await small("imp_import2h_four", [[who.name, who.email, "2024-05-02", "A"], ["Nell Newcomer", "nell@import2h.test", "2024-05-02", "B"], ["Nobody Atall", "nobody@import2h.test", "2024-05-02", "C"], ["Zed Zimmer", "zed@import2h.test", "never", ""]], [1]);
+    ok("§11 a row that can't be read and matches nobody is set aside once, and a person she adds isn't set aside", four.reconciled === true && four.rowsSetAside === 2 && four.footing.rowsSentence === "4 rows in the file = 2 history lines + 2 set aside ✓", [four.rowsSetAside, four.footing && four.footing.rowsSentence]);
+    // a line that really wasn't saved, and an import from before the count was kept right
+    const F = require("../server/imports/footing"), foot = (row, s) => { const f = F.importFooting({ shape: "history", rows_in: 4, rows_set_aside: 0, ...row }, s); return { ok: f.balanced, said: f.rowsSentence, findings: F.footingFindings(f) }; };
+    const lost = foot({ rows_set_aside: 1 }, { asideRows: 1, counts: { rows: 4, refused: 1 }, written: { interactions: 2, tasks: 0 } });
+    ok("§11 a line that wasn't saved still says so, in the list and on the receipt", !lost.ok && lost.said === "4 rows in the file = 2 history lines + 1 set aside ✗" && lost.findings.join() === "Rows do not reconcile: 4 in the file, and 2 history lines + 1 set aside = 3.", lost);
+    const older = foot({ rows_set_aside: 1 }, { counts: { rows: 4, refused: 1, unmatched: 2, ambiguous: 0 }, written: { interactions: 2, tasks: 0 } }), olderLost = foot({ rows_set_aside: 1 }, { counts: { rows: 4, refused: 1, unmatched: 0, ambiguous: 0 }, written: { interactions: 2, tasks: 0 } });
+    ok("§11 an older import that worked stops warning, and an older one that lost a line doesn't", older.ok && older.findings.length === 0 && !olderLost.ok && olderLost.findings.length === 1, [older, olderLost]);
+    const vol = await api("POST", "/volunteer-hub/import", tok, { filename: "volunteers.csv", headers: ["Name", "Email", "Date", "Hours"], rows: [{ Name: "Vi Ten", Email: "vi@import2h.test", Date: "2024-05-01", Hours: "3" }, { Name: "Vi Ten", Email: "vi@import2h.test", Date: "2024-05-08", Hours: "2" }] });
+    const vr = await receipt(vol.body.importId), vLost = F.importFooting({ shape: "volunteers", rows_in: 2 }, { counts: { people: 1, shifts: 2 }, result: { peopleCreated: 1, shifts: 1 } });
+    ok("§11 a volunteer file reconciles in people and shifts, and one shift short still says so", vr.reconciled === true && !(vr.findings || []).length && vr.footing.rowsSentence === "2 rows in the file gave 1 person and 2 shifts ✓"
+      && !vLost.balanced && F.footingFindings(vLost).join() === "Not everything in the file was saved: it has 1 person and 2 shifts, and 1 person and 1 shift were saved.", [vr.findings, vr.footing && vr.footing.rowsSentence, F.footingFindings(vLost)]);
+    await api("POST", `/volunteer-hub/import/${vol.body.importId}/undo`, tok, {});
+    for (const id of ["imp_import2h_four", "imp_import2h_one"]) await api("POST", `/imports/${id}/reverse`, tok, {});
+    const { import: gone = {} } = (await api("GET", "/imports/imp_import2h_one", tok)).body || {};
+    ok("§11 undone, its receipt still counts its own rows, never gift rows", !!gone.reversedAt && gone.footing === null && gone.peopleSentence === "1 row in the file = 1 history line + 0 set aside", [gone.reversedAt, gone.footing, gone.peopleSentence]);
 
     // ── §3 · flags only as confirmed ─────────────────────────────────────
     const flagged = await q(`SELECT id FROM donors WHERE org_id=$1 AND do_not_solicit IS TRUE`, [ORG]);

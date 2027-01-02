@@ -6,7 +6,8 @@
 // nothing in it isn't listed. Chips narrow to pages or emails; the Look menu narrows pages to one look.
 //
 // Picking a look applies it to the page being edited (?page=<id>, from the editor) and goes back there, or
-// starts a new Draft page wearing it. An email opens in the email editor, the org's own copy of it. Money's
+// starts a new Draft page wearing it. An email opens ready to send, as a draft campaign (FIX-322); a one-person
+// email opens in the email editor, where its draft is made. Money's
 // screen; Communications shows it through lib/commsParts.js.
 import { useMemo, useState } from "react";
 import { apiFetch } from "../../api";
@@ -17,6 +18,8 @@ import { ADMIN_MAKES, signedInAdmin, mayMakePage } from "../../lib/pageEditor";
 import { card, eyebrow, h2, inp, linkBtn, MediumTag, Pill, pillSelect, quietBtn, post, put, said, textBtn } from "./ppParts";
 import { PagePicture, EmailPicture } from "./PagePicture";
 import { askEventPage } from "../../lib/openEventPage";
+import { askCampaign } from "../../lib/openCampaign";
+import { offerUndo } from "../EditHistory";
 import DateInput from "../inputs/LazyDateInput";
 
 import { editPageHref } from "../../lib/appUrls";
@@ -203,9 +206,16 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
         const made = await post("/giving-pages", entry.make);
         window.location.href = `/portal-editor?page=${encodeURIComponent(made.id)}&back=${encodeURIComponent(BACK)}`; return;
       }
-      // An email opens in Communications: the org's own copy of the starter.
-      const r = await post("/email-templates", { starterKey: entry.starterKey });
-      const id = (r && r.template && r.template.id) || (r && r.id);
+      // An email: the org's own copy of the starter. FIX-322: one that goes to many people opens as a campaign, with Send at
+      // the top right, and pressed twice it is one copy and one draft. A one-person email opens where its draft is made.
+      const r = await post("/email-templates", { starterKey: entry.starterKey, reuse: true });
+      const tpl = (r && r.template) || r || {}, id = tpl.id;
+      if (!tpl.personKind) {
+        const c = await post("/campaigns/from-template", { templateId: id, name: tpl.name, reuse: true })
+          .catch(e => { if ([403, 404].includes(e && e.status)) return null; throw e; });   // campaigns aren't this person's: the copy opens, as before
+        if (c && !c.reused) offerUndo({ message: c.sentence, undoAction: () => apiFetch(`/campaigns/${c.id}`, { method: "DELETE" }) }, "campaign");
+        if (c) { askCampaign(c.id, { toTemplates: true, said: c.reused ? c.sentence : null }); onNavigate("communications", { subtab: "campaigns", campaignId: c.id }); return; }
+      }
       onNavigate("communications", { subtab: "templates", templateId: id, back: BACK });
     } catch (e) { setErr({ id: entry.id, words: said(e, entry.kind === "email" ? "The email could not be opened." : "The page could not be made.") }); }
     setBusy("");

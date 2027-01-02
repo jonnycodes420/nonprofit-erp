@@ -22,6 +22,7 @@
 "use strict";
 
 const WE = require("../effects/writeEffects");
+const FUNDS = require("../core/splitFunds");
 const { STARTED_BY, SKIPPED } = require("./giftThanks");
 
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -110,10 +111,13 @@ async function reopenWhatItStopped(db, orgId, s) {
                                      WHERE org_id = ? AND id = ANY(?::text[]) AND voided_reason = 'gift_deleted'`, [orgId, s.tasks]);
   let kept = 0;
   for (const t of s.threads) {
+    // FIX-231: a person has one open step at a time, and the database refuses a second. Refused inside a savepoint, because
+    // the refusal ends the whole transaction otherwise: a gift with a newer step open could not be put back at all.
+    await db.run("SAVEPOINT step_back");
     try {
       await db.run(`UPDATE threads SET closed_at = NULL, close_kind = NULL, close_reason = NULL
                      WHERE org_id = ? AND id = ? AND close_reason = 'gift_deleted'`, [orgId, t]);
-    } catch (e) { if (/threads_one_open|unique/i.test(e.message)) kept++; else throw e; }
+    } catch (e) { if (/threads_one_open|unique/i.test(e.message)) { kept++; await db.run("ROLLBACK TO SAVEPOINT step_back"); } else throw e; }
   }
   for (const st of s.steps) await db.run(`UPDATE cultivation_plan_steps SET status = ?, closed_at = NULL, closed_by = NULL, closed_by_name = NULL, skip_reason = NULL
                                            WHERE org_id = ? AND id = ? AND skip_reason = ?`, [st.status, orgId, st.id, SKIPPED]);
@@ -126,6 +130,7 @@ async function reopenWhatItStopped(db, orgId, s) {
 // server/dataHealth/mergeGifts.js). Answers how many next steps stayed closed because a newer one is open.
 async function putBack(db, orgId, s, who, client) {
   const giftId = s.gift.id;
+  await FUNDS.noMergeNow(db.query, orgId);   // FIX-170: before the gift, as a merge does
   await db.run("INSERT INTO gifts SELECT * FROM jsonb_populate_record(NULL::gifts, ?::jsonb)", [JSON.stringify(s.gift)]);
   await require("./giftSignals").changed(orgId, "restored", null, s.gift, who, { on: client });   // SIGNALS-1
   for (const row of s.ledger || []) await db.run("INSERT INTO fin_transactions SELECT * FROM jsonb_populate_record(NULL::fin_transactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
@@ -133,6 +138,7 @@ async function putBack(db, orgId, s, who, client) {
     if (!IDENT.test(c.table)) continue;
     for (const row of c.rows) await db.run(`INSERT INTO ${c.table} SELECT * FROM jsonb_populate_record(NULL::${c.table}, ?::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(row)]);
   }
+  await FUNDS.throughMerges(db.query, db.run, orgId, [{ gift: giftId, book: null }]);   // FIX-170: its fund was merged while it was away
   for (const r of s.repoint || []) {
     if (!IDENT.test(r.table) || !IDENT.test(r.col)) continue;
     await db.run(`UPDATE ${r.table} SET ${r.col} = ? WHERE org_id = ? AND id = ANY(?::text[]) AND ${r.col} IS NULL`, [giftId, orgId, r.ids]);
@@ -184,7 +190,7 @@ function mount(app, ctx) {
       const b = out.body;
       if (b.donorId) await recalcDonorSummary(b.donorId, orgId);
       if (b.pledgeId) await recalcPledgePayment(b.pledgeId, orgId);
-      if (b.donorId) await require("../effects/afterChange").afterChange(orgId, [b.donorId], { door: "gift_form", recalc: false })
+      if (b.donorId) await require("../effects/afterChange").afterChange(orgId, [b.donorId], { door: "gift_form", recalc: false , starts: false })
         .catch(e => console.error("[gift-restore] after-change:", e.message));
       if (req.audit) { req.audit.entity("gift", giftId); req.audit.summary(`Put back a removed gift. ${b.sentence}`); }
     }
@@ -195,4 +201,4 @@ function mount(app, ctx) {
 // The delete's own statement for the timeline line (args: org, gift), inside its transaction.
 const TIMELINE_SQL = "DELETE FROM interactions WHERE org_id = ? AND gift_id = ? AND type = 'gift'";
 
-module.exports = { snapshot, putBack, recordDelete, mount, sentence, KIND, TIMELINE_SQL };
+module.exports = { giftRefs, snapshot, putBack, recordDelete, mount, sentence, KIND, TIMELINE_SQL };

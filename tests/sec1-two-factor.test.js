@@ -73,6 +73,9 @@ const sessionsFor = async () => Number((await q(`SELECT COUNT(*)::int n FROM use
   ok("§2 its very next request is rejected", next.status === 401 && next.body?.error === "session_revoked", next.status);
   ok("§2 the session that signed it out still works", (await api("GET", "/me/sessions", b)).status === 200, "");
 
+  // §3 — FIX-286: a sign-in that has ended stays ended, whatever it was doing at that moment.
+  await require("./lib/fix286SignIns")({ ok, api, q });
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });

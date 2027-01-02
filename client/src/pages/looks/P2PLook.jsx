@@ -22,7 +22,7 @@ import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
 import { resolveAssetUrl } from "../../lib/assetUrl";
 import { readPicture, pictureSrc, focusOf } from "../../components/Picture";
 import { visibleSectionIds, isHidden, normalizeLayers } from "../../../../shared/pageLayers.js";
-import AMOUNT from "../../../../shared/numbers/amount.js";
+import AMOUNT from "../../../../shared/numbers/typedAmount.js";   // not amount.js: a giving page downloads this one
 
 const SERIF = { evening: "'Lora',Georgia,serif", morning: "'Lora',Georgia,serif", bold: "'Lora',Georgia,serif", editorial: "'Crimson Text',Georgia,serif" };
 const P2P_CSS = `
@@ -44,7 +44,7 @@ const P2P_CSS = `
 .lk-p2p .lk-names input{width:17px;height:17px;margin-top:2px;accent-color:var(--lk-act);flex-shrink:0}
 @media (max-width:860px){.lk-p2p .lk-p2pgrid{grid-template-columns:minmax(0,1fr);gap:32px}.lk-p2p .lk-panelcol{order:-1}}
 `;
-const centsOf = v => Math.max(0, AMOUNT.readAmount(v).cents || 0);   // MONEY-1: the one amount reader
+const centsOf = v => Math.max(0, AMOUNT.readTyped(v).cents || 0);   // MONEY-1: the one amount reader
 const money = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 function Photo({ value, className = "", children, width = 1600, testid }) {
@@ -84,7 +84,7 @@ export default function P2PLook({ givingPage, org, fundraiser, impactFor, submit
   const [showThem, setShowThem] = useState(false);
   const vars = {
     "--lk-bg": t.bg, "--lk-surf": t.surf, "--lk-text": t.text, "--lk-body": t.body, "--lk-muted": t.muted,
-    "--lk-acc": t.acc, "--lk-line": t.line, "--lk-cream": t.cream, "--lk-act": t.act, "--lk-act-text": t.actText,
+    "--lk-acc": t.acc, "--lk-line": t.line, "--lk-edge": t.edge || t.muted, "--lk-cream": t.cream, "--lk-act": t.act, "--lk-act-text": t.actText,
     "--lk-serif": SERIF[look.key] || SERIF.evening,
   };
   const cover = fundraiser.cover || (fundraiser.imageUrl ? { url: fundraiser.imageUrl } : null) || look.hero || null;

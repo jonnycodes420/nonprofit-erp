@@ -26,6 +26,7 @@ const express = require("express");
 const crypto = require("crypto");
 const { newId } = require("../shared/newId");
 const CONFIRM_SCOPE = require("./confirmScope");
+const ONCE = require("../core/oneSend");   // FIX-308
 
 const PLAN_MINUTES = 10;
 const MAX_ITEMS = 500;
@@ -132,8 +133,10 @@ function mount(ctx) {
         const why = changed.get(item.ref);
         if (why) { skipped.push({ ref: item.ref, name: item.name, why }); continue; }
         let r;
-        try { r = await K.send(req, item); } catch (e) { r = { ok: false, error: e.message }; }
-        if (r && r.ok) sent++; else failed.push({ ref: item.ref, name: item.name, why: (r && r.error) || "not sent" });
+        try { r = await K.send(req, item); } catch (e) { r = { ok: false, error: e.message, code: e.code }; }
+        if (r && r.ok) sent++;
+        else if (r && ONCE.isCode(r.code)) skipped.push({ ref: item.ref, name: item.name, why: ONCE.whyOf(r.code), going: true });   // FIX-308: another press has it
+        else failed.push({ ref: item.ref, name: item.name, why: (r && r.error) || "not sent" });
       }
     });
     const result = { sent, skipped, failed };
@@ -142,9 +145,11 @@ function mount(ctx) {
     req.audit && req.audit.action(`sent ${plural(sent, noun)} from a list of ${items.length}`);
     req.audit && req.audit.entity("send_plan", p.id);
     const named = list => list.slice(0, 3).map(x => `${x.name}: ${x.why}`).join("; ") + (list.length > 3 ? `; and ${list.length - 3} more` : "");
+    const other = skipped.filter(s => !s.going), going = skipped.filter(s => s.going);
     return { status: 200, body: { sent, skipped, failed,
       message: `${plural(sent, noun)} sent.`
-        + (skipped.length ? ` ${skipped.length} skipped because ${skipped.length === 1 ? "it" : "they"} changed after you looked: ${named(skipped)}.` : "")
+        + (other.length ? ` ${other.length} skipped because ${other.length === 1 ? "it" : "they"} changed after you looked: ${named(other)}.` : "")
+        + (going.length ? ` ${going.length} skipped: ${named(going)}.` : "")
         + (failed.length ? ` ${failed.length} not sent: ${named(failed)}.` : "") } };
   }
 
@@ -158,4 +163,5 @@ const PLAN_REQUIRED = { error: "send_list_required",
 // FIX-151: would this email go if it were sent now? The send gate's own decision, for a sentence said before a press.
 const wouldGo = async ({ orgId, kind, to }) => (await require("./sendGate").decide({ _stewardOrgId: orgId, _stewardKind: kind, to })).send === true;
 
+require("../core/planTold").onSend({ wouldGo });   // FIX-161
 module.exports = { wouldGo, routers, mount, register, fingerprint, sentenceOf, PLAN_MINUTES, PLAN_REQUIRED, KINDS };

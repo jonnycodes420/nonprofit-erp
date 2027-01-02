@@ -17,7 +17,7 @@ const scopes = new AsyncLocalStorage();
 
 // Mounted above every router, next to the audit trail.
 function middleware() {
-  return (req, res, next) => scopes.run({ minted: 0, planId: null }, next);
+  return (req, res, next) => scopes.run({ minted: 0, planId: null, at: performance.now() }, next);
 }
 
 class PlanRequired extends Error {
@@ -37,14 +37,18 @@ function noteConfirm() {
   s.minted++;
   return s.planId;
 }
+// FIX-308: the yes was refused, so it doesn't use up the request's one.
+function takeBack() { const s = scopes.getStore(); if (s && s.minted > 0) s.minted--; }
+// FIX-308: how many seconds ago this press began. 0 outside a request.
+function pressedFor() { const s = scopes.getStore(); return s && s.at != null ? (performance.now() - s.at) / 1000 : 0; }
 
 // Runs fn with planId as the list being committed. Only sendPlan.commit calls it.
 async function under(planId, fn) {
   const s = scopes.getStore();
-  if (!s) return scopes.run({ minted: 0, planId }, fn);
+  if (!s) return scopes.run({ minted: 0, planId, at: null }, fn);
   const was = s.planId;
   s.planId = planId;
   try { return await fn(); } finally { s.planId = was; }
 }
 
-module.exports = { middleware, noteConfirm, under, PlanRequired };
+module.exports = { middleware, noteConfirm, takeBack, pressedFor, under, PlanRequired };

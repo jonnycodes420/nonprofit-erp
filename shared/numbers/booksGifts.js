@@ -33,6 +33,8 @@ const toPerson = (alias, gift, org) => `LEFT JOIN donors ${alias} ON ${alias}.id
 // The living, unerased person behind an id, for a row that only may name one.
 const toLivePerson = (alias, id, org) => `LEFT JOIN donors ${alias} ON ${alias}.id = ${id} AND ${alias}.org_id = ${org} AND ${alias}.deleted_at IS NULL AND ${alias}.erased_at IS NULL`;
 const nameOr = (alias, other) => `CASE WHEN ${alias}.id IS NOT NULL THEN ${PERSON_NAME(alias)} ELSE ${other} END`;
+// Another gift whose id starts the same: QuickBooks keeps 21 characters of one (FIX-296). Args: org, the start as a LIKE, id.
+const LIKE_ID = "SELECT 1 FROM gifts WHERE org_id=? AND id LIKE ? AND id <> ?";
 // Still the same money: the gift's cents today are `cents`.
 const STILL = (alias, cents) => `ROUND(${alias}.amount::numeric * 100) = ${cents}`;
 
@@ -43,4 +45,7 @@ const whole = v => Number(v || 0);   // a BIGINT of cents, which the driver hand
 const asGift = r => ({ id: r.id, donorId: r.donor_id, date: r.date, cents: whole(r.cents), feeCents: whole(r.fee_cents), deposit: r.deposit || null, depositDay: r.deposit_day || null });
 const total = (rows, f = r => r.cents) => rows.reduce((n, r) => n + whole(f(r)), 0);
 
-module.exports = { scopeSql, BY_ID, NEARBY, PERSON, toGift, toPerson, toLivePerson, nameOr, STILL, whole, asGift, total };
+// The people behind these Stripe payments, for the lines of a payout. Args: org, payment ids.
+const BY_PAYMENT = `SELECT g.stripe_payment_id AS pi, ${require("./giftPerson").PERSON_ID("d")} AS donor_id, ${PERSON_NAME("d")} AS name ${FROM} WHERE g.org_id = ? AND g.stripe_payment_id = ANY(?)`;
+
+module.exports = { FROM, BY_PAYMENT, scopeSql, BY_ID, NEARBY, LIKE_ID, PERSON, toGift, toPerson, toLivePerson, nameOr, STILL, whole, asGift, total };

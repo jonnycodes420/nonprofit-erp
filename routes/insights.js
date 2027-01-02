@@ -39,7 +39,7 @@ const DRIFT_PEOPLE = require("../server/insights/driftPeople");
 const { TYPE_LABEL } = require("../server/insights/reviewDecide");
 
 function mount(ctx) {
-const { query, run, wrap, requireAuth, checkWriteAccess, actor, orgTz, orgToday, testMode, uuid, withTransaction, queryTx, runTx, recalcDonorSummary } = ctx;
+const { query, run, wrap, requireAuth, checkWriteAccess, actor, orgTz, orgToday, testMode, uuid, withTransaction, queryTx, runTx } = ctx;
 const app = routers.r0;
 
 // INSIGHTS-2: a day a TEST_MODE read named is built for that day (its own job key).
@@ -147,6 +147,7 @@ app.get("/insights", requireAuth, wrap(async (req, res) => {
   if (!first) cards = [...cards.filter(c => c.kind !== "review" && c.kind !== "family"), ...cards.filter(c => c.kind === "review"), ...cards.filter(c => c.kind === "family")];
   if (got.stale) cards = await AH.heldCards(query, req.user.orgId, cards, asOf);   // HONEST-15 item 1
   cards = cards.slice(0, first ? 7 : 20);
+  if (!deckOnly) cards = await AH.markedCards(query, req.user.orgId, cards, asOf);   // FIX-290
   // HOME-3: the first look says what each recent event raised, the way she
   // says it (received + pledged), from the one function Reports and the event page read.
   const events = first ? await require("../server/numbers/screenTotals").eventsRaised(req.user.orgId, { withMoney: true, limit: 3 }) : undefined;
@@ -285,23 +286,20 @@ app.post("/insights/outcome", requireAuth, checkWriteAccess, wrap(async (req, re
 // is kept whole in insight_reviews.row_data; Undo puts it back exactly, ledger
 // line and all. A row with anything attached (a receipt, a payment, a pledge,
 // an open thank-you) is changed from the gift itself.
-async function moved(orgId, donorId) {
-  await recalcDonorSummary(donorId, orgId);
+async function moved(orgId, donorId) {   // the totals are saved with the decision (FIX-209)
   // a staff click on a page: the gift-form door (afterChange.js DOORS)
-  await require("../server/effects/afterChange").afterChange(orgId, [donorId], { door: "gift_form", recalc: false });
+  await require("../server/effects/afterChange").afterChange(orgId, [donorId], { door: "gift_form", recalc: false, starts: false });
 }
 // ASKS-2: the decisions themselves live in server/insights/reviewDecide.js
 // (moved whole), so a group of rows (server/insights/reviewGroup.js) does to
 // each row exactly what the row's own button does.
 const DECIDE = require("../server/insights/reviewDecide");
-require("../server/insights/reviewGroup").mount(app, { wrap, requireAuth, checkWriteAccess, actor, moved });
+require("../server/insights/reviewGroup").mount(app, { wrap, requireAuth, checkWriteAccess, actor });
 app.post("/insights/review/:giftId", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, giftId = String(req.params.giftId);
   const b = req.body || {};
   if (b.decision !== "keep" && b.decision !== "not_gift" && b.decision !== "partly") return res.status(400).json({ error: "bad_decision", sentence: "Pick Keep as gift, Partly a gift or Not a gift." });
-  const [g] = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [giftId, orgId]);
-  if (!g) return res.status(404).json({ error: "Not found" });
-  const r = await DECIDE.decide(orgId, actor(req), g, { decision: b.decision, as: b.as, value: b.value });
+  const r = await DECIDE.decide(orgId, actor(req), giftId, { decision: b.decision, as: b.as, value: b.value });
   if (r.status === 200 && r.donorId) await moved(orgId, r.donorId);
   if (r.audit && req.audit) { req.audit.entity("gift", giftId); req.audit.before(r.audit.before); req.audit.after(r.audit.after); }
   res.status(r.status).json(r.body);
@@ -309,9 +307,7 @@ app.post("/insights/review/:giftId", requireAuth, checkWriteAccess, wrap(async (
 
 app.post("/insights/review/:giftId/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, giftId = String(req.params.giftId);
-  const [row] = await query("SELECT * FROM insight_reviews WHERE org_id=? AND gift_id=?", [orgId, giftId]);
-  if (!row) return res.status(404).json({ error: "Not found" });
-  const r = await DECIDE.undo(orgId, row, actor(req));
+  const r = await DECIDE.undoOne(orgId, giftId, actor(req));
   if (r.status === 200 && r.donorId) await moved(orgId, r.donorId);
   if (r.audit && req.audit) { req.audit.entity("gift", giftId); if (r.audit.before) req.audit.before(r.audit.before); req.audit.after(r.audit.after); }
   res.status(r.status).json(r.body);

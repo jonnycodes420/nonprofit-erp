@@ -253,7 +253,7 @@ function agentPlanFailed(where, e) {
   console.error(`[agent] ${where} failed`, e && e.status ? e.status : "", (e && e.message) || e);
   return Object.assign(new Error("plan failed"), { refuse: { error: "plan_failed", sentence: AGENT_PLAN_FAILED } });
 }
-async function agentFindPeople(orgId, text, today, { client = null } = {}) {
+async function agentFindPeople(orgId, text, today, { client = null, userId = null } = {}) {
   const SM = await import("../shared/showMe.js");
   const GR = require("../server/groups/groups");
   // AI-FIX: "Steward, find donors…" is addressed to Steward; the name is not the ask.
@@ -299,7 +299,8 @@ async function agentFindPeople(orgId, text, today, { client = null } = {}) {
   if (!chk.ok) {
     // ASK-4: words the donor list's filters cannot express ("came to the gala
     // and volunteered over ten hours") go to the query layer, people only.
-    try { const q = await require("../server/ai/askQuery").peopleForWords(orgId, who, client, AGENT_MODEL); if (q) return q; }
+    try { const q = await require("../server/ai/askQuery").peopleForWords(orgId, who, client, AGENT_MODEL,
+      { mayAsks: await require("../server/reports/asksReport").mayAsks(userId, orgId) }); if (q) return q; }
     catch (e) { if (!(e && e.code === "ai_off")) throw agentPlanFailed("query layer", e); }
     return null;
   }
@@ -443,6 +444,9 @@ async function agentWrite(ctx, { tool, table, entityId, before, after, cites }) 
 // shared/agentShape.js agree in both directions.
 // AGENT-2: the screens' own routes (agentCall.js), and a route's refusal as a reason.
 const AC = require("../server/ai/agentCall");
+const TB = require("../server/core/takeBack"), UW = require("../server/atlas/undoWays");   // FIX-240: what each action writes down so its Undo can take back all of it
+// The journeys this action started, written on its line while it is certain (Undo also looks for what starts a moment later).
+const startedNow = async (orgId, donorId, from, keys) => (await TB.part("startedPlans")(orgId, [donorId], keys.map(k => ({ ...k, from, to: null })))).map(p => p.id);
 const TLa = require("../server/donors/timelineLine");   // WIRE-1-ADDENDUM: an approved draft lands on the timeline
 const SENDS_OFF = require("../server/outreach/sendsOff");   // SENDS-1: an empty or triggerless sequence can't be Active
 function refusal(r) {
@@ -450,6 +454,9 @@ function refusal(r) {
   const said = b.sentence || b.message || (typeof b.error === "string" && b.error.length > 12 ? b.error : null);
   return said ? String(said).replace(/\.$/, "") : `Steward was refused (${r.status}${b.error ? ", " + b.error : ""})`;
 }
+// The roles somebody had before a shift or hours made them a volunteer, kept only when that is what did it.
+const rolesOf = async (orgId, id) => asJson(((await TB.rowOf("donors", orgId, id)) || {}).person_types) || null;
+const gaveRole = types => (Array.isArray(types) && types.includes("volunteer") ? {} : { gaveRole: true, typesBefore: types });
 const AGENT_EXECUTORS = {
   async draft_note(ctx, step) {
     const donor = ctx.donorById(step.donorId);
@@ -488,15 +495,17 @@ const AGENT_EXECUTORS = {
       await agentWrite(ctx, { tool: "draft_note", table: "threads", entityId: open.id,
         before: { next_step_label: open.next_step_label }, after: { next_step_label: label }, cites: step.citesRows });
     }
+    // TRUTH-3: a total is stored as its key and filled each time the draft is opened. A template's words are saved as they are.
+    let words = { subject: String(step.subject || "").slice(0, 300), body: String(step.body || "").slice(0, 8000) };
+    if (!tplRow) words = await require("../server/core/draftText").wordsToSave(ctx.orgId, donor.id, words);
     await runTx(ctx.client,
-      `INSERT INTO agent_drafts (id,org_id,run_id,instruction_id,donor_id,subject,body,cites,gift_ids,thread_id,purpose,template_id)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO agent_drafts (id,org_id,run_id,instruction_id,donor_id,subject,body,cites,gift_ids,thread_id,purpose,template_id,words_rule)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [id, ctx.orgId, ctx.runId, ctx.instructionId || null, donor.id,
-       // TRUTH-3: a total is stored as its key and filled each time the draft is opened.
-       DRAFT_KEYS.templatize(String(step.subject || "").slice(0, 300)), DRAFT_KEYS.templatize(String(step.body || "").slice(0, 8000)),
-       JSON.stringify(step.citesRows || []), JSON.stringify(giftIds), threadId, thanks ? "thank_you" : purpose, tplRow ? tplRow.id : null]);
+       words.subject, words.body,
+       JSON.stringify(step.citesRows || []), JSON.stringify(giftIds), threadId, thanks ? "thank_you" : purpose, tplRow ? tplRow.id : null, DRAFT_KEYS.WORDS_RULE]);
     await agentWrite(ctx, { tool: "draft_note", table: "agent_drafts", entityId: id,
-      before: null, after: { donor_id: donor.id }, cites: step.citesRows });
+      before: null, after: { donor_id: donor.id, words: UW.wordsOf(words) }, cites: step.citesRows });
     // The timeline line (timelineLine.js's shape: type 'activity', keyed), in
     // this run's transaction so an undone or failed run leaves no line.
     const lineId = newId("i");
@@ -596,12 +605,12 @@ const AGENT_EXECUTORS = {
     if (!row) return { skipped: "unknown_donor" };
     if ((row.stage || null) === to) return { skipped: "already_there" };
     // AGENT-2: the screen's own stage route, so the timeline says so too.
-    const r = await AC.call(ctx, "PATCH", `/donors/${donor.id}/stage`, { stage: to });
+    const from = await TB.now(), r = await AC.call(ctx, "PATCH", `/donors/${donor.id}/stage`, { stage: to });
     if (r.status >= 300) return { failed: refusal(r) };
     const [now] = await query("SELECT stage FROM donors WHERE id=? AND org_id=?", [donor.id, ctx.orgId]);
     if (!now || now.stage !== to) return { failed: "their stage has not changed when Steward looks" };
     await agentWrite(ctx, { tool: "set_stage", table: "donors", entityId: donor.id,
-      before: { stage: row.stage }, after: { stage: to }, cites: step.citesRows });
+      before: { stage: row.stage }, after: { stage: to, plans: await startedNow(ctx.orgId, donor.id, from, [{ starts: `stage:${to}:` }]) }, cites: step.citesRows });
     return { donorId: donor.id, from: row.stage, to };
   },
 
@@ -717,7 +726,7 @@ const AGENT_EXECUTORS = {
     if (!donor) return { skipped: "unknown_donor" };
     const [u] = await query("SELECT id, name FROM users WHERE id=? AND org_id=?", [String(step.ownerUserId || ""), ctx.orgId]);
     if (!u) return { failed: "that colleague is not on this organization's team" };
-    const [was] = await query("SELECT assigned_to, assigned_to_name FROM donors WHERE id=? AND org_id=?", [donor.id, ctx.orgId]);
+    const [was] = await query("SELECT assigned_to, assigned_to_name, assigned_by, assigned_by_name, assigned_at FROM donors WHERE id=? AND org_id=?", [donor.id, ctx.orgId]);
     if (was.assigned_to === u.id) return { skipped: "already_there" };
     const r = await AC.call(ctx, "PATCH", "/donors/bulk-assign", { ids: [donor.id], assignedTo: u.id });
     if (r.status >= 300) return { failed: refusal(r) };
@@ -731,27 +740,27 @@ const AGENT_EXECUTORS = {
     const donor = ctx.donorById(step.donorId);
     if (!donor) return { skipped: "unknown_donor" };
     const gid = String(step.groupId || "");
-    const r = await AC.call(ctx, "POST", `/groups/${encodeURIComponent(gid)}/members`, { donorIds: [donor.id] });
+    const from = await TB.now(), r = await AC.call(ctx, "POST", `/groups/${encodeURIComponent(gid)}/members`, { donorIds: [donor.id] });
     if (r.status >= 300) return { failed: refusal(r) };
     if (r.body && r.body.added === 0) return { skipped: "already_there" };
     const [m] = await query("SELECT 1 AS y FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [ctx.orgId, gid, donor.id]);
     if (!m) return { failed: "they are not in the group when Steward looks" };
-    await agentWrite(ctx, { tool: "add_to_group", table: "group_members", entityId: `${gid}:${donor.id}`, before: null, after: { group_id: gid, donor_id: donor.id }, cites: step.citesRows });
-    return { donorId: donor.id, id: gid };
+    await agentWrite(ctx, { tool: "add_to_group", table: "group_members", entityId: `${gid}:${donor.id}`, before: null, after: { group_id: gid, donor_id: donor.id, plans: await startedNow(ctx.orgId, donor.id, from, [{ starts: `group:${gid}:` }]) }, cites: step.citesRows });
+    return { donorId: donor.id, id: gid, note: r.body && r.body.waits };   // FIX-181: an approved email that waits again because of it
   },
 
   async remove_from_group(ctx, step) {
     const donor = ctx.donorById(step.donorId);
     if (!donor) return { skipped: "unknown_donor" };
     const gid = String(step.groupId || "");
-    const [had] = await query("SELECT group_id, donor_id, added_by, added_by_name FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [ctx.orgId, gid, donor.id]);
+    const [had] = await query("SELECT group_id, donor_id, added_by, added_by_name, added_at FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [ctx.orgId, gid, donor.id]);
     if (!had) return { skipped: "not_in_group" };
     const r = await AC.call(ctx, "POST", `/groups/${encodeURIComponent(gid)}/members/remove`, { donorIds: [donor.id] });
     if (r.status >= 300) return { failed: refusal(r) };
     const [m] = await query("SELECT 1 AS y FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [ctx.orgId, gid, donor.id]);
     if (m) return { failed: "they are still in the group when Steward looks" };
     await agentWrite(ctx, { tool: "remove_from_group", table: "group_members", entityId: `${gid}:${donor.id}`, before: had, after: { removed: true }, cites: step.citesRows });
-    return { donorId: donor.id, id: gid };
+    return { donorId: donor.id, id: gid, note: r.body && r.body.waits };
   },
 
   async add_to_household(ctx, step) {
@@ -815,24 +824,24 @@ const AGENT_EXECUTORS = {
     if (!donor) return { skipped: "unknown_donor" };
     const [p] = await query("SELECT person_types FROM donors WHERE id=? AND org_id=?", [donor.id, ctx.orgId]);
     // VOL-3: the record is volunteer_records (server/volunteers/volunteerRecord.js), never an application.
-    const [had] = await query(`SELECT id, hours_per_week, availability, roles FROM volunteer_records WHERE org_id=? AND person_id=?`, [ctx.orgId, donor.id]);
+    const had = await TB.part("recordOf")(ctx.orgId, donor.id), from = await TB.now();
     const body = {};
     if (Number(step.hoursPerWeek) > 0) body.hoursPerWeek = Number(step.hoursPerWeek);
     if (Array.isArray(step.availability) && step.availability.length) body.availability = step.availability;
     if (Array.isArray(step.roles) && step.roles.length) body.roles = step.roles;
     const r = await AC.call(ctx, "POST", `/donors/${donor.id}/make-volunteer`, body);
     if (r.status >= 300) return { failed: refusal(r) };
-    const [rec] = await query(`SELECT id, hours_per_week FROM volunteer_records WHERE org_id=? AND person_id=?`, [ctx.orgId, donor.id]);
+    const rec = await TB.part("recordOf")(ctx.orgId, donor.id);
     const [types] = await query("SELECT person_types FROM donors WHERE id=? AND org_id=?", [donor.id, ctx.orgId]);
     const isVol = types && JSON.stringify(types.person_types || []).includes("volunteer");
     if (!rec || !isVol || (body.hoursPerWeek != null && Number(rec.hours_per_week) !== Number(body.hoursPerWeek)))
       return { failed: "their volunteer record is not there as asked when Steward looks" };
     const was = p && p.person_types;
     await agentWrite(ctx, { tool: "make_volunteer", table: "donors", entityId: donor.id,
-      before: { person_types: typeof was === "string" ? was : JSON.stringify(was || ["other"]) }, after: { person_types: "+volunteer" }, cites: step.citesRows });
+      before: { person_types: was == null ? null : typeof was === "string" ? was : JSON.stringify(was) }, after: { person_types: "+volunteer", plans: await startedNow(ctx.orgId, donor.id, from, [{ key: "new_volunteer" }]) }, cites: step.citesRows });
     await agentWrite(ctx, { tool: "make_volunteer", table: "volunteer_records", entityId: rec.id,
       before: had ? { hours_per_week: had.hours_per_week, availability: JSON.stringify(had.availability || []), roles: JSON.stringify(had.roles || []) } : null,
-      after: { hours_per_week: rec.hours_per_week }, cites: step.citesRows });
+      after: { hours_per_week: rec.hours_per_week, availability: rec.availability, roles: rec.roles }, cites: step.citesRows });
     return { donorId: donor.id, id: rec.id };
   },
 
@@ -840,11 +849,13 @@ const AGENT_EXECUTORS = {
     const donor = ctx.donorById(step.donorId);
     if (!donor) return { skipped: "unknown_donor" };
     const slotId = String(step.slotId || "");
+    const on = await TB.part("onShift")(ctx.orgId, slotId, donor.id), types = await rolesOf(ctx.orgId, donor.id);
+    if (on && ["confirmed", "waitlisted"].includes(on.status)) return { skipped: "already_on_shift" };
     const r = await AC.call(ctx, "POST", "/volunteer-hub/signups", { slotId, personId: donor.id, ...(step.roleId ? { roleId: step.roleId } : {}) });
     if (r.status >= 300) return { failed: refusal(r) };
-    const [su] = await query("SELECT id, status FROM volunteer_signups WHERE org_id=? AND slot_id=? AND person_id=? ORDER BY created_at DESC LIMIT 1", [ctx.orgId, slotId, donor.id]);
+    const [su] = await query("SELECT id, status, note, role_id FROM volunteer_signups WHERE org_id=? AND slot_id=? AND person_id=? ORDER BY created_at DESC LIMIT 1", [ctx.orgId, slotId, donor.id]);
     if (!su || !["confirmed", "waitlisted"].includes(su.status)) return { failed: "they are not on the shift when Steward looks" };
-    await agentWrite(ctx, { tool: "sign_up_shift", table: "volunteer_signups", entityId: su.id, before: null, after: { slot_id: slotId, status: su.status }, cites: step.citesRows });
+    await agentWrite(ctx, { tool: "sign_up_shift", table: "volunteer_signups", entityId: su.id, before: null, after: { slot_id: slotId, status: su.status, note: su.note, role_id: su.role_id, person_id: donor.id, ...gaveRole(types) }, cites: step.citesRows });
     return { donorId: donor.id, id: su.id, note: su.status === "waitlisted" ? "the shift was full, so they are on its waiting list" : null };
   },
 
@@ -854,12 +865,13 @@ const AGENT_EXECUTORS = {
     const h = Number(step.hours);
     if (!(h > 0 && h <= 24)) return { failed: "hours are more than 0 and at most 24 for one shift" };
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(step.date || "")) ? step.date : ctx.today;
+    const types = await rolesOf(ctx.orgId, donor.id), from = await TB.now();
     const whole = Math.floor(h), minutes = Math.round((h - whole) * 60);
     const r = await AC.call(ctx, "POST", `/donors/${donor.id}/volunteer-hours`, { date, hours: String(whole), minutes: String(minutes), ...(step.opportunityId ? { opportunityId: step.opportunityId } : {}) });
     if (r.status >= 300) return { failed: refusal(r) };
     const [row] = await query("SELECT id, hours FROM volunteer_shifts WHERE id=? AND org_id=? AND person_id=?", [r.body && r.body.id, ctx.orgId, donor.id]);
     if (!row) return { failed: "the hours are not on their record when Steward looks" };
-    await agentWrite(ctx, { tool: "log_hours", table: "volunteer_shifts", entityId: row.id, before: null, after: { hours: row.hours, date }, cites: step.citesRows });
+    await agentWrite(ctx, { tool: "log_hours", table: "volunteer_shifts", entityId: row.id, before: null, after: { hours: row.hours, date, person_id: donor.id, ...gaveRole(types), plans: await startedNow(ctx.orgId, donor.id, from, [{ starts: "volunteer_hours:" }]) }, cites: step.citesRows });
     return { donorId: donor.id, id: row.id };
   },
 
@@ -869,6 +881,7 @@ const AGENT_EXECUTORS = {
     const jid = String(step.journeyId || "");
     const r = await AC.call(ctx, "POST", `/journeys/${encodeURIComponent(jid)}/apply`, { donorIds: [donor.id] });
     if (r.status >= 300) return { failed: refusal(r) };
+    if (r.body && r.body.started === 0 && await TB.part("inJourney")(ctx.orgId, donor.id, jid)) return { skipped: "already_in_journey" };   // FIX-240: theirs from before, never this action's to undo
     const [pl] = await query("SELECT id FROM cultivation_plans WHERE org_id=? AND donor_id=? AND template_id=? AND status='active' ORDER BY applied_on DESC, id DESC LIMIT 1", [ctx.orgId, donor.id, jid]);
     if (!pl) {
       const why = r.body && r.body.detail && r.body.detail.skipped && r.body.detail.skipped[0];
@@ -900,6 +913,7 @@ const AGENT_EXECUTORS = {
     const [ev] = await query("SELECT * FROM events WHERE id=? AND org_id=?", [eid, ctx.orgId]);
     if (!ev) return { failed: "that event is not on file" };
     if (Number(ev.cost || ev.ticket_price || 0) > 0) return { failed: "it is a paid event, and selling a ticket is a person's to do" };
+    if (await TB.part("guestAt")(ctx.orgId, eid, donor.id)) return { skipped: "already_on_list" };
     const r = await AC.call(ctx, "POST", `/events/${encodeURIComponent(eid)}/attendees`, { donorIds: [donor.id] });
     if (r.status >= 300) return { failed: refusal(r) };
     const [a] = await query("SELECT id FROM event_attendees WHERE event_id=? AND donor_id=? ORDER BY id DESC LIMIT 1", [eid, donor.id]);
@@ -921,7 +935,7 @@ const AGENT_EXECUTORS = {
     if (ev.day && ev.day > ctx.today) return { failed: `${ev.name} has not happened yet` };
     let [a] = await query("SELECT id, status, attendance_logged_at FROM event_attendees WHERE event_id=? AND org_id=? AND donor_id=? ORDER BY id DESC LIMIT 1", [eid, ctx.orgId, donor.id]);
     if (a && a.status === "attended") return { skipped: "already_attended" };
-    const had = a ? { status: a.status, attendance_logged_at: a.attendance_logged_at } : null;
+    const had = a ? { status: a.status, attendance_logged_at: a.attendance_logged_at } : null, from = await TB.now();
     if (!a) {
       const r = await AC.call(ctx, "POST", `/events/${encodeURIComponent(eid)}/attendees`, { donorIds: [donor.id] });
       if (r.status >= 300) return { failed: refusal(r) };
@@ -930,9 +944,10 @@ const AGENT_EXECUTORS = {
     }
     const m = await AC.call(ctx, "POST", `/events/${encodeURIComponent(eid)}/attendance`, { attended: [a.id] });
     if (m.status >= 300) return { failed: refusal(m) };
-    const [now] = await query("SELECT status FROM event_attendees WHERE id=? AND org_id=?", [a.id, ctx.orgId]);
+    const [now] = await query("SELECT status, attendance_logged_at FROM event_attendees WHERE id=? AND org_id=?", [a.id, ctx.orgId]);
     if (!now || now.status !== "attended") return { failed: "they are not marked as came when Steward looks" };
-    await agentWrite(ctx, { tool: "mark_attended", table: "event_attendees", entityId: a.id, before: had, after: { status: "attended" }, cites: step.citesRows });
+    await agentWrite(ctx, { tool: "mark_attended", table: "event_attendees", entityId: a.id, before: had, after: { status: "attended", attendance_logged_at: now.attendance_logged_at, event_id: eid, donor_id: donor.id,
+      plans: await startedNow(ctx.orgId, donor.id, from, UW.cameKeys(eid)) }, cites: step.citesRows });
     const lines = await query(`SELECT id FROM interactions WHERE org_id=? AND donor_id=? AND metadata->>'attendee_id'=? AND metadata->>'via'='event_attendance'`, [ctx.orgId, donor.id, a.id]);
     for (const l of lines) await agentWrite(ctx, { tool: "mark_attended", table: "interactions", entityId: l.id, before: null, after: { donor_id: donor.id }, cites: step.citesRows });
     return { donorId: donor.id, id: a.id };
@@ -940,6 +955,7 @@ const AGENT_EXECUTORS = {
 
   async mark_gift_thanked(ctx, step) {
     const gid = String(step.giftId || "");
+    await TH_RULE.moveOldLetter(run, ctx.orgId, gid);   // FIX-156: before the Undo's copy is taken
     const [g] = await query(`SELECT id, donor_id, thanked_at, acknowledged_by, acknowledged_by_name, acknowledged_via, ${TH_RULE.THANKED("gifts")} AS thanked FROM gifts WHERE id=? AND org_id=?`, [gid, ctx.orgId]);   // THANKS-1
     if (!g) return { failed: "that gift is not on file" };
     if (g.thanked === true) return { skipped: "already_thanked" };
@@ -969,44 +985,7 @@ const AGENT_EXECUTORS = {
 };
 const AGENT_RUNNABLE = Object.keys(AGENT_EXECUTORS);
 
-// ── UNDO: A RESTORE, NOT A GUESS ───────────────────────────────────────────
-// Only the columns the ledger recorded are restored — never a whole-row
-// overwrite, which would also undo a HUMAN's later edit to a different field on
-// the same record.
-const AGENT_UNDO_DELETE_OK = new Set(["agent_drafts", "tasks", "interactions", "threads", "volunteer_notes",
-  // AGENT-2: rows the Agent made through a screen's route, undone by removing them.
-  "volunteer_applications", "volunteer_records", "volunteer_shifts", "volunteer_signups", "event_attendees", "merge_proposals"]);
-
-async function agentUndoWrite(w, orgId) {
-  const table = w.entity_table;
-  let before = w.before_row;
-  if (typeof before === "string") { try { before = JSON.parse(before); } catch { before = null; } }
-  // AGENT-2: two kinds of row the generic restore cannot put back.
-  if (table === "group_members") {
-    const [gid, did] = String(w.entity_id).split(":");
-    if (!before) { await run("DELETE FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [orgId, gid, did]); return { ok: true, action: "deleted" }; }
-    await run(`INSERT INTO group_members (org_id, group_id, donor_id, added_by, added_by_name) VALUES (?,?,?,?,?) ON CONFLICT (group_id, donor_id) DO NOTHING`,
-      [orgId, gid, did, before.added_by || null, before.added_by_name || null]);
-    return { ok: true, action: "restored" };
-  }
-  if (table === "cultivation_plans" && !before) {
-    // A journey the Agent started is stopped, not deleted: its drafts and
-    // reminders keep their history.
-    await run("UPDATE cultivation_plans SET status='abandoned', closed_at=NOW() WHERE id=? AND org_id=? AND status='active'", [w.entity_id, orgId]);
-    return { ok: true, action: "stopped" };
-  }
-  if (!before) {
-    if (!AGENT_UNDO_DELETE_OK.has(table)) return { ok: false, reason: "not_undoable" };
-    await run(`DELETE FROM ${table} WHERE id=? AND org_id=?`, [w.entity_id, orgId]);
-    return { ok: true, action: "deleted" };
-  }
-  const cols = Object.keys(before);
-  if (!cols.length) return { ok: false, reason: "nothing_recorded" };
-  const sets = cols.map(c => `${c}=?`).join(", ");
-  await run(`UPDATE ${table} SET ${sets} WHERE id=? AND org_id=?`,
-    [...cols.map(c => before[c]), w.entity_id, orgId]);
-  return { ok: true, action: "restored", columns: cols };
-}
+// UNDO is server/atlas/undo.js (FIX-240): each executor above has its way back named there, in undoWays.js.
 
 // ── THE PLAN ───────────────────────────────────────────────────────────────
 // Nothing runs until she has read one.
@@ -1097,7 +1076,7 @@ async function agentObjects(orgId, ids, today) {
                        (SELECT COALESCE(SUM(x.amount),0) FROM gifts x WHERE x.org_id = f.org_id AND x.peer_fundraiser_id = f.id AND ${require("../shared/numbers/countsInTotals").COUNTS_ALONE("x")}) AS raised
                   FROM peer_fundraisers f JOIN giving_pages p ON p.id = f.giving_page_id AND p.org_id = f.org_id
                  WHERE f.org_id = ? AND f.person_id = ANY(?::text[]) AND COALESCE(f.status,'') NOT IN ('rejected','removed') LIMIT 2000`, [orgId, only])),
-    safe(query(`SELECT ai.id, bw.donor_id, ai.title, tb.amount, ai.paid_at, au.title AS auction
+    safe(query(`SELECT ai.id, bw.donor_id, ai.title, tb.amount, CASE WHEN ${require("../server/core/itemPaid").PAID_SQL("ai")} THEN ai.paid_at END AS paid_at, au.title AS auction
                   FROM auction_items ai JOIN auctions au ON au.id = ai.auction_id AND au.org_id = ai.org_id
                   JOIN LATERAL (SELECT b.bidder_id, b.amount FROM auction_bids b WHERE b.org_id = ai.org_id AND b.item_id = ai.id
                                  ORDER BY b.amount DESC, b.created_at ASC, b.id ASC LIMIT 1) tb ON true
@@ -1149,10 +1128,12 @@ async function agentObjects(orgId, ids, today) {
     add(w.donor_id, `auction win ${w.id} | ${w.title} in ${w.auction} | winning bid ${money(w.amount)} | ${w.paid_at ? "paid" : "not paid yet"}`, w.id, w.amount);
     fact(w.donor_id, w.amount, null); named(w.donor_id, w.auction, w.title);
   }
+  // FIX-199: until when, or which one they are skipping, in the words the donor's own page and Recurring giving use.
+  const stands = await require("../server/core/runningPlans").plans().stands(orgId, plans.filter(p => p.status === "paused").map(p => p.id)).catch(() => new Map());
   for (const p of plans) {
     const per = p.interval === "year" ? "a year" : p.interval === "week" ? "a week" : "a month";
     const card = p.card_last4 ? ` | card ${p.card_brand || ""} ending ${p.card_last4}${p.card_exp_month ? ` expires ${p.card_exp_month}/${p.card_exp_year}` : ""}` : "";
-    const state = p.status === "past_due" ? "the last charge failed" : p.status === "paused" ? "paused" : "active";
+    const state = p.status === "past_due" ? "the last charge failed" : p.status === "paused" ? ((stands.get(p.id) || {}).words || "paused") : "active";
     add(p.donor_id, `recurring plan ${p.id} | ${money(p.amount)} ${per} | ${state} | next charge ${p.next_charge || "not known"}${card}`, p.id, p.amount);
     fact(p.donor_id, p.amount, p.next_charge); fact(p.donor_id, 0, p.started);
   }
@@ -1334,7 +1315,7 @@ async function agentBuildPlan(orgId, instructionText, { authorization, scope = n
   const _t0 = Date.now();
   const client = anthropicFor(orgId);
   const today = orgToday(await orgTz(orgId));
-  const found = scope ? null : await agentFindPeople(orgId, instructionText, today, { client });
+  const found = scope ? null : await agentFindPeople(orgId, instructionText, today, { client, userId });
   if (found && found.ids.length > A.MAX_PLAN_STEPS) {
     throw Object.assign(new Error("too many found"), { refuse: { error: "too_many",
       sentence: `${found.ids.length > 1000 ? "More than 1,000" : found.ids.length} people match (${found.words.join(" · ")}). That is more than one plan can show you before you say yes (${A.MAX_PLAN_STEPS}). Narrow it and try again.` } });
@@ -1736,7 +1717,8 @@ async function agentRunPlan(orgId, instruction, { userId, confirmed = {}, auth =
     already_volunteer: "they were already a volunteer", not_a_volunteer: "they are not marked as a volunteer",
     no_note: "there was nothing to note", not_in_group: "they were not in that group",
     not_in_journey: "they were not in that journey", already_thanked: "that gift was already marked thanked",
-    already_proposed: "that pair was already in the duplicate queue", already_attended: "they were already marked as came", do_not_ask: "they are marked do not ask for money, and this email asks" };
+    already_proposed: "that pair was already in the duplicate queue", already_attended: "they were already marked as came",
+    already_in_journey: "they were already in that journey", already_on_shift: "they were already on that shift", already_on_list: "they were already on the guest list", do_not_ask: "they are marked do not ask for money, and this email asks" };
 
   let drafted = 0, done = 0, withheld = 0, declined = 0;
   const withheldReasons = [];
@@ -2119,7 +2101,7 @@ app.post("/agent/instructions", requireAuth, checkWriteAccess, wrap(async (req, 
         const g = await agentGate(req.user.orgId);
         const today = orgToday(await orgTz(req.user.orgId));
         let found;
-        try { found = await agentFindPeople(req.user.orgId, text, today, { client: g.ok ? anthropicFor(req.user.orgId) : null }); }
+        try { found = await agentFindPeople(req.user.orgId, text, today, { client: g.ok ? anthropicFor(req.user.orgId) : null, userId: req.user.userId }); }
         catch (e) { if (e && e.refuse) return res.status(503).json(e.refuse); throw e; }
         if (found) {
           const n = found.ids.length > 1000 ? 1000 : found.ids.length;
@@ -2211,6 +2193,7 @@ app.post("/agent/instructions", requireAuth, checkWriteAccess, wrap(async (req, 
     [id, req.user.orgId, text, kind, trigger, auth, persona, JSON.stringify(plan),
      plan.expectedCount || 0, actor(req).id, actor(req).name]);
 
+  if (plan.readIds && plan.readIds.length === 1) req.alsoNamed = plan.readIds;   // FIX-283: a request about one person is theirs
   res.status(201).json({ id, kind, trigger, authorization: auth, plan,
     persona, personaName: PS.getPersona(persona).name,
     // FIX-8 Part D.1 — the split, on the response, so the number can be read
@@ -2251,6 +2234,8 @@ app.post("/agent/instructions/:id/confirm", requireAuth, checkWriteAccess, wrap(
 
   const plan = typeof ins.plan === "string" ? JSON.parse(ins.plan || "null") : ins.plan;
 
+  if (plan && plan.readIds && plan.readIds.length === 1) req.alsoNamed = plan.readIds;   // FIX-283
+
   // THE MONEY IS HERS. A step the agent may not do alone was PREPARED; pressing
   // confirm is her recording it, through the one gift path, in her name.
   const confirmed = {};
@@ -2259,12 +2244,19 @@ app.post("/agent/instructions/:id/confirm", requireAuth, checkWriteAccess, wrap(
     if (s.state !== A.STEP_CONFIRM || s.tool !== "record_gift") continue;
     const [donor] = await query("SELECT id, stage FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [s.donorId, orgId]);
     if (!donor || !(Number(s.amountCents) > 0)) { confirmed[i] = { reason: "the record is no longer there" }; continue; }
-    const written = await recordGift({
+    let written;
+    try { written = await recordGift({
       orgId, donorId: donor.id, amount: Number(s.amountCents) / 100, date: s.date || today,
       type: "cash", paymentMethod: s.method || undefined, notes: "",
       idempotencyKey: `agent:${ins.id}:${i}`, conflict: "idempotency",
       actorId: actor(req).id, actorName: actor(req).name, source: "agent_confirm",
-    });
+    }); }
+    catch (e) {   // FIX-283: this gift is refused, and the other steps go on
+      const REFUSED = require("../server/erasure/refused");
+      if (!REFUSED.isErased(e)) throw e;
+      confirmed[i] = { reason: require("../server/erasure/erased").ONLY(await REFUSED.dayOf(orgId, e)) + " Nothing was recorded" };
+      continue;
+    }
     if (!written || written.duplicate || !written.gift) { confirmed[i] = { reason: "it was already recorded" }; continue; }
     confirmed[i] = { giftId: written.gift.id, by: actor(req).name };
     // What the gift form does after a person records a gift (routes/crm.js
@@ -2342,15 +2334,18 @@ app.post("/agent/writes/:id/undo", requireAuth, checkWriteAccess, wrap(async (re
   const [w] = await query("SELECT * FROM agent_writes WHERE id=? AND org_id=?",
     [req.params.id, req.user.orgId]);
   if (!w) return res.status(404).json({ error: "Not found" });
+  // FIX-240: the rows of one action come off together, so the others of a pressed one are undone already, as asked.
+  const with_ = asJson(w.after_row);
+  if (w.undone_at && with_ && with_.undoneWith) return res.json({ ok: true, action: w.before_row ? "restored" : "deleted" });
   if (w.undone_at) return res.status(409).json({ error: "already_undone" });
   const age = Date.now() - new Date(w.created_at).getTime();
   if (age > A.UNDO_DAYS * 86400000)
     return res.status(409).json({ error: "outside_undo_window", days: A.UNDO_DAYS });
-  const r = await agentUndoWrite(w, req.user.orgId);
-  if (!r.ok) return res.status(409).json({ error: r.reason });
-  await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?",
-    [actor(req).id, actor(req).name, w.id, req.user.orgId]);
-  res.json({ ok: true, ...r });
+  const UN = require("../server/atlas/undo"), run_ = await query("SELECT * FROM agent_writes WHERE org_id=? AND (run_id=? OR id=?) AND undone_at IS NULL", [req.user.orgId, w.run_id, w.id]);
+  const r = await UN.takeBack({ query, run, orgId: req.user.orgId, who: actor(req), req, press: (method, path, body) => AC.asHer(req, method, path, body) }, run_, { only: w.id });
+  if (r.stays.length) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(r.stays[0]) });
+  const sentence = UN.doneSentence(r);
+  res.json({ ok: true, action: w.before_row ? "restored" : "deleted", ...(sentence ? { sentence } : {}) });
 }));
 
 // ── FIX-1 §A — THE RUN STATE IS THE SERVER'S ───────────────────────────────
@@ -2489,10 +2484,11 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
   const twins = await require("../shared/numbers/sameThanks").lookalikes(query, orgId, ty.map(t => t.donor_id));
   const GT = require("../shared/numbers/giftText");
   const earlier = await require("../shared/numbers/giftCount").giftsBefore(query, orgId, ty.filter(t => GT.saysFirst(t.body)).map(t => t.gift_id));
+  const bodies = await require("../server/core/draftWords").bodiesForDonors(query, orgId, ty);   // FIX-236: no fund's own name
   const signer = ty.length ? await require("../server/core/signedBy").signerFor(query, orgId) : null;   // FIX-75 item 3
   for (const t of ty) items.push({ kind: "thank_you", id: t.id, createdAt: t.created_at, donorId: t.donor_id, sameAs: twins.get(t.donor_id) || null,
     signerMissing: !!signer && signer.missing,
-    title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(require("../server/core/signedBy").restate(GT.restateFirst(t.body, earlier.get(t.gift_id)), signer)) });
+    title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(require("../server/core/signedBy").restate(GT.restateFirst(bodies.get(t.id), earlier.get(t.gift_id)), signer)) });
   const tn = await query(
     `SELECT t.id, t.donor_id, t.tribute_type, t.honouree_name, t.notify_name, t.body, t.created_at, d.name
        FROM tribute_notices t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
@@ -2511,11 +2507,11 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
   // it came from. LEFT JOIN, because a draft from before this build (and one
   // written by the general agent) has no persona and shows no badge.
   const ad = await query(
-    `SELECT a.id, a.donor_id, a.subject, a.body, a.created_at, a.instruction_id, a.purpose, a.gift_ids, d.name, i.persona
+    `SELECT a.id, a.donor_id, a.subject, a.body, a.created_at, a.instruction_id, a.purpose, a.gift_ids, a.template_id, a.words_rule, d.name, i.persona
        FROM agent_drafts a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
        LEFT JOIN agent_instructions i ON i.id = a.instruction_id AND i.org_id = a.org_id
       WHERE a.org_id=? AND a.status='pending' AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE ORDER BY a.created_at ASC LIMIT 200`, [orgId]);
-  const renderedAd = await require("../server/drafts/render").renderDrafts(orgId, ad);   // TRUTH-3: figures filled today
+  const renderedAd = await require("../server/core/draftText").renderDrafts(orgId, ad);   // TRUTH-3: figures filled today
   for (const a of renderedAd) items.push({ kind: "agent_draft", id: a.id, createdAt: a.created_at, donorId: a.donor_id,
     instructionId: a.instruction_id || null, purpose: a.purpose || null, subject: a.subject || "",
     giftCount: Array.isArray(a.gift_ids) ? a.gift_ids.length : 0,
@@ -2571,17 +2567,12 @@ async function approveWaitingItem(req, kind, id) {
     const [d] = await query("SELECT * FROM thank_you_drafts WHERE id=? AND org_id=?", [id, orgId]);
     if (!d) return { status: 404, body: { error: "Not found" } };
     if (d.sent_at) return { status: 200, body: { ok: true, alreadyDone: true, sentence: "That thank-you was already marked as sent." } };
-    const intId = newId("int");
-    await run(
-      `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,gift_id,metadata)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [intId, orgId, d.donor_id, "stewardship", "Thank-you sent.", today, who.id, actorName, d.gift_id,
-       JSON.stringify({ via: "approval_queue", draftId: d.id })]);
-    await run("UPDATE thank_you_drafts SET sent_at=NOW(), opened_at=COALESCE(opened_at,NOW()) WHERE id=? AND org_id=?", [d.id, orgId]);
-    // FIX-70: every gift the letter names is thanked (it thanked only the first), and its task and step close (giftCloses.js)
-    const named = await TH_RULE.namedOf(query, orgId, d);
-    await GSIG.thanked(orgId, named, { id: who.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [named, orgId]),
-      { interactionId: intId });
+    // FIX-209: the draft, its line, every gift the letter names (FIX-70) and what they close, or none of it; two presses mark it once.
+    const done = await require("../server/core/signals").together(async () => {
+      const [sent] = await query("UPDATE thank_you_drafts SET sent_at=NOW(), opened_at=COALESCE(opened_at,NOW()) WHERE id=? AND org_id=? AND sent_at IS NULL RETURNING *", [d.id, orgId]);
+      return sent ? require("../server/donors/thankedByLetter").thankedByLetter(orgId, sent, { by: { id: who.id, name: actorName }, today, via: "approval_queue" }) : null;
+    });
+    if (!done) return { status: 200, body: { ok: true, alreadyDone: true, sentence: "That thank-you was already marked as sent." } };
     return { status: 200, body: { ok: true, sentence: "Marked as sent, and logged on their record in your name." } };
   }
 
@@ -2612,7 +2603,7 @@ async function approveWaitingItem(req, kind, id) {
   if (kind === "agent_draft") {
     const [d] = await query(
       `UPDATE agent_drafts SET status='approved', reviewed_at=NOW(), reviewed_by=?, reviewed_by_name=?
-        WHERE id=? AND org_id=? AND status='pending' RETURNING id, donor_id, subject, gift_ids, thread_id, purpose`, [who.id, actorName, id, orgId]);
+        WHERE id=? AND org_id=? AND status='pending' RETURNING id, donor_id, subject, gift_ids, thread_id, purpose, template_id, words_rule`, [who.id, actorName, id, orgId]);
     if (!d) return { status: 404, body: { error: "Not found" } };
     // WIRE-1-ADDENDUM: approving a thank-you is her saying it is right and
     // hers to send, so the gifts it thanks are marked thanked ("Not thanked
@@ -2630,8 +2621,9 @@ async function approveWaitingItem(req, kind, id) {
                           acknowledged_via=COALESCE(acknowledged_via, 'email')
           WHERE org_id=? AND donor_id=? AND id = ANY(?)`, [who.id, actorName, orgId, d.donor_id, giftIds]), { keepThread: d.thread_id, drafts: true });   // FIX-70: its own step closes below, with the line
     }
+    const [as] = await require("../server/core/draftText").readDrafts(orgId, [{ ...d, body: "" }]);   // FIX-279: no key on the timeline
     const line = await TLa.timelineLine({ orgId, donorId: d.donor_id, actorId: who.id, actorName, date: today, key: `agent_draft_approved:${d.id}`,
-      note: `${d.purpose === "thank_you" ? "Thank-you" : ((await agentShapeMod()).PURPOSE_LABEL[d.purpose] || "Note")} approved to send by ${actorName}${d.subject ? `: "${String(d.subject).slice(0, 120)}"` : ""}.`,
+      note: `${d.purpose === "thank_you" ? "Thank-you" : ((await agentShapeMod()).PURPOSE_LABEL[d.purpose] || "Note")} approved to send by ${actorName}${as.subject ? `: "${String(as.subject).slice(0, 120)}"` : ""}.`,
       metadata: { agentDraftId: d.id, giftIds } });
     // A thread closes as an outcome only with the line that closed it (the
     // threads check constraint), so no line means it stays open.
@@ -2735,11 +2727,11 @@ app.post("/agent/waiting/:kind/:id/skip", requireAuth, checkWriteAccess, wrap(as
 // The drafts the agent wrote, waiting for her.
 app.get("/agent/drafts", requireAuth, wrap(async (req, res) => {
   const rows = await query(
-    `SELECT a.id, a.donor_id, a.subject, a.body, a.cites, a.status, a.created_at, d.name AS donor_name
+    `SELECT a.id, a.donor_id, a.subject, a.body, a.cites, a.status, a.created_at, a.template_id, a.words_rule, d.name AS donor_name
        FROM agent_drafts a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
       WHERE a.org_id=? AND a.status='pending' AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE ORDER BY a.created_at DESC LIMIT 200`,
     [req.user.orgId]);
-  res.json({ drafts: await require("../server/drafts/render").renderDrafts(req.user.orgId, rows) });   // TRUTH-3
+  res.json({ drafts: await require("../server/core/draftText").renderDrafts(req.user.orgId, rows) });   // TRUTH-3
 }));
 
 // EMAIL-1 — START FROM A TEMPLATE. The draft's subject and words become the
@@ -2755,20 +2747,22 @@ app.post("/agent/drafts/:id/from-template", requireAuth, checkWriteAccess, wrap(
   const [donor] = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [d.donor_id, orgId]);
   const words = await emailCompose.templateTextFor(orgId, t, donor || null);
   if (!words.body) return res.status(400).json({ error: "template_empty", message: "That template has no words in it yet." });
-  await run("UPDATE agent_drafts SET subject=?, body=?, template_id=? WHERE id=? AND org_id=? AND status='pending'",
-    [words.subject || d.subject, words.body, t.id, d.id, orgId]);
-  res.json({ ok: true, subject: words.subject || d.subject, body: words.body, templateId: t.id,
-    previous: { subject: d.subject, body: d.body, templateId: d.template_id || null },
+  const W = require("../server/core/draftText"), keep = words.subject || (await W.readToSave(orgId, d)).subject;   // FIX-279
+  await run("UPDATE agent_drafts SET subject=?, body=?, template_id=?, words_rule=? WHERE id=? AND org_id=? AND status='pending'",
+    [keep, words.body, t.id, DRAFT_KEYS.WORDS_RULE, d.id, orgId]);
+  const [now] = await W.readDrafts(orgId, [{ ...d, subject: keep, body: words.body, template_id: t.id, words_rule: DRAFT_KEYS.WORDS_RULE }]);
+  res.json({ ok: true, subject: now.subject, body: now.body, templateId: t.id,
+    previous: { subject: d.subject, body: d.body, templateId: d.template_id || null, wordsRule: d.words_rule },
     sentence: `The draft now starts from ${t.name}. Read it before you send it.` });
 }));
 
 app.post("/agent/drafts/:id/restore", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const emailCompose = require("../server/mail/emailCompose");
-  const { subject, body, templateId } = req.body || {};
+  const { subject, body, templateId, wordsRule } = req.body || {};
   if (!body) return res.status(400).json({ error: "body required" });
   const tid = templateId ? ((await emailCompose.templateFor(req.user.orgId, templateId)) || {}).id || null : null;
-  const { changes } = await run("UPDATE agent_drafts SET subject=?, body=?, template_id=? WHERE id=? AND org_id=? AND status='pending'",
-    [subject == null ? null : String(subject), String(body), tid, req.params.id, req.user.orgId]);
+  const { changes } = await run("UPDATE agent_drafts SET subject=?, body=?, template_id=?, words_rule=? WHERE id=? AND org_id=? AND status='pending'",
+    [subject == null ? null : String(subject), String(body), tid, wordsRule === DRAFT_KEYS.WORDS_RULE ? DRAFT_KEYS.WORDS_RULE : null, req.params.id, req.user.orgId]);
   if (!changes) return res.status(404).json({ error: "Not found" });
   res.json({ ok: true });
 }));
@@ -2939,7 +2933,7 @@ app.get("/sequences/tracked/:id/turn-on-preview", requireAuth, wrap(async (req, 
   if (!seq) return res.status(404).json({ error: "Sequence not found" });
   const gate = await sequenceTimezoneGate(req.user.orgId);
   const n = await retroactiveCount(req.user.orgId, seq.trigger);
-  const why = SENDS_OFF.sequenceActivationProblem(seq, await query(`SELECT body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order`, [seq.id]));
+  const why = SENDS_OFF.sequenceActivationProblem(seq, await query(`SELECT subject, body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order`, [seq.id]));
   res.json({
     canTurnOn: gate.ok && !why,
     blockedReason: !gate.ok ? gate.message : why ? why.sentence : null,
@@ -2956,7 +2950,7 @@ app.post("/sequences/tracked/:id/turn-on", requireAuth, requireAdmin, checkWrite
   if (!seq) return res.status(404).json({ error: "Sequence not found" });
   const gate = await sequenceTimezoneGate(req.user.orgId);
   if (!gate.ok) return res.status(400).json({ error: "no_timezone", message: gate.message });
-  const why = SENDS_OFF.sequenceActivationProblem(seq, await query(`SELECT body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order`, [seq.id]));
+  const why = SENDS_OFF.sequenceActivationProblem(seq, await query(`SELECT subject, body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order`, [seq.id]));
   if (why) return res.status(409).json({ ...why, message: why.sentence });
   // NOTHING TURNS ON WITHOUT A USER IN HER ORG PRESSING IT. Allie asked
   // Jonathan to set it up, and he can — build it, write nothing, leave it off.
@@ -3157,10 +3151,11 @@ app.get("/sequences", requireAuth, wrap(async (req, res) => {
   );
   // FLOWS-8 (W-1112-Fundraising-21): each sequence says whether it can be
   // turned on, by the same rule Resume and Turn on refuse with.
-  const steps = rows.length ? await query(`SELECT sequence_id, body FROM sequence_steps WHERE sequence_id = ANY(?) ORDER BY step_order`, [rows.map(r => r.id)]) : [];
+  const steps = rows.length ? await query(`SELECT sequence_id, subject, body FROM sequence_steps WHERE sequence_id = ANY(?) ORDER BY step_order`, [rows.map(r => r.id)]) : [];
   for (const r of rows) {
     const why = SENDS_OFF.sequenceActivationProblem(r, steps.filter(s => s.sequence_id === r.id));
-    r.not_ready = why ? why.sentence : null;
+    r.not_ready = why ? (r.status === "active" && why.whileOn) || why.sentence : null;
+    r.not_ready_why = why ? why.error : null;   // FIX-277: words with an unfilled field in them are not "no message yet"
   }
   res.json(rows);
 }));
@@ -3267,7 +3262,7 @@ app.put("/sequences/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   if (existing[0].tracks) return res.status(409).json({ error: "This sequence was made in the builder, so change it in the list above Earlier sequences. Nothing was saved.", code: "made_in_builder" });
   if ((status || "active") === "active") {
     const why = SENDS_OFF.sequenceActivationProblem({ trigger: trigger || "manual" },
-      Array.isArray(steps) ? steps : await query("SELECT body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order", [req.params.id]));
+      Array.isArray(steps) ? steps : await query("SELECT subject, body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order", [req.params.id]));
     if (why) return res.status(409).json({ ...why, error: why.sentence, code: why.error });
   }
   await run(
@@ -3293,7 +3288,7 @@ app.patch("/sequences/:id/status", requireAuth, requireAdmin, wrap(async (req, r
   if (!["active", "paused"].includes(status)) return res.status(400).json({ error: "Invalid status" });
   if (status === "active") {
     const [seq] = await query("SELECT id, trigger FROM sequences WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
-    const why = seq && SENDS_OFF.sequenceActivationProblem(seq, await query("SELECT body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order", [seq.id]));
+    const why = seq && SENDS_OFF.sequenceActivationProblem(seq, await query("SELECT subject, body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order", [seq.id]));
     if (why) return res.status(409).json({ ...why, error: why.sentence, code: why.error });
   }
   const affected = await run(
@@ -3411,7 +3406,7 @@ app.post("/workflows/run-sweeps", requireAuth, requireAdmin, wrap(async (req, re
 }));
 // VOICE-1: the engine's own runner, undo and name matcher, for the memo route
 // (routes/voice.js), so a memo is planned, run and undone by the same code.
-routers.engine = { agentRunPlan, agentUndoWrite, agentNamedIn, agentWhich, agentReadPeople, AGENT_ACTOR };
+routers.engine = { agentRunPlan, AGENT_RUNNABLE, agentNamedIn, agentWhich, agentReadPeople, AGENT_ACTOR };
 }
 
 module.exports = { routers, mount };

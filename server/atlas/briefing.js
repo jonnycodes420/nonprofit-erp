@@ -137,7 +137,14 @@ const listed = text => { const b = read(text); return b && b.listed ? b : null; 
 const firstSentence = s => { const m = /^(.+?[.!?])(?:\s|$)/.exec(String(s || "")); return (m ? m[1] : String(s || "")).trim(); };
 
 // One facet: { label, line, link? } from the read the single question makes.
-async function facetLine(key, { get, query, orgId, role }) {
+// FIX-232: the parts are read side by side, so what a part took to read (`needs`) is kept with that part.
+async function facetLine(key, deps) {
+  const took = new Set();
+  const get = async path => { const r = await deps.get(path); for (const w of r.needs || []) took.add(w); return r; };
+  const l = await facetRead(key, { ...deps, get });
+  return l ? { ...l, needs: [...took] } : l;
+}
+async function facetRead(key, { get, query, orgId, role, viewer = null }) {
   const label = (FACETS.find(f => f.key === key) || {}).label || key;
   const cant = { label, line: `${label}: I can't read that one here just now; ask it on its own.`, cant: true };
   try {
@@ -170,7 +177,7 @@ async function facetLine(key, { get, query, orgId, role }) {
       return { label: lab, line: `${lab}: ${usd(part.cents)} (${o.answer.period.words.replace(/^.*?\(([^)]*)\)\s*$/, "$1")}).`, link: o.link, answer: o.answer };
     }
     if (key === "risk") {
-      const o = await require("./riskAsk").run({ kind: "risk" }, { get, query, orgId });
+      const o = await require("./riskAsk").run({ kind: "risk" }, { get, query, orgId, viewer });
       return o.short ? { label, line: `${label}: ${o.short.replace(/\.$/, "")}.`, link: o.link, answer: o.answer } : cant;
     }
     if (key === "lifetime") {
@@ -198,7 +205,7 @@ async function facetLine(key, { get, query, orgId, role }) {
       return { label, line: `${label}: no goal is set on Home or running.` };
     }
     if (key === "call") {
-      const o = await require("./todayAsk").run({ kind: "today_plan", words: "Who should I call first today?" }, { get, query, orgId });
+      const o = await require("./todayAsk").run({ kind: "today_plan", words: "Who should I call first today?" }, { get, query, orgId, viewer });
       const ppl = o && o.answer && Array.isArray(o.answer.people) ? o.answer.people.slice(0, 3) : [];
       if (!ppl.length) return { label, line: `${label}: no one is waiting on you today (This week's five is done and the Thread has nothing due).`, link: o && o.link };
       return { label, line: `${label}: ${ppl.map((p, i) => `${i + 1}. ${p.name}: ${String(p.reason || "").replace(/\s*\((?:This week's five|The Thread's Today)\)\s*$/, "")}`).join(" ")}`,
@@ -214,17 +221,18 @@ const OPEN_TEMPLATE = { full: "Here's where things stand, each figure the one it
 // FIX-84 item 4 (fleet: one detailed briefing took about 18 seconds with nothing to read). The lines are read at once, not
 // one after another, and each is shown on the status line (`words`, progress.js) the moment it and the ones above it are
 // ready, so the first words show within seconds while the slowest line is still being read.
-async function run(st, { log, save, get, query, orgId, role, opener = null, words = null }) {
+async function run(st, { log, save, get, query, orgId, role, opener = null, words = null, viewer = null }) {
   const got = new Array(st.facets.length).fill(undefined);
   const shown = () => { if (!words) return; const ready = []; for (const l of got) { if (l === undefined) break; if (l && !l.skip) ready.push(l.line); } if (ready.length) words(ready.join("\n")); };
-  await Promise.all(st.facets.map((key, i) => facetLine(key, { get, query, orgId, role }).then(l => { got[i] = l || null; shown(); })));
+  await Promise.all(st.facets.map((key, i) => facetLine(key, { get, query, orgId, role, viewer }).then(l => { got[i] = l || null; shown(); })));
   const lines = got.filter(l => l && !l.skip);
   if (st.unknown && st.unknown.length) lines.push({ line: `Not in this briefing: ${st.unknown.join("; ")}. Ask me that on its own.`, cant: true });
   let open = st.facets.length > 2 || st.full ? OPEN_TEMPLATE.full : OPEN_TEMPLATE.part;
-  if (opener && st.full) { const said = await Promise.resolve(opener(lines.map(l => l.line))).catch(() => null); if (said && !/\d/.test(said) && said.length < 240) open = said; }
-  let last = await log({ kind: "answer", state: "done", line: open });
+  let said = null;
+  if (opener && st.full) { said = await Promise.resolve(opener(lines.map(l => l.line))).catch(() => null); if (said && !/\d/.test(said) && said.length < 240) open = said; }
+  let last = await log({ kind: "answer", state: "done", line: open, needs: open === said ? lines.flatMap(l => l.needs || []) : [] });
   for (const l of lines) {
-    last = await log({ kind: "answer", state: l.cant ? "refused" : "done", line: l.line, ...(l.link ? { link: l.link } : {}) });
+    last = await log({ kind: "answer", state: l.cant ? "refused" : "done", line: l.line, needs: l.needs || [], ...(l.link ? { link: l.link } : {}) });
     if (l.answer) await save(last, l.answer);
   }
   return last;

@@ -22,35 +22,26 @@ export const goalChanged = (was, now) => { const c = onlyChanged(was, now); if (
 
 const part = v => !!v && typeof v === "object" && !Array.isArray(v);
 // The page editor's settings, `was` being the server's last answer. The form and the design are sent choice by choice (the
-// server merges both); a photo goes with its own words; a form she set is marked as set.
+// server merges both); a photo goes with its own words; a form she set is marked as set, and no longer once that is undone.
 export function settingsToSend(was, now) {
   const out = onlyChanged(was, now);
   for (const k of ["form", "design"]) if (k in out && part((was || {})[k]) && part(now[k])) out[k] = onlyChanged(was[k], now[k]);
+  // What the server has and her screen no longer does, Undo took away: null is Steward's own choice, and a form nobody set.
+  if (out.design && part((was || {}).design)) for (const k of Object.keys(was.design)) if (was.design[k] != null && now.design[k] === undefined) out.design[k] = null;
   if ("imageUrl" in out && now.imageMeta) out.imageMeta = now.imageMeta;
-  if (out.form && now.formSet === true) out.formSet = true;
+  if (now.formSet === true ? out.form : (was || {}).formSet === true) out.formSet = now.formSet === true;
   return out;
 }
 
-// The server's answer to a save, laid into the settings on her screen (or a step Undo keeps): whatever she left as the
-// server last had it (`was`) becomes what the server has now, and whatever she has changed since stays hers. So a fund
-// chosen in Settings while this editor was open shows here, and the next save doesn't send the old one back.
-export function catchUp(mine, was, answer) {
+// The server's answer to a save, laid into the settings on her screen. What she left as that save had it (`sent`)
+// becomes what the server has now, and whatever she has changed since stays hers: also a change back to how it was.
+export function catchUp(mine, sent, answer) {
   if (!mine || !answer) return mine;
   const out = { ...mine };
   for (const k of Object.keys(answer)) {
-    const w = (was || {})[k];
+    const w = (sent || {})[k];
     if ((k === "form" || k === "design") && part(answer[k]) && part(w) && part(mine[k])) out[k] = catchUp(mine[k], w, answer[k]);
     else if (same(mine[k], w)) out[k] = answer[k];
   }
-  return out;
-}
-// The parts of that answer this save didn't send: what somebody changed elsewhere. Undo's kept steps take only these, or
-// undoing her own change would find it already in the step before it. A look brings its own photos and words, so a step
-// keeps its design as it was.
-export function notSent(answer, sent) {
-  const { design, ...out } = answer || {};   // eslint-disable-line no-unused-vars
-  for (const k of Object.keys(sent)) if (k !== "form") delete out[k];
-  if (sent.imageData) { delete out.imageUrl; delete out.imageMeta; }
-  if (part(out.form)) out.form = Object.fromEntries(Object.entries(out.form).filter(([k]) => !(k in (sent.form || {}))));
   return out;
 }

@@ -15,6 +15,7 @@ export const SHEET_KINDS = [
   { key: "people", label: "People" },
   { key: "gifts", label: "Gifts" },
   { key: "pledges", label: "Pledges" },
+  { key: "monthly", label: "Monthly givers" },   // FIX-292: what people give each month (shared/monthlyGivers.js), never gifts
   { key: "skip", label: "Leave this sheet out" },
 ];
 
@@ -31,8 +32,9 @@ export function applySheetKinds(tables, answers, has) {
     if (!k || k === t.kind) continue;
     if (k === "skip") { t.kind = "other"; t.leftOut = true; continue; }
     if (k === "people") { t.kind = "people"; t.chosen = true; continue; }
-    if (k === "gifts" || k === "pledges") {
-      if (has(t, "amount")) { t.kind = "gifts"; t.chosen = true; } else refused.push({ sheet: t.sheet, reason: "it has no column of amounts" });
+    if (k === "monthly" && t.shape) { refused.push({ sheet: t.sheet, kind: k, reason: "Steward knows this export, and its rows are gifts" }); continue; }
+    if (k === "gifts" || k === "pledges" || k === "monthly") {
+      if (has(t, "amount")) { t.kind = "gifts"; t.chosen = true; } else refused.push({ sheet: t.sheet, kind: k, reason: "it has no column of amounts" });
     }
   }
   return refused;

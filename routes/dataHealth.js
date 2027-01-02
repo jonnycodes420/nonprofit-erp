@@ -51,7 +51,9 @@ const NMONEY = require("../shared/numbers/money");   // NUMBERS-5
 const MOVES = require("../server/donors/mergeMoves");   // SPEED-2: the merge's moves, set-based
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const MG = require("../server/dataHealth/mergeGifts"), SAME = require("../shared/numbers/sameGifts");   // FIX-63 item 4: the gifts both records hold
+const ANSWERED = require("../server/dataHealth/answered");   // FIX-307: "Not a duplicate" goes with a person who is merged
 const MARKS = require("../server/dataHealth/mergeMarks"), TRASH = require("../server/dataHealth/mergeFromTrash");   // FIX-137: every true-or-false mark, and somebody merged straight from the Trash
+const SPLIT = require("../server/dataHealth/coupleSplit"), NAME_UNDO = require("../server/dataHealth/nameFixUndo");   // FIX-179: a couple's record becomes two people, and its Undo
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
 
 const routers = { r0: express.Router() };
@@ -109,6 +111,9 @@ const MERGE_REFS = [
   ["qbo_read_lines", "donor_id"],
   // AUTO-1: an email a journey step sends on its own, waiting or sent.
   ["journey_sends", "donor_id"],
+  ["email_asked_again", "donor_id"], ["email_said_no", "donor_id"],   // FIX-123: read as its first owner's (server/core/ownNo.js)
+  // FIX-200: how a name is printed goes with the person, then is asked again.
+  ["print_names", "person_ids"], ["print_names", "speaks_for_person_ids"], ["print_names", "told_person_ids"],
 ];
 // Pointers that are not a plain "column = person id".
 //   array   the column holds several people (a meeting with two donors): the
@@ -118,6 +123,7 @@ const MERGE_REFS = [
 const REF_SHAPE = {
   "calendar_events.person_ids": { array: true },
   "calendar_events.candidate_ids": { array: true },
+  "print_names.person_ids": { array: true }, "print_names.speaks_for_person_ids": { array: true }, "print_names.told_person_ids": { array: true },
   "agent_writes.entity_id": { where: "entity_table='donors'" },
   "custom_field_events.entity_id": { where: "entity='donor'" },
 };
@@ -159,7 +165,7 @@ const REFUSE_WORDS = {
   cultivation_plans: "Both people are on an active cultivation plan. End one, then merge.",
   giving_recurring: "Both people have the same recurring gift from the same giving source. Look at the two in Recurring, then merge.",
 };
-const UNDO_DAYS = 30;
+const { UNDO_DAYS } = require("../server/erasure/family");   // 30
 
 // Donors columns that follow a fixed rule rather than a choice.
 const FILL_IF_EMPTY = ["stripe_customer_id", "stripe_subscription_id", "stripe_subscription_status", "wealth_score",
@@ -175,7 +181,7 @@ const parseJson = (v, d) => { if (v && typeof v === "object") return v; try { re
 
 function mount(ctx) {
 const { backgroundTicksDisabled, checkWriteAccess, markDonorsForGeocoding, orgToday, orgTz, query, recalcDonorSummary,
-  recordTick, requireAuth, run, runTx, queryTx, uuid, withAdvisoryLock, withTransaction, wrap, openAdminTask } = ctx;
+  recordTick, requireAuth, run, runTx, queryTx, withAdvisoryLock, withTransaction, wrap, openAdminTask } = ctx;
 const app = routers.r0;
 
 async function who(req) {
@@ -187,13 +193,15 @@ async function who(req) {
 const PERSON_COLS = `id, org_id, name, kind, person_types, email, email2, phone, mobile, address, address2, city, state, zip, country,
   employer, household_id, deceased, do_not_contact, do_not_mail, email_unreachable, email_unreachable_reason,
   address_unmailable, address_unmailable_reason, total_giving, gift_count, first_gift_date, last_gift_date, created_at, updated_at,
-  created_import_id, deleted_at, erased_at`;
+  created_import_id, deleted_at, erased_at, salutation, middle_name, suffix, file_name_as_written`;   // the last four: how the name was written (FIX-294)
 // One person in a pair, as a pair's row shows them (declared above every reader: the TDZ rule).
-const brief = d => d && ({ id: d.id, name: d.name, email: d.email, phone: d.phone || d.mobile || null,
+const { shownName } = require("../server/dataHealth/inYourFile");   // FIX-294: "Mrs. Ned Ash and Ned Ash"
+const brief = d => d && ({ id: d.id, name: d.name, shown: shownName(d), email: d.email, phone: d.phone || d.mobile || null,
   place: [d.city, d.state].filter(Boolean).join(", ") || null, householdId: d.household_id || null,
   lifetimeCents: cents(d.total_giving), giftCount: Number(d.gift_count || 0), lastGiftDate: d.last_gift_date || null });
 const livePeople = orgId => query(`SELECT ${PERSON_COLS} FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId]);
 async function dismissedKeys(orgId, kind) {
+  if (ANSWERED.FOLLOWED.has(kind)) return ANSWERED.answeredPairs(query, orgId, kind);   // FIX-307: an answer about two people goes with them through a merge
   const rows = await query("SELECT key FROM data_health_dismissals WHERE org_id=? AND kind=?", [orgId, kind]);
   return new Set(rows.map(r => r.key));
 }
@@ -201,9 +209,10 @@ async function dismissedKeys(orgId, kind) {
 // health (shared/nearNames.js). It is an ES module, so it is loaded once here
 // and handed to the pure rules.
 const NN = () => import("../shared/nearNames.js");
+const saysFor = orgId => require("../server/dataHealth/writtenApart").writtenApart(query, orgId);   // FIX-294: Mr. and Mrs., Sr. and Jr.
 async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
-  const { nearDuplicate } = await NN();
-  return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, sure,
+  const { nearDuplicate, surelyOneFirst } = await NN();
+  return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, oneFirst: surelyOneFirst, says: await saysFor(orgId), sure,
     sameGift: sure ? new Map() : await require("../shared/numbers/sameThanks").sameGiftPairs(require("../db").querySetwise, orgId), giftDismissed:   // FIX-75 item 1; FIX-126: a set read, so stale statistics can't slow it
     await dismissedKeys(orgId, "pair_gift"),
     dismissed: await dismissedKeys(orgId, "pair"), familiesDismissed: await dismissedKeys(orgId, "family"),
@@ -213,7 +222,7 @@ async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
 async function duplicatePairs(orgId, people) {
   return (await pairsAndFamilies(orgId, people)).pairs;
 }
-const judge = async (a, b) => DH.judgePair(a, b, { near: (await NN()).nearDuplicate });
+const judge = async (a, b) => DH.judgePair(a, b, { near: (await NN()).nearDuplicate, oneFirst: (await NN()).surelyOneFirst, says: await saysFor(a.org_id) });
 async function bounceMap(orgId, people) {
   const emails = [...new Set(people.map(d => String(d.email || "").trim().toLowerCase()).filter(Boolean))];
   const sup = emails.length ? await query(
@@ -262,12 +271,13 @@ function unreachableRows(people) {
 // record already in a household is proposed too (an import puts people at one
 // address in one); its fix joins that household instead of making one.
 const SR = () => import("../shared/sheetRead.js");
-async function coupleRows(orgId, people) {
+// FIX-179: never one marked deceased. Nobody can say which of the two died.
+async function coupleRows(orgId, people, told = null) {
   const R = await SR();
-  const dismissed = await dismissedKeys(orgId, "couple");
+  const dismissed = told || await dismissedKeys(orgId, "couple");
   const out = [];
   for (const d of people) {
-    if (d.kind === "organization" || dismissed.has(`${d.id}:${d.name}`)) continue;
+    if (d.kind === "organization" || d.deceased || dismissed.has(`${d.id}:${d.name}`)) continue;
     const f = R.commaCoupleFix(d.name, { imported: !!d.created_import_id, together: !!d.household_id || !!(d.email && d.email2 && d.email.toLowerCase() !== d.email2.toLowerCase()) });
     if (f) out.push({ donorId: d.id, name: d.name, before: f.before, after: f.household, people: f.people });
   }
@@ -329,7 +339,7 @@ async function eventPairRows(orgId, people) {
         seen.add(key);
         const [x, y] = [A, B].sort((p, q) => String(p.name).length - String(q.name).length || p.id.localeCompare(q.id));
         out.push({ key, eventId: ev.id, eventName: ev.name, eventDate: ev.date, a: x.id, b: y.id, why: nd.why, sentence: nd.sentence,
-          question: `Is ${x.name} the same as ${y.name}?`, left: brief(x), right: brief(y) });
+          question: `Is ${shownName(x)} the same as ${shownName(y)}?`, left: brief(x), right: brief(y) });
       }
     }
   }
@@ -455,6 +465,8 @@ async function runDataHealth(orgId, { trigger, importId = null, actorId = "syste
   }
   return { id, counts: publicCounts(c), newDuplicates: fresh, taskId };
 }
+const JOBS = require("../server/jobs/jobQueue"), { afterCommit } = require("../server/db/query");
+const RECHECK_MS = 500, RECHECK = "dataHealthRecheck";
 // Called by every import path once its run is recorded. Never blocks the
 // import and never fails it: a health count is a read.
 function afterImport(orgId, importId) {
@@ -464,30 +476,29 @@ function afterImport(orgId, importId) {
   // ONBOARD-3: a new org's first donor file makes "Does this match your old system?" due.
   require("../server/onboard/totals").markDue(query, orgId, importId)
     .catch(e => console.error("[onboard3] totals due:", e.message));
-  setImmediate(() => runDataHealth(orgId, { trigger: "import", importId }).catch(e => console.error("[data-health] after import:", e.message)));
+  // FIX-305: a job of its own, so what she does next never takes this import's check away.
+  return afterCommit(`${RECHECK}:import:${importId}`, () => JOBS.enqueue({ name: RECHECK, orgId, key: `${RECHECK}:${orgId}:import:${importId}`, payload: { trigger: "import", importId }, priority: JOBS.PRIORITY.PERSON }));
 }
 // FIX-59 · DATA HEALTH IS CURRENT. After an import, its undo, a merge, a
 // merge's undo and a bulk delete, the checks run again in the background and
 // the page says when ("Checked 5:24 PM, after your import"). Calls close
 // together are one run: a bulk merge of forty pairs checks once.
-const RECHECK_MS = 500;
-const rechecks = new Map();
-const rechecking = new Map();   // FIX-90 item 1: org → checks running now; GET /changes/marks counts them, so the page waits for the re-check's own answer
-function recheckSoon(orgId, trigger, { importId = null } = {}) {
+// FIX-305: it is a job on the queue, one waiting for each organization, so every web server knows one is coming (the page waits
+// for the re-check's own answer, GET /changes/marks) and the check's own work is the background server's.
+JOBS.handle(RECHECK, (p, job) => runDataHealth(job.org_id, { trigger: p.trigger, importId: p.importId || null }));
+// Resolves once it is on the queue, never with an error: what she did is done. So wait for it before answering her.
+async function recheckSoon(orgId, trigger) {
   if (!orgId) return;
-  const prev = rechecks.get(orgId);
-  if (prev) clearTimeout(prev.timer);
-  // only an import's own re-check speaks for an import: an undo, a merge or a
-  // delete that supersedes it never inherits the run (it may be the run undone)
-  const ask = { trigger, importId: trigger === "import" ? (importId || (prev && prev.importId) || null) : null };
-  const timer = setTimeout(() => {
-    rechecks.delete(orgId);
-    rechecking.set(orgId, (rechecking.get(orgId) || 0) + 1);
-    runDataHealth(orgId, ask).catch(e => console.error("[data-health] recheck:", e.message))
-      .finally(() => { const n = (rechecking.get(orgId) || 1) - 1; if (n > 0) rechecking.set(orgId, n); else rechecking.delete(orgId); });
-  }, RECHECK_MS);
-  if (timer.unref) timer.unref();
-  rechecks.set(orgId, { timer, importId: ask.importId });
+  if (!require("../server/dataHealth/triggers").isTrigger(trigger)) return console.error(`[data-health] recheck: "${trigger}" is not a trigger`);
+  const key = `${RECHECK}:${orgId}`;
+  // After the commit, so a check never reads what isn't saved yet and its row holds nobody up.
+  await afterCommit(key, async () => {
+    for (let i = 0; i < 3; i++) {
+      if (await JOBS.enqueue({ name: RECHECK, orgId, key, payload: { trigger }, runAfterMs: RECHECK_MS, priority: JOBS.PRIORITY.PERSON })) return;
+      // One is waiting: it becomes this one, and waits again. Nothing to write when it has just started: then a new one goes in.
+      if ((await query(`UPDATE job_queue SET run_after = NOW() + (?::int * INTERVAL '1 millisecond'), payload = ?::jsonb WHERE key = ? AND status = 'waiting' RETURNING id`, [RECHECK_MS, JSON.stringify({ trigger }), key])).length) return;
+    }
+  });
 }
 async function runDataHealthNightly() {
   // SCALE-5: live orgs only (server/orgs/liveOrgs.js).
@@ -623,14 +634,15 @@ async function pairBody(req) {
     : new Date(A.created_at) <= new Date(B.created_at);
   const kept = keepA ? A : B, other = keepA ? B : A;
   // SPEED-2: the reads leave together (FLOWS-6: the owners by name, server/dataHealth/pairOwners.js)
-  const [households, judged, movingA, movingB, users, shared] = await Promise.all([
+  const [households, judged, movingA, movingB, users, now, shared] = await Promise.all([
     query("SELECT id, name FROM households WHERE org_id=? AND id = ANY(?)", [req.user.orgId, [A.household_id, B.household_id].filter(Boolean)]).catch(() => []),
     judge(A, B), movingCounts(req.user.orgId, A.id), movingCounts(req.user.orgId, B.id),
-    require("../server/dataHealth/pairOwners").ownersByName(query, req.user.orgId, [A.assigned_to, B.assigned_to]),
+    require("../server/dataHealth/pairOwners").ownersByName(query, req.user.orgId, [A.assigned_to, B.assigned_to]), require("../shared/numbers/donorTotals").totalsNow(query, req.user.orgId, [A.id, B.id]),
     who(req).then(by => MG.pairs(query, req.user.orgId, kept.id, other.id, { by, keptId: kept.id }))]);   // ATLAS-24 item 5, FIX-63 item 4
+  for (const d of [A, B]) Object.assign(d, { total_giving: now.get(d.id).cents / 100, gift_count: now.get(d.id).n });   // FIX-236: worked out now, so this screen promises what the merge will do
   return {
     keptId: kept.id, otherId: other.id,
-    records: { [A.id]: A, [B.id]: B },
+    records: { [A.id]: { ...A, shown: shownName(A) }, [B.id]: { ...B, shown: shownName(B) } },
     fields: DH.MERGE_FIELDS.map(([key, label]) => ({ key, label })),
     // ADDRESS-1: every field starts on the kept record's value, and on the
     // other record's if she keeps that one instead (choicesFor, by kept id).
@@ -674,7 +686,7 @@ const giftCentsTx = async (client, orgId, id) => {
 async function mergePeople(orgId, keptId, mergedId, { choices = null, me, confidence = null, reasons = null, bulk = false, oneGift = null, unseen = false, fromTrash = false }) {   // fromTrash: FIX-137, only the Merge screen, and only an admin
   if (!keptId || !mergedId || keptId === mergedId) throw new MergeRefused("Choose two different people.");
   const merged = await mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, fromTrash: fromTrash && me.admin === true, since: await require("./crm").reportHooks.thanksSince(orgId) });
-  recheckSoon(orgId, "merge");   // FIX-59
+  await recheckSoon(orgId, "merge");   // FIX-59
   return merged;
 }
 function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, fromTrash, since }) {
@@ -683,11 +695,13 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     const { kept: keptJ, merged: mergedJ, back } = await TRASH.lockPair(require("../db"), client, { orgId, keptId, mergedId, fromTrash });   // FIX-137
     if (!keptJ || !mergedJ) { const e = new MergeRefused("One of these people is no longer on file."); e.status = 404; throw e; }
     const [keptCentsBefore, mergedCentsBefore] = await giftCentsTx(client, orgId, [keptId, mergedId]);   // SPEED-2: one statement for both
-    // IMPORT-14 item 5: the dialog's Lifetime is the profile's: the stored donors.total_giving (donorSummary.js,
+    // FIX-236: each one's Lifetime and gift count worked out now, not read off the record.
+    const now = await require("../shared/numbers/donorTotals").totalsNow((s, a) => queryTx(client, s, a), orgId, [keptId, mergedId]);
+    const was = { cents: keptCentsBefore, life: now.get(keptId).cents, n: now.get(keptId).n }, wasOther = { cents: mergedCentsBefore, life: now.get(mergedId).cents, n: now.get(mergedId).n };
+    // IMPORT-14 item 5: the dialog's Lifetime is the profile's: what donors.total_giving holds (donorSummary.js,
     // shared/numbers/lifetime.js's rule, scheduled gifts out per TRUTH-6), the figure the merge preview showed.
     // The raw row sums above stay the footing check: every row moves, scheduled or not. The fleet read
     // "Lifetime giving is now $1,055.25" off the raw sums, each donor's two scheduled December gifts in it.
-    const lifeBefore = new Map([[keptId, cents(keptJ.total_giving)], [mergedId, cents(mergedJ.total_giving)]]);
     const moved = [], setAside = [];
     const pick = choices && typeof choices === "object" ? { ...DH.defaultChoices(keptJ, mergedJ), ...choices } : DH.defaultChoices(keptJ, mergedJ);
     for (const k of Object.keys(pick)) if (pick[k] !== "kept" && pick[k] !== "other") pick[k] = "kept";
@@ -755,30 +769,33 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
     // 4. The money foots, to the cent, or nothing happened.
     const keptCentsAfter = await giftCentsTx(client, orgId, keptId);
-    if (keptCentsAfter !== keptCentsBefore + mergedCentsBefore - taken.cents) {
-      throw new Error(`merge did not foot: ${keptCentsBefore} + ${mergedCentsBefore} - ${taken.cents} != ${keptCentsAfter}`);
+    if (keptCentsAfter !== was.cents + wasOther.cents - taken.cents) {
+      throw new Error(`merge did not foot: ${was.cents} + ${wasOther.cents} - ${taken.cents} != ${keptCentsAfter}`);
     }
     // NUMBERS-2: an imported total on either person is folded into one, so the
     // merged Lifetime is exactly the two Lifetimes added up. The covered days
     // end on the earlier of the two; the imported total is both Lifetimes less
     // the gifts now on file after that day (which the recompute adds back).
+    // FIX-236: which gifts those are is asked by the recompute's own rule (AFTER_IMPORT), with the new covered day already saved, and the
+    // import that stated the old total: without it, an undated gift from that file leaves Lifetime when somebody gives it its day (FEEL-1).
     if (kept.imported_total != null || other.imported_total != null) {
       const throughs = [kept, other].filter(x => x.imported_total != null && x.imported_through).map(x => String(x.imported_through).slice(0, 10)).sort();
       const through = throughs[0] || null;
+      await runTx(client, "UPDATE donors SET imported_through=?, imported_import_id=? WHERE id=? AND org_id=?", [through, (kept.imported_total != null ? kept : other).imported_import_id || null, keptId, orgId]);
       const [aft] = (await queryTx(client,
         // NUMBERS-5: the recompute adds back only money rows (LIFETIME), so the
         // fold takes off only money rows; a credit row was never in a Lifetime.
-        `SELECT ${NMONEY.MONEY_SUM("g")}::text AS t, (COUNT(*) FILTER (WHERE ${NMONEY.GIFT("g")}))::int AS n FROM gifts g
-          WHERE org_id = $1 AND donor_id = $2 AND ($3::text IS NULL OR date IS NULL OR date > $3)`, [orgId, keptId, through]));
+        `SELECT ${NMONEY.MONEY_SUM("g")}::text AS t, (COUNT(*) FILTER (WHERE ${NMONEY.GIFT("g")}))::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+          WHERE g.org_id = $1 AND g.donor_id = $2 AND ${require("../shared/numbers/lifetime").AFTER_IMPORT("g", "d")}`, [orgId, keptId]));
       const firsts = [kept.imported_first_gift_date, other.imported_first_gift_date].filter(Boolean).sort();
       const lasts = [kept, other].filter(x => x.imported_last_gift_date).sort((a, b) => (a.imported_last_gift_date < b.imported_last_gift_date ? 1 : -1));
       const srcs = [...new Set([kept, other].filter(x => x.imported_total != null).map(x => x.imported_source || "your old system"))];
-      const n = (Number(kept.gift_count) || 0) + (Number(other.gift_count) || 0) - taken.lifeCount - (aft ? aft.n : 0);
+      const n = was.n + wasOther.n - taken.lifeCount - (aft ? aft.n : 0);
       await runTx(client,
         `UPDATE donors SET imported_total = $3, imported_gift_count = $4, imported_first_gift_date = $5, imported_last_gift_date = $6,
                 imported_last_gift_amount = $7, imported_through = $8, imported_source = $9,
                 imported_on = COALESCE(imported_on, $10) WHERE id = $1 AND org_id = $2`,
-        [keptId, orgId, (cents(kept.total_giving) + cents(other.total_giving) - taken.lifeCents - cents(aft ? aft.t : 0)) / 100, n > 0 ? n : null,
+        [keptId, orgId, (was.life + wasOther.life - taken.lifeCents - cents(aft ? aft.t : 0)) / 100, n > 0 ? n : null,
          firsts[0] || null, lasts[0] ? lasts[0].imported_last_gift_date : null, lasts[0] ? lasts[0].imported_last_gift_amount : null,
          through, srcs.join(" and "), other.imported_on || null]);
     }
@@ -787,6 +804,8 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
     const [lifeAfter] = await queryTx(client, "SELECT total_giving FROM donors WHERE id=? AND org_id=?", [keptId, orgId]);
     const keptLifetimeAfter = cents(lifeAfter && lifeAfter.total_giving);
+    // FIX-236: the two Lifetimes added up, less each copy taken off, or nothing happened.
+    if (keptLifetimeAfter !== was.life + wasOther.life - taken.lifeCents) throw new Error(`merge changed Lifetime: ${was.life} + ${wasOther.life} - ${taken.lifeCents} != ${keptLifetimeAfter}`);
     const after = await MG.merged(client, { orgId, keptId, since }), parts = { undo: { ...first.undo, ...after.undo }, words: [...first.words, ...after.words] };   // FIX-63 item 4: each product's part (one thank-you per person)
 
     // 5. One line on the kept person's timeline, and the record undo reads.
@@ -805,15 +824,22 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
       [mergeId, orgId, keptId, mergedId, kept.name, other.name, JSON.stringify(keptJ), JSON.stringify(mergedJ),
        JSON.stringify(moved), JSON.stringify(setAside), JSON.stringify(pick), noteId, confidence, JSON.stringify(reasons || []), bulk, me.id, me.name,
        taken.removed.length || parts.words.length ? JSON.stringify({ removed: taken.removed, parts: parts.undo }) : null, back && JSON.stringify(back)]);
+    await require("../server/core/ownRules").ask("donors", "merged", (q, a) => queryTx(client, q, a), orgId, mergeId, keptId, mergedId);   // FIX-181
     await SIG.signal(keptId, "people.merged", { mergeId, date: today }, me, { orgId, sourceId: mergeId, on: client });
     return { mergeId, keptId, mergedId, ...(back ? { broughtBack: back.id } : {}), giftsRemoved: taken.removed.map(s => s.gift.id), giftWords: taken.words, partWords: parts.words, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
       setAside: setAside.map(s => ({ table: s.table, why: s.why })),
-      lifetime: { keptBeforeCents: lifeBefore.get(keptId) || 0, mergedBeforeCents: lifeBefore.get(mergedId) || 0, keptAfterCents: keptLifetimeAfter, removedCents: taken.lifeCents } };
+      lifetime: { keptBeforeCents: was.life, mergedBeforeCents: wasOther.life, keptAfterCents: keptLifetimeAfter, removedCents: taken.lifeCents } };
   }));
 }
 
 async function afterMerge(orgId, keptId) {
   try { await markDonorsForGeocoding(orgId, { donorIds: [keptId] }); } catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
+  await settleGroups(orgId, [keptId]);
+}
+// FIX-265: one record can meet a group's rule where neither did alone (two $300 lifetimes make $600). It was already so: they are
+// marked, and no "joins a group" journey starts at the next hourly look.
+async function settleGroups(orgId, ids) {
+  try { await require("../server/groups/groups").settle(orgId, ids); } catch (e) { console.error("[data-health] groups after a merge:", e.message); }
 }
 function sendRefusal(res, e) {
   if (e instanceof MergeRefused) return res.status(e.status || 409).json({ error: "merge_refused", sentence: e.sentence });
@@ -892,7 +918,8 @@ app.post("/data-health/bulk-merge", requireAuth, checkWriteAccess, wrap(async (r
 app.get("/data-health/merges", requireAuth, wrap(async (req, res) => {
   const rows = await query(
     `SELECT id, kept_id, merged_id, kept_name, merged_name, confidence, reasons, bulk, created_by_name, created_at, undone_at, undone_by_name
-       FROM donor_merges WHERE org_id=? AND created_at > NOW() - INTERVAL '${UNDO_DAYS} days'
+       FROM donor_merges m WHERE org_id=? AND created_at > NOW() - INTERVAL '${UNDO_DAYS} days'
+        AND NOT EXISTS (SELECT 1 FROM donors e WHERE e.org_id = m.org_id AND e.id IN (m.kept_id, m.merged_id) AND e.erased_at IS NOT NULL)   -- FIX-241: nothing to undo
       ORDER BY created_at DESC LIMIT 100`, [req.user.orgId]);
   res.json({ merges: rows, undoDays: UNDO_DAYS });
 }));
@@ -919,8 +946,9 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
       if (!m) { const e = new MergeRefused("That merge isn't on file."); e.status = 404; throw e; }
       if (m.undone_at) throw new MergeRefused("That merge was already undone.");
       if (Date.now() - new Date(m.created_at).getTime() > UNDO_DAYS * 86400000) throw new MergeRefused(`A merge can be undone for ${UNDO_DAYS} days. This one is older.`);
-      const [kept] = await queryTx(client, "SELECT deleted_at FROM donors WHERE id=? AND org_id=? FOR UPDATE", [m.kept_id, orgId]);
-      const [gone] = await queryTx(client, "SELECT deleted_at FROM donors WHERE id=? AND org_id=? FOR UPDATE", [m.merged_id, orgId]);
+      const both = await queryTx(client, "SELECT id, deleted_at, erased_at FROM donors WHERE org_id=? AND id = ANY(?) ORDER BY id FOR UPDATE", [orgId, [m.kept_id, m.merged_id]]);   // in id order, as every writer (donorSummary.js LOCK_PEOPLE)
+      const kept = both.find(d => d.id === m.kept_id), gone = both.find(d => d.id === m.merged_id);
+      if ((kept && kept.erased_at) || (gone && gone.erased_at)) throw new MergeRefused("This person was erased, so the merge can't be undone.");   // FIX-241
       if (!kept || kept.deleted_at) throw new MergeRefused(`${m.kept_name} has since been merged or deleted. Undo that first.`);
       if (!gone || !gone.deleted_at) throw new MergeRefused(`${m.merged_name} is already back on file.`);
       const was = await MARKS.copiesToRestore(queryTx, client, orgId, m);   // both exactly as they were, but for a no set since (FIX-137)
@@ -994,9 +1022,10 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
         }
       }
       await runTx(client, "UPDATE donor_merges SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [me.id, me.name, m.id, orgId]);
+      await require("../server/core/ownRules").ask("donors", "unmerged", (q, a) => queryTx(client, q, a), orgId, m.id, m.kept_id);   // FIX-181
       await SIG.forget(orgId, "people.merged", m.id, { on: client });
       const t = bothLive ? null : await TRASH.putBack(require("../db"), client, orgId, m, me);   // FIX-137: the one who came from the Trash goes back there
-      return { undone: true, keptId: m.kept_id, mergedId: m.merged_id, said: was.said, ...t };
+      return { undone: true, keptId: m.kept_id, mergedId: m.merged_id, said: was.said, ...t, sentence: TRASH.undoSentence(t, was.marks) };
 }
 app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -1006,8 +1035,9 @@ app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(asy
     // No geocode re-mark: both records came back with the coordinates and
     // geocode state they had, which belong to the addresses they came back with.
     await TRASH.afterUndo(orgId, out);
+    await settleGroups(orgId, [out.keptId, out.mergedId]);
     if (req.audit) { req.audit.entity("donor", out.keptId); req.audit.summary(TRASH.undoWords(out)); req.audit.after({ merged_id: out.mergedId, merge_id: req.params.id }); }
-    recheckSoon(orgId, "merge_undo");   // FIX-59
+    await recheckSoon(orgId, "merge_undo");   // FIX-59
     res.json(out);
   } catch (e) { sendRefusal(res, e); }
 }));
@@ -1025,7 +1055,8 @@ app.post("/data-health/addresses/apply", requireAuth, checkWriteAccess, wrap(asy
   const rows = await query(`SELECT ${PERSON_COLS} FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, ids]);
   const applied = [], skipped = [];
   await withTransaction(async (client) => {
-    for (const d of rows) {
+    const here = await require("../server/erasure/refused").stillHere(client, orgId, rows.map(r => r.id));   // FIX-283
+    for (const d of rows.filter(r => here.has(r.id))) {
       const t = DH.tidyAddress(d);
       if (t.status !== "tidy") { skipped.push({ donorId: d.id, why: t.status === "unreadable" ? t.why : "already tidy" }); continue; }
       await runTx(client, `INSERT INTO donor_address_history (id, org_id, donor_id, source, before, after, created_by, created_by_name) VALUES (?,?,?,?,?::jsonb,?::jsonb,?,?)`,
@@ -1066,70 +1097,16 @@ app.post("/data-health/couples/apply", requireAuth, checkWriteAccess, wrap(async
   const ids = Array.isArray(req.body?.donorIds) ? [...new Set(req.body.donorIds.map(String))].slice(0, 2000) : [];
   if (!ids.length) return res.status(400).json({ error: "Choose at least one name." });
   const orgId = req.user.orgId, me = await who(req);
-  const people = await query(`SELECT ${PERSON_COLS}, stage, status, person_types, spouse_name FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, ids]);
-  const props = new Map((await coupleRows(orgId, people)).map(r => [r.donorId, r]));
-  const batchId = newId("nfb");
-  const touched = [];
-  let n = 0;
-  await withTransaction(async (client) => {
-    for (const d of people) {
-      const p = props.get(d.id);
-      if (!p) continue;
-      // FIX-59: a record already in a household keeps it, and the second
-      // person is made only when that household doesn't already hold them
-      let hh = d.household_id || null, madeHh = null, other = null;
-      const twin = hh ? (await queryTx(client, "SELECT id FROM donors WHERE org_id=? AND household_id=? AND id<>? AND deleted_at IS NULL AND lower(name)=lower(?) LIMIT 1",
-        [orgId, hh, d.id, p.people[1]]))[0] : null;
-      if (!hh) {
-        hh = madeHh = newId("hh");
-        await runTx(client, "INSERT INTO households (id, org_id, name, primary_donor_id, created_by, created_by_name) VALUES (?,?,?,?,?,?)", [hh, orgId, p.after.slice(0, 200), d.id, me.id, me.name]);
-      }
-      if (!twin) {
-        other = "d_" + uuid().replace(/-/g, "").slice(0, 16);
-        await runTx(client, `INSERT INTO donors (id, org_id, name, kind, address, address2, city, state, zip, stage, status, person_types, household_id, spouse_name, created_by, created_by_name)
-                             VALUES (?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?)`,
-          [other, orgId, p.people[1], d.kind || null, d.address || null, d.address2 || null, d.city || null, d.state || null, d.zip || null, d.stage || null, d.status || "active",
-           JSON.stringify(typeof d.person_types === "string" ? JSON.parse(d.person_types) : (d.person_types || [])), hh, p.people[0], me.id, me.name]);
-      }
-      await runTx(client, "UPDATE donors SET name=?, spouse_name=?, household_id=?, updated_at=NOW() WHERE id=? AND org_id=?", [p.people[0], p.people[1], hh, d.id, orgId]);
-      await runTx(client, `INSERT INTO name_fixes (id, org_id, batch_id, kind, donor_id, before_name, before_spouse_name, before_household_id, after_name, created_donor_id, created_household_id, created_by, created_by_name)
-                           VALUES (?,?,?,'comma_couple',?,?,?,?,?,?,?,?,?)`,
-        [newId("nf"), orgId, batchId, d.id, d.name, d.spouse_name || null, d.household_id || null, p.people[0], other, madeHh, me.id, me.name]);
-      touched.push(d.id, ...(other ? [other] : []));
-      n++;
-    }
-  });
+  const batchId = newId("nfb"), told = await dismissedKeys(orgId, "couple");   // asked first: the save below holds one connection
+  const { applied: n, touched } = await withTransaction(client => SPLIT.split(client, { orgId, ids, me, batchId, couplesIn: people => coupleRows(orgId, people, told) }));
   if (touched.length) await require("../server/effects/afterChange").afterChange(orgId, touched, { door: "data_health_couples" }).catch(e => console.error("[data-health] couples after change:", e.message));
-  res.status(201).json({ applied: n, batchId, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} now two people in one household.` });
+  res.status(201).json({ applied: n, batchId: n ? batchId : null, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} now two people in one household.` });
 }));
-// One Undo for a batch of name fixes, whichever kind: a couple's second person
-// and household go, a name with a note gets its name and Notes back.
+// One Undo for a batch of name fixes, whichever kind. FIX-179: it leaves alone what has changed since (nameFixUndo.js).
 async function undoNameFixes(orgId, batchId, kinds, door) {
-  const rows = await query("SELECT * FROM name_fixes WHERE org_id=? AND batch_id=? AND kind = ANY(?) AND undone_at IS NULL", [orgId, batchId, kinds]);
-  if (!rows.length) return null;
-  const touched = [];
-  await withTransaction(async (client) => {
-    for (const r of rows) {
-      if (r.kind === "name_notes") {
-        await runTx(client, "UPDATE donors SET name=?, notes=?, updated_at=NOW() WHERE id=? AND org_id=?", [r.before_name, r.before_notes, r.donor_id, orgId]);
-      } else if (r.kind === "name_case") {   // DATA-1: only the name was written
-        await runTx(client, "UPDATE donors SET name=?, updated_at=NOW() WHERE id=? AND org_id=?", [r.before_name, r.donor_id, orgId]);
-      } else {
-        await runTx(client, "UPDATE donors SET name=?, spouse_name=?, household_id=?, updated_at=NOW() WHERE id=? AND org_id=?",
-          [r.before_name, r.before_spouse_name, r.before_household_id, r.donor_id, orgId]);
-        // the person the fix made goes, with what the after-change step wrote about them
-        if (r.created_donor_id) {
-          for (const t of ["donor_scores", "donor_drift", "donor_rhythm"]) await runTx(client, `DELETE FROM ${t} WHERE org_id=? AND donor_id=?`, [orgId, r.created_donor_id]).catch(() => {});
-          await runTx(client, "DELETE FROM donors WHERE id=? AND org_id=?", [r.created_donor_id, orgId]);
-        }
-        if (r.created_household_id) await runTx(client, "DELETE FROM households WHERE id=? AND org_id=?", [r.created_household_id, orgId]);
-      }
-      await runTx(client, "UPDATE name_fixes SET undone_at=NOW() WHERE id=? AND org_id=?", [r.id, orgId]);
-      touched.push(r.donor_id);
-    }
-  });
-  await require("../server/effects/afterChange").afterChange(orgId, touched, { door }).catch(() => {});
-  return { undone: rows.length, sentence: `Undone. ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "name is" : "names are"} back as they were.` };
+  const out = await withTransaction(client => NAME_UNDO.undo(client, orgId, batchId, kinds, { refs: MERGE_REFS, refMatch }));
+  if (out && out.undone) await require("../server/effects/afterChange").afterChange(orgId, out.donorIds, { door }).catch(() => {});
+  return out;
 }
 app.post("/data-health/couples/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const out = await undoNameFixes(req.user.orgId, String(req.body?.batchId || ""), ["comma_couple"], "data_health_couples_undo");
@@ -1158,7 +1135,8 @@ app.post("/data-health/names/apply", requireAuth, checkWriteAccess, wrap(async (
   const batchId = newId("nfb");
   const touched = [];
   await withTransaction(async (client) => {
-    for (const d of people) {
+    const here = await require("../server/erasure/refused").stillHere(client, orgId, people.map(d => d.id));   // FIX-283
+    for (const d of people.filter(x => here.has(x.id))) {
       const p = props.get(d.id);
       if (!p) continue;
       const add = p.notes.length ? `From the name "${d.name}": ${p.notes.join("; ")}` : null;
@@ -1172,7 +1150,7 @@ app.post("/data-health/names/apply", requireAuth, checkWriteAccess, wrap(async (
   });
   if (touched.length) await require("../server/effects/afterChange").afterChange(orgId, touched, { door: "data_health_names" }).catch(e => console.error("[data-health] names after change:", e.message));
   const n = touched.length;
-  res.status(201).json({ applied: n, batchId, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} cleaned; any note in ${n === 1 ? "it" : "them"} is in the person's Notes.` });
+  res.status(201).json({ applied: n, batchId: n ? batchId : null, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} cleaned; any note in ${n === 1 ? "it" : "them"} is in the person's Notes.` });
 }));
 app.post("/data-health/names/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const out = await undoNameFixes(req.user.orgId, String(req.body?.batchId || ""), ["name_notes"], "data_health_names_undo");
@@ -1236,7 +1214,7 @@ app.post("/data-health/businesses/link", requireAuth, checkWriteAccess, wrap(asy
   const id = newId("drel");
   await run("INSERT INTO donor_relationships (id, org_id, donor_id_a, donor_id_b, relationship_type, notes, created_by, created_by_name) VALUES (?,?,?,?,?,?,?,?)",
     [id, orgId, p.id, o.id, "owner", "Linked from Data health: people and their businesses", me.id, me.name]);
-  await require("../server/effects/afterChange").afterChange(orgId, [p.id, o.id], { door: "relationship", recalc: false }).catch(e => console.error("[polish-4] link:", e.message));
+  await require("../server/effects/afterChange").afterChange(orgId, [p.id, o.id], { door: "relationship", recalc: false, starts: false }).catch(e => console.error("[polish-4] link:", e.message));
   res.status(201).json({ id, sentence: `${p.name} now gives through ${o.name}. A gift from either keeps both off Lapsed.` });
 }));
 app.post("/data-health/businesses/dismiss", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -1285,7 +1263,8 @@ app.post("/data-health/event-pairs/answer", requireAuth, checkWriteAccess, wrap(
 app.post("/data-health/pairs/undismiss", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { a, b } = req.body || {};
   if (!a || !b || a === b) return res.status(400).json({ error: "Two different people are needed." });
-  const r = await run("DELETE FROM data_health_dismissals WHERE org_id=? AND kind IN ('pair','pair_gift') AND key=?", [req.user.orgId, DH.pairKey(String(a), String(b))]);   // FIX-75: and its gift answer
+  const r = await run("DELETE FROM data_health_dismissals WHERE org_id=? AND kind IN ('pair','pair_gift') AND key = ANY(?::text[])",   // FIX-75: and its gift answer. FIX-307: and the answer that came with a merge
+    [req.user.orgId, await ANSWERED.answersFor(query, req.user.orgId, ["pair", "pair_gift"], String(a), String(b))]);
   if (!r.changes) return res.status(404).json({ error: "Nothing to undo." });
   res.json({ ok: true });
 }));
@@ -1315,32 +1294,24 @@ app.post("/data-health/pledge-dates/apply", requireAuth, checkWriteAccess, wrap(
         await runTx(client, `INSERT INTO pledge_date_fixes (id, org_id, batch_id, pledge_id, installment_id, before_due, after_due, created_by, created_by_name)
                              VALUES (?,?,?,?,?,?,?,?,?)`, [newId("pdx"), orgId, batchId, p.pledgeId, i.id, i.before, i.after, me.id, me.name]);
       }
-      if (p.pledgeDueAfter !== p.pledgeDueBefore) {
-        await runTx(client, "UPDATE pledges SET due_date=?, updated_at=NOW() WHERE id=? AND org_id=?", [p.pledgeDueAfter, p.pledgeId, orgId]);
-        await runTx(client, `INSERT INTO pledge_date_fixes (id, org_id, batch_id, pledge_id, installment_id, before_due, after_due, created_by, created_by_name)
-                             VALUES (?,?,?,?,NULL,?,?,?,?)`, [newId("pdx"), orgId, batchId, p.pledgeId, p.pledgeDueBefore, p.pledgeDueAfter, me.id, me.name]);
-      }
+      if (p.pledgeDueAfter !== p.pledgeDueBefore) await runTx(client, "UPDATE pledges SET due_date=?, updated_at=NOW() WHERE id=? AND org_id=?", [p.pledgeDueAfter, p.pledgeId, orgId]);
+      // FIX-291: kept when it stays too, so Undo sees a later change to it and leaves the pledge whole.
+      await runTx(client, `INSERT INTO pledge_date_fixes (id, org_id, batch_id, pledge_id, installment_id, before_due, after_due, created_by, created_by_name)
+                           VALUES (?,?,?,?,NULL,?,?,?,?)`, [newId("pdx"), orgId, batchId, p.pledgeId, p.pledgeDueBefore, p.pledgeDueAfter, me.id, me.name]);
       touched.add(p.donorId); n++;
     }
   }));
   if (touched.size) await require("../server/effects/afterChange").afterChange(orgId, [...touched], { door: "data_health_pledge_dates" }).catch(e => console.error("[data-health] pledge dates after change:", e.message));
   res.status(201).json({ applied: n, batchId: n ? batchId : null, sentence: `${pledgeWord(n)} ${n === 1 ? "its" : "their"} first installment on Dec 31 of the event's year now.` });
 }));
+// FIX-291: a date somebody changed since stays, and one that would bring on reminder emails asks first (server/pledges/healthDates.js).
 app.post("/data-health/pledge-dates/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, batchId = String(req.body?.batchId || "");
-  const rows = await query("SELECT * FROM pledge_date_fixes WHERE org_id=? AND batch_id=? AND undone_at IS NULL", [orgId, batchId]);
-  if (!rows.length) return res.status(404).json({ error: "Nothing to undo." });
-  const pledgeIds = [...new Set(rows.map(r => r.pledge_id))];
-  await withTransaction(async (client) => {
-    for (const r of rows) {
-      if (r.installment_id) await runTx(client, "UPDATE pledge_installments SET due_date=? WHERE id=? AND org_id=?", [r.before_due, r.installment_id, orgId]);
-      else await runTx(client, "UPDATE pledges SET due_date=?, updated_at=NOW() WHERE id=? AND org_id=?", [r.before_due, r.pledge_id, orgId]);
-    }
-    await runTx(client, "UPDATE pledge_date_fixes SET undone_at=NOW() WHERE org_id=? AND batch_id=?", [orgId, batchId]);
-  });
-  const donors = (await query("SELECT DISTINCT donor_id FROM pledges WHERE org_id=? AND id = ANY(?)", [orgId, pledgeIds])).map(r => r.donor_id);
-  await require("../server/effects/afterChange").afterChange(orgId, donors, { door: "data_health_pledge_dates_undo" }).catch(() => {});
-  res.json({ undone: pledgeIds.length, sentence: `Undone. ${pledgeIds.length.toLocaleString("en-US")} ${pledgeIds.length === 1 ? "pledge is" : "pledges are"} back as ${pledgeIds.length === 1 ? "it was" : "they were"}.` });
+  const out = await withAdvisoryLock(`pledge-dates:${orgId}`, () => require("../server/core/pledgeDateFixes").undo(orgId, batchId, req.body?.confirm === true));
+  if (!out) return res.status(404).json({ error: "Nothing to undo." });
+  if (out.ask) return res.status(409).json({ error: "confirm_reminders", code: "confirm_reminders", sentence: out.ask, donors: out.donors, reminders: out.reminders });
+  if (out.undone) await require("../server/effects/afterChange").afterChange(orgId, out.donorIds, { door: "data_health_pledge_dates_undo" }).catch(e => console.error("[data-health] pledge dates undo after change:", e.message));
+  res.json({ undone: out.undone, left: out.left, sentence: out.sentence });
 }));
 
 // ── Emails ─────────────────────────────────────────────────────────────────
@@ -1486,7 +1457,7 @@ require("../server/atlas/sameName").readPairsWith(async orgId =>   // ATLAS-26: 
   (await pairsAndFamilies(orgId, await livePeople(orgId), { sure: true })).pairs.filter(p => p.confidence === "high"));   // one that only shares a name may be two people
 module.exports.afterImport = afterImport;
 module.exports.recheckSoon = recheckSoon;
-module.exports.recheckPending = orgId => (rechecks.has(orgId) || rechecking.has(orgId) ? 1 : 0);
+module.exports.recheckPending = async orgId => (await query("SELECT COUNT(*)::int AS n FROM job_queue WHERE org_id=? AND name=? AND status IN ('waiting','running')", [orgId, RECHECK]))[0].n;
 module.exports.runDataHealth = runDataHealth;
 module.exports.mergePeople = mergePeople;
 module.exports.undoMergeIn = undoMergeIn;   // HOUSEHOLD-1: split a merged couple back into a household

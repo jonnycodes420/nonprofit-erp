@@ -18,6 +18,8 @@ import { T, Modal } from "./shared";
 // and Finance's dialogs (1000), so "Is this amount right?" was asked where nobody could see it, and nothing was saved.
 // Above every sheet and panel (the Ask and Why panels are 1200); only the corner toasts (9999) sit higher.
 export const CONFIRM_Z = 5000;
+// FIX-246: where "no" is an answer of its own ("It's the same, don't save"), closing the question isn't one: `dismiss: null`.
+const closed = q => ("dismiss" in q ? q.dismiss : false);
 let show = null;
 let mounted = false;
 const waiting = [];
@@ -26,7 +28,7 @@ function ConfirmHost() {
   const [q, setQ] = useState(null);
   useEffect(() => {
     // A second ask while one is open answers the first with "no".
-    show = o => setQ(prev => { if (prev) prev.resolve(false); return o; });
+    show = o => setQ(prev => { if (prev) prev.resolve(closed(prev)); return o; });
     if (waiting.length) show(waiting.shift());
     return () => { show = null; };
   }, []);
@@ -34,7 +36,7 @@ function ConfirmHost() {
   const done = v => { setQ(null); q.resolve(v); };
   const btn = { font: "inherit", borderRadius: 10, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
   return (
-    <Modal onClose={() => done(false)} title={q.title || "Are you sure?"} width={440} zIndex={CONFIRM_Z}
+    <Modal onClose={() => done(closed(q))} title={q.title || "Are you sure?"} width={440} zIndex={CONFIRM_Z} overlayStyle={{ fontFamily: "var(--font-sans)" }}
       footer={<>
         <button type="button" data-testid="confirm-no" onClick={() => done(false)}
           style={{ ...btn, background: T.white, color: T.ink, border: "1px solid " + T.ink }}>{q.no || "Cancel"}</button>
@@ -46,6 +48,8 @@ function ConfirmHost() {
           style={{ ...btn, background: q.danger ? T.terracotta : T.green, color: T.onFill, border: "none" }}>{q.yes || "Confirm"}</button>}
       </>}>
       {q.body && <div style={{ fontSize: 14, lineHeight: 1.6, color: T.ink, whiteSpace: "pre-line" }}>{q.body}</div>}
+      {/* FIX-322: `note`, what a yes also does, in its own gold box */}
+      {q.note && <div data-testid="confirm-note" style={{ marginTop: 14, background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 10, padding: "10px 14px", fontSize: 13.5, lineHeight: 1.6, color: T.ink, whiteSpace: "pre-line" }}>{q.note}</div>}
     </Modal>
   );
 }

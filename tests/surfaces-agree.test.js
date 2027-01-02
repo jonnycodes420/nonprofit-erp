@@ -159,6 +159,31 @@ async function main() {
   await agrees("B: every surface agrees", ORG_B, tokB);
   await janFirst();
   await blindSpots();
+  await onlyARefund();
+}
+
+// ── ORG E: THE YEAR'S ONLY MONEY IS A REFUND ───────────────────────────────
+// On New Year's Eve at 7 PM in New York an org on UTC is in its new year, and money given back that evening is all the
+// new year holds: connect5-every-source went red there, and so would every merge until somebody gave. Planted on any
+// day: Noor and Ola (one household) gave on Dec 31 of last year, and $20 of Noor's came back on Jan 1. This year is
+// -$20 on every screen, and Ask and Atlas say it with its minus.
+// HOW IT GOES RED: the check that read "$20" out of "-$20", and one that asked Top donors for a refund's minus (FIX-211 settles what that list says).
+async function onlyARefund() {
+  const Y = orgTime.parseCivil(civilToday()).y, ORG_E = "org_hs1se_" + STAMP, tok = await freshOrg(ORG_E);
+  await q(`UPDATE orgs SET vocabulary_json=$2 WHERE id=$1`, [ORG_E, JSON.stringify({ fiscal_year_start_month: 1 })]);
+  const r = await api("POST", "/donors/import-combined", tok, { donors: [{ name: "Noor Backward", email: "noor@hs1.test" }, { name: "Ola Backward", email: "ola@hs1.test" }],
+    gifts: [{ donorIndex: 0, amount: 50, date: `${Y - 1}-12-31` }, { donorIndex: 1, amount: 30, date: `${Y - 1}-12-31` }] });
+  const [noor] = await q(`SELECT g.id, g.donor_id FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND d.name='Noor Backward'`, [ORG_E]);
+  const [ola] = await q(`SELECT id FROM donors WHERE org_id=$1 AND name='Ola Backward'`, [ORG_E]);
+  const hh = await api("POST", "/households", tok, { memberIds: [noor.donor_id, ola.id], primaryDonorId: noor.donor_id });
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) VALUES ($1,$2,$3,-20,$4,'refund',$5,'system:test','test')`,
+    ["g_hs1e_" + STAMP, ORG_E, noor.donor_id, `${Y}-01-01`, noor.id]);
+  ok("E: two gifts last year, one household, $20 given back on Jan 1", r.status === 200 && hh.status === 201, [r.status, hh.status]);
+  const f = (await agrees("E: every surface agrees when a refund is the year's only money", ORG_E, tok)).facts;
+  const fact = re => Object.entries(f).find(([k]) => re.test(k))?.[1] || {};
+  const said = fact(/^money raised in calendar year/), year = f["giving this year so far"] || {};
+  ok("E: Atlas, asked for the year, says -$20, and so does this year on every screen that says it", Object.keys(said).length === 2 && Object.values(said).every(v => v === -2000)
+     && Object.keys(year).length >= 3 && Object.values(year).every(v => v === -2000), { said, year });
 }
 
 // ── ORG D: TRUTH-1, THE FOUR BLIND SPOTS ───────────────────────────────────
@@ -356,7 +381,9 @@ async function janFirst() {
   const ahead = Object.entries(f.facts).find(([k]) => /^ahead of or behind/.test(k))?.[1] || {};
   ok("C: Home, Fundraising and the Board all count the Jan 1 gift this year", Object.keys(thisYear).length >= 3
      && Object.values(thisYear).every(v => v === 30000), thisYear);
-  ok("C: and last year's Jan 1 in the same days last year", Object.keys(ahead).length >= 2 && Object.values(ahead).every(v => v === 19300), ahead);
+  // Last year's same days hold its Jan 1 gifts ($107). On this year's Dec 31 they hold its Dec 31 gift ($50) as well.
+  const lastSoFar = 10700 + (civilToday().slice(5) === "12-31" ? 5000 : 0);
+  ok("C: and last year's Jan 1 in the same days last year", Object.keys(ahead).length >= 2 && Object.values(ahead).every(v => v === 30000 - lastSoFar), { ahead, lastSoFar });
   const prof = await get(`/donors/${(await q(`SELECT id FROM donors WHERE org_id=$1 AND name='Pia January'`, [ORG_C]))[0].id}`);
   ok("C: the profile's first and last gift are Jan 1", String(prof.first_gift_date).slice(0, 10) === `${P}-01-01` && String(prof.last_gift_date).slice(0, 10) === `${Y}-01-01`,
      [prof.first_gift_date, prof.last_gift_date]);

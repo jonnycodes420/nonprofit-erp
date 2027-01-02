@@ -20,7 +20,7 @@
 //
 // Pure: no DB, no network, no clock, no JSX.
 
-import { greetingName } from "./greeting.js";
+import { greetingName, nameIsAddress } from "./greeting.js";
 import { tributeKind } from "./tributeWords.js";
 
 const toCents = v => Math.round(Number(v) * 100);
@@ -54,18 +54,18 @@ export const ACK_MERGE_KEYS = ACK_MERGE_FIELDS.map(f => f.key);
 // letter unfinished — a gift with no tribute simply has none.
 const MAY_BE_EMPTY = new Set(["tribute", "signer_title"]);
 
-// LETTERS-1: what one gift may be deducted for. The stored deductible part
-// (never more than the gift), else the amount less what was received; never
-// below zero. The receipt's rule (statementTotals.js), in integer cents.
-// NUMBERS-9 item 2: on the server each gift arrives with `deductibleCents` already computed by the
-// one rule (shared/numbers/deductible.js, the year-end statement's and the receipt's); it is read
-// as it is. The fallback below is that same rule, for a caller that has not computed it.
+// NUMBERS-9 item 2, FIX-180: what one gift may be deducted for is worked out in one place, on the server
+// (shared/numbers/deductible.js, the year-end statement's and the receipt's too), and arrives with the gift. There is no
+// second sum here: one that didn't know where the money came from would call an IRA's gift deductible again.
 export function deductibleCents(g) {
   if (g && Number.isInteger(g.deductibleCents)) return g.deductibleCents;
-  const amt = toCents(g.amount), val = toCents(g.qpqValue || 0);
-  if (g.deductible != null && g.deductible !== "") return Math.max(0, Math.min(toCents(g.deductible), amt));
-  return Math.max(0, amt - val);
+  throw new Error("ackLetter: a gift arrived without its deductibleCents (shared/numbers/deductible.js works it out)");
 }
+// FIX-301: a gift of property says what was given (`given`, server/receipts/receiptParts.js givenWords) and never a figure for
+// it, so no sum here counts it. `given` is null for money.
+const isMoney = g => g.given == null;
+const giftWords = g => (isMoney(g) ? formatCents(toCents(g.amount)) : g.given);
+const listed = w => (w.length < 3 ? w.join(" and ") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`);
 const oneOf = vals => { const u = [...new Set(vals.filter(Boolean))]; return u.length === 1 ? u[0] : ""; };
 
 export const DEFAULT_ACK_TEMPLATE = [
@@ -122,7 +122,7 @@ export function lastNameOf(name) {
 
 export function firstNameOf(name) {
   const n = String(name || "").trim();
-  if (!n) return "";
+  if (!n || nameIsAddress(n)) return "";   // FIX-212: an email address is nobody's first name
   return n.split(/\s+/)[0];
 }
 
@@ -130,7 +130,7 @@ export function firstNameOf(name) {
 // batch, oldest first.
 export function letterFields({ donor, gifts, org, today = "" }) {
   const list = (gifts || []).slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
-  const totalCents = list.reduce((t, g) => t + toCents(g.amount), 0);
+  const cash = list.filter(isMoney), totalCents = cash.reduce((t, g) => t + toCents(g.amount), 0);
   const one = list.length === 1 ? list[0] : null;
   // HARDEN-1: a gift with no date (IMPORT-4) has no day to name. Rule 2: the
   // date is then empty, so a letter that says "received on" is not printed
@@ -148,14 +148,14 @@ export function letterFields({ donor, gifts, org, today = "" }) {
     salutation: greetingName({ ...donor, kind: isOrg ? "organisation" : donor.kind }),
     first: isOrg ? "" : firstNameOf(donor.name),
     name: donor.name || "",
-    gift_amount: list.length ? formatCents(totalCents) : "",
+    gift_amount: listed([...(cash.length ? [formatCents(totalCents)] : []), ...list.filter(g => !isMoney(g)).map(giftWords)]),
     gift_date: undated ? ""
       : one ? formatLetterDate(one.date)
       : list.length === 2 ? `${formatLetterDate(list[0].date)} and ${formatLetterDate(list[1].date)}`
       : list.length > 2 ? `${list.length} dates between ${formatLetterDate(list[0].date)} and ${formatLetterDate(list[list.length - 1].date)}` : "",
     gift_word: list.length > 1 ? "gifts" : "gift",
-    gift_list: list.map(g => `${formatLetterDate(g.date) || "No date"}  ${formatCents(toCents(g.amount))}${g.fund ? `  (${g.fund})` : ""}`).join("\n"),
-    fund: funds.length === 1 ? funds[0] : "",
+    gift_list: list.map(g => `${formatLetterDate(g.date) || "No date"}  ${giftWords(g)}${g.fund ? `  (${g.fund})` : ""}`).join("\n"),
+    fund: funds.length === 1 && list.every(g => g.fund) ? funds[0] : "",   // FIX-236: only when every gift went to it
     tribute,
     org_name: org.name || "",
     signer: org.signer || "",
@@ -165,12 +165,13 @@ export function letterFields({ donor, gifts, org, today = "" }) {
     last_name: isOrg ? "" : lastNameOf(donor.name),
     event_name: oneOf(list.map(g => g.event)),
     campaign_name: oneOf(list.map(g => g.campaign)),
-    deductible_amount: list.length ? formatCents(list.reduce((t, g) => t + deductibleCents(g), 0)) : "",
+    deductible_amount: cash.length ? formatCents(cash.reduce((t, g) => t + deductibleCents(g), 0)) : "",
     address_block: (addressLines(donor) || []).join("\n"),
     today: today ? formatLetterDate(today) : "",
     _totalCents: totalCents,
     _undated: undated,
     _goodsServices: goodsServicesLines(list),
+    _elsewhere: one && one.elsewhere ? notCounted("This gift", one) : "",
   };
 }
 
@@ -182,20 +183,32 @@ export function letterFields({ donor, gifts, org, today = "" }) {
 // NUMBERS-9 item 2 (W-1126-Donors-T3): a letter that covers more than one gift names each gift it
 // covers and ends with the deductible across all of them, so the one figure a donor reads off it is
 // their total, never a single gift's disclosure ($310) beside a $600 letter whose total is $410.
+// FIX-180: `elsewhere` is where the money came from ("came straight from an IRA") when its tax receipt is somebody else's
+// to give, and such a gift says that in place of a deductible amount.
+const notCounted = (what, g) => `${what} ${g.elsewhere}, so we haven't counted it as tax-deductible.`;
 export function goodsServicesLines(gifts) {
-  const list = gifts || [];
+  const list = gifts || [], cash = list.filter(isMoney), own = list.find(g => !isMoney(g));
+  // FIX-301: what a gift of property says after its name: what was received for it, and that part of it went back
+  const got = g => (toCents(g.qpqValue || 0) > 0 ? ` You received goods or services valued at ${formatCents(toCents(g.qpqValue))}.` : "");
+  const back = g => (g.partReturned ? " Part of it was returned." : "");
   const qs = list.filter(g => toCents(g.qpqValue || 0) > 0);
   if (list.length <= 1) {
-    return qs.map(g => `You received goods or services valued at ${formatCents(toCents(g.qpqValue))}; the deductible amount is ${formatCents(deductibleCents(g))}.`).join("\n");
+    if (own) return [`${back(own)}${got(own)}`.trim(), got(own) && own.noValue].filter(Boolean).join("\n");
+    return qs.map(g => g.elsewhere ? `You received goods or services valued at ${formatCents(toCents(g.qpqValue))}. ${notCounted("This gift", g)}`
+      : `You received goods or services valued at ${formatCents(toCents(g.qpqValue))}; the deductible amount is ${formatCents(deductibleCents(g))}.`).join("\n");
   }
   const lines = list.map(g => {
     const val = toCents(g.qpqValue || 0);
     const day = formatLetterDate(g.date) || "No date";
+    if (!isMoney(g)) return `${day}: your gift of ${g.given}.${back(g)}${got(g)}`;
+    if (g.elsewhere) return `${notCounted(`${day}: your gift of ${formatCents(toCents(g.amount))}, which`, g)}${val > 0 ? ` You received goods or services valued at ${formatCents(val)}.` : ""}`;
     return val > 0
       ? `${day}: your gift of ${formatCents(toCents(g.amount))}. You received goods or services valued at ${formatCents(val)}; the deductible amount is ${formatCents(deductibleCents(g))}.`
       : `${day}: your gift of ${formatCents(toCents(g.amount))}, all of it deductible: ${formatCents(deductibleCents(g))}.`;
   });
-  const total = list.reduce((t, g) => t + toCents(g.amount), 0), ded = list.reduce((t, g) => t + deductibleCents(g), 0);
+  const total = cash.reduce((t, g) => t + toCents(g.amount), 0), ded = cash.reduce((t, g) => t + deductibleCents(g), 0);
+  if (own) return [`This letter covers your ${list.length} gifts:`, ...lines,
+    ...(cash.length ? [`In money you gave ${formatCents(total)}, and the deductible amount of that is ${formatCents(ded)}.`] : []), own.noValue].join("\n");
   return [`This letter covers your ${list.length} gifts:`, ...lines,
     `In all you gave ${formatCents(total)}, and the deductible amount of these ${list.length} gifts is ${formatCents(ded)}.`].join("\n");
 }

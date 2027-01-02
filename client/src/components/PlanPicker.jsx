@@ -15,8 +15,9 @@ const FIRST_TIERS = BANDS.map(b => ({ id: b.id, band: b.label, monthlyUsd: b.mon
 // included, priced on active donors, monthly or yearly. It used to render the
 // retired legacy prices. A trial cancelled inside its thirty days never
 // opens this: it gets "Keep Steward" on the plan it already chose (App.jsx).
-export default function PlanPicker({ open, onClose }) {
+export default function PlanPicker({ open, onClose, onReopened }) {
   const [loading, setLoading] = useState(null);
+  const [said, setSaid] = useState(null);   // FIX-214: why no page was opened, and where to pay
   const [interval, setInterval] = useState("monthly");
   // The server's list (shared/pricing.js, served), with the record sentence.
   const [tiers, setTiers] = useState(FIRST_TIERS);
@@ -32,7 +33,7 @@ export default function PlanPicker({ open, onClose }) {
   if (!open) return null;
 
   async function selectPlan(planId) {
-    setLoading(planId);
+    setLoading(planId); setSaid(null);
     try {
       const r = await apiFetch("/billing/create-checkout", {
         method: "POST",
@@ -40,7 +41,8 @@ export default function PlanPicker({ open, onClose }) {
       });
       window.location.href = r.url;
     } catch (e) {
-      alert(billingErrorMessage(e, "Something went wrong starting checkout. Please try again, or reach out if it keeps happening."));
+      setSaid({ text: billingErrorMessage(e, "Something went wrong starting checkout. Please try again, or reach out if it keeps happening."), payUrl: e?.payUrl, owed: e?.owed });
+      if (e?.reopened && onReopened) onReopened();
       setLoading(null);
     }
   }
@@ -74,6 +76,12 @@ export default function PlanPicker({ open, onClose }) {
           </div>
         </div>
 
+        {said && (
+          <div role="status" data-testid="plan-picker-said" ref={el => el && el.scrollIntoView({ block: "nearest" })} style={{ display:"flex",alignItems:"center",gap:16,flexWrap:"wrap",background:T.white,border:`1px solid ${T.bg3}`,borderLeft:`3px solid ${T.gold}`,borderRadius:10,padding:"14px 18px",margin:"0 0 20px",fontSize:14,color:T.ink,lineHeight:1.5 }}>
+            <span style={{ flex:"1 1 200px" }}>{said.text}</span>
+            {said.payUrl && <a data-testid="plan-picker-pay" href={said.payUrl} style={{ background:T.greenMid,color:T.onFill,borderRadius:8,padding:"9px 18px",fontSize:13,fontWeight:700,textDecoration:"none",whiteSpace:"nowrap" }}>Pay {said.owed}</a>}
+          </div>
+        )}
         <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))",gap:16 }}>
           {tiers.map(tier => {
             const planId = `${tier.id}_${interval}`;

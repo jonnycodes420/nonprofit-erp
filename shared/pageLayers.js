@@ -196,6 +196,23 @@ export const OTHER_SECTIONS = Object.freeze({
   ],
 });
 
+// FIX-299 · A PAGE'S OWN BLOCKS, IN A LOOK. A look draws its own sections and then the blocks she added, in one band.
+// What a look already draws from the block list is not drawn a second time: a volunteer page's header, first photo block,
+// shifts, sign-up and group sign-up, a membership page's levels. (The same list is in scripts/ops/fix299-blocks-count-readonly.js.)
+const LOOK_DRAWS = { volunteer: ["pageheader", "pagefooter", "shiftpicker", "volsignup", "groupsignup"], membership: ["pageheader", "pagefooter", "memberlevels"] };
+export function ownBlocks(kind, widgets) {
+  const ws = Array.isArray(widgets) ? widgets.filter(Boolean) : [], drawn = LOOK_DRAWS[kind];
+  if (!drawn) return ws;
+  const heroes = ws.filter(w => w.type === "hero"), lead = heroes.find(w => w.hidden !== true) || heroes[0];
+  return ws.filter(w => w !== lead && !drawn.includes(w.type));
+}
+// The section the band follows: the ask (and the story photo beside it), the later of the shifts and the sign-up, or Join.
+export function bandAfter(kind, order, look) {
+  if (kind === "volunteer") return order.indexOf("signup") > order.indexOf("shifts") ? "signup" : "shifts";
+  if (kind === "membership") return "join";
+  return look !== "editorial" && order[order.indexOf("ask") + 1] === "story" ? "story" : "ask";
+}
+
 // The tree a page shows in Layers, with its order and what is hidden applied.
 // kind: "give" | "volunteer" | "membership" | "event" | "hours" | "p2p"
 // page: { look, widgets, layers, labels }
@@ -218,6 +235,12 @@ export function layerTree(kind, page = {}) {
   const first = sections.filter(s => s.pin === "first").map(s => s.id);
   const last = sections.filter(s => s.pin === "last").map(s => s.id);
   order = [...first, ...order.filter(id => !last.includes(id) && !first.includes(id)), ...last];
+  // FIX-299: a page in a look draws its own blocks in one band (bandAfter), in the block list's order.
+  if (look && ["give", "volunteer", "membership"].includes(kind)) {
+    const blocks = blockSections("blocks", ownBlocks(kind, page.widgets), page.labels);
+    const at = order.indexOf(bandAfter(kind, order, look)) + 1;
+    sections = [...sections, ...blocks]; order.splice(at, 0, ...blocks.map(b => b.id));
+  }
   const byId = new Map(sections.map(s => [s.id, s]));
   return order.map(id => {
     const s = byId.get(id);

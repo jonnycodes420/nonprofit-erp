@@ -24,6 +24,7 @@
 
 const { query } = require("../../db");
 const { publicAppUrl } = require("../shared/publicUrl");
+const UNFILLED = require("../../shared/numbers/unfilled");   // FIX-277
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 // Server functions this module needs but cannot require (they live in
@@ -86,6 +87,7 @@ function formatDate(d) {
 }
 
 function splitName(name) {
+  if (require("../../shared/spokenName.cjs").nameIsAddress(name)) return { firstName: "", lastName: "" };   // FIX-212
   const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
   return { firstName: parts[0] || "", lastName: parts.slice(1).join(" ") };
 }
@@ -106,7 +108,7 @@ async function personFields(ctx, donor, { campaignName = "" } = {}) {
     // FIX-45: a joint record's first names, "Desmond and Ruth".
     first_name: firstName && donor ? (await import("../../shared/greeting.js")).firstNames({ ...donor, name: nameCase(donor.name) }) : firstName,
     // FIX-46: what "Dear {{donor_name}}" or "Dear {{first_name}}" says.
-    greeting: firstName && donor ? (await import("../../shared/greeting.js")).greetingName({ ...donor, name: nameCase(donor.name) }) : firstName,
+    greeting: donor && donor.name ? (await import("../../shared/greeting.js")).greetingName({ ...donor, name: nameCase(donor.name) }) : firstName,
     last_name: lastName,
     last_gift_amount: last ? formatMoney(last.amount) : "",
     last_gift_date: last ? formatDate(last.date) : "",
@@ -156,7 +158,7 @@ async function render(ctx, { blocks, subject, preheader, fields, mode = "send" }
     // so there is no html to send by mistake. Said here as problems.
     if (e && e.code === "EMAIL_NOT_READY") {
       const problems = blockingProblems(e.problems);
-      return { html: "", text: "", images: [], problems: problems.length ? problems : ["The email is not ready."], slot: B.FOOTER_SLOT };
+      return { html: "", text: "", images: [], problems: problems.length ? problems : ["The email is not ready."], unfilled: e.unfilled || [], slot: B.FOOTER_SLOT };
     }
     throw e;
   }
@@ -168,7 +170,7 @@ async function render(ctx, { blocks, subject, preheader, fields, mode = "send" }
   const slots = html.split(B.FOOTER_SLOT).length - 1;
   const problems = blockingProblems(out && out.problems);
   if (mode === "send" && slots !== 1) problems.push("The email has no place for the unsubscribe footer, so it cannot be sent.");
-  return { html, text: String((out && out.text) || ""), images, problems, slot: B.FOOTER_SLOT };
+  return { html, text: String((out && out.text) || ""), images, problems, unfilled: (out && out.unfilled) || [], slot: B.FOOTER_SLOT };
 }
 
 // The subject line, filled the way the renderer fills the body: a known field
@@ -207,19 +209,51 @@ function refusalSentence(problems) {
   return `This email cannot go out yet: ${first.replace(/\.$/, "")}${more}. Nothing was sent.`;
 }
 
-// Before a template campaign is sent, scheduled or approved: render it once
-// with sample fields. A problem that is in the blocks (a picture with no alt,
-// a field Steward does not fill) is in everybody's copy.
+// Before a campaign is sent, scheduled or approved, and before the first person: read it once with sample
+// fields. A problem that is in the blocks (a picture with no alt, a field Steward does not fill) is in
+// everybody's copy. FIX-277: a plain campaign is read too, and so is the version a person who has never
+// given gets, or half the people would have had the email by the time theirs was refused.
 async function campaignPreflight(campaign, orgId) {
-  if (!hasBlocks(campaign)) return { ok: true };
+  if (!hasBlocks(campaign)) return plainPreflight(campaign);
   const ctx = await orgRenderContext(orgId);
-  const r = await render(ctx, {
-    blocks: campaign.email_blocks, subject: campaign.subject, preheader: campaign.preheader,
-    fields: sampleFields(ctx, { name: "Margaret Chen", email: "margaret@example.com", campaignName: campaign.name }),
-    mode: "send",
-  });
-  if (r.problems.length) return { ok: false, problems: r.problems, message: refusalSentence(r.problems) };
-  return { ok: true };
+  const fields = sampleFields(ctx, { name: "Margaret Chen", email: "margaret@example.com", campaignName: campaign.name });
+  const problems = new Set(), unfilled = new Set();
+  for (const f of [fields, { ...fields, last_gift_amount: "", last_gift_date: "" }]) {
+    const r = await render(ctx, { blocks: campaign.email_blocks, subject: campaign.subject, preheader: campaign.preheader, fields: f, mode: "send" });
+    r.problems.forEach(p => problems.add(p)); r.unfilled.forEach(x => unfilled.add(x));
+  }
+  return answer([...problems], [...unfilled]);
+}
+// `unfilled`: the fields nobody filled, as she wrote them. Empty when only something else is wrong.
+const answer = (problems, unfilled) => (problems.length ? { ok: false, problems, unfilled, message: refusalSentence(problems) } : { ok: true, unfilled: [] });
+
+// FIX-277: the fields a plain campaign fills. The send (legacyCampaignBody) and the check below both fill with this, so a
+// field the send fills is never refused, and one it doesn't fill is never missed. Two steps, in this order: the name after
+// "Dear" or "Hi" ({{donor_name}}, {{full_name}} or {{name}}, shared/greeting.js), then the list, spelled exactly.
+const PLAIN_FIELDS = ["first_name", "last_name", "donor_name", "org_name", "gift_amount", "last_gift_amount", "total_giving", "year"];
+// `greeting` is the name to greet and `valueOf(field)` the words, both already escaped for where they go.
+async function plainFiller(greeting, valueOf) {
+  const { greetMerge } = await import("../../shared/greeting.js");
+  return words => PLAIN_FIELDS.reduce((s, f) => s.replaceAll(`{{${f}}}`, () => valueOf(f)), greetMerge(words, greeting));
+}
+
+// FIX-277: what a plain campaign would still show once its fields are filled. "Dear ," is left to the send gate, as before.
+async function plainPreflight(campaign) {
+  const { leftInEmail, NO_NAME } = require("../shared/emailLeft"), fill = await plainFiller("x", () => "x");   // the send's own
+  const left = new Set();
+  for (const w of [campaign.subject, campaign.body]) {
+    for (const raw of UNFILLED.unfilledAfter(w, fill)) left.add(raw);
+    for (const raw of await leftInEmail(fill(w || ""))) if (!NO_NAME.test(raw)) left.add(raw);
+  }
+  return answer([...left].map(raw => `${UNFILLED.wouldReach([raw])} Replace it with a field or take it out.`), [...left]);
+}
+
+// FIX-277: a draft whose time has gone. The send looked at it then, or would have: when words nobody filled are why it
+// can't go, opening it says so. Read from the campaign as it is, so taking the words out is all it takes.
+async function missedTime(campaign) {
+  if (campaign.status !== "draft" || !campaign.scheduled_at || new Date(campaign.scheduled_at) > new Date()) return null;
+  const { unfilled } = await campaignPreflight(campaign, campaign.org_id);
+  return unfilled.length ? `This didn't go out at its time. ${UNFILLED.wouldReach(unfilled)}` : null;
 }
 
 // A template, read for an org, never another's.
@@ -288,6 +322,7 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
   const name = String(req.body.name || t.name || "").replace(/\s+/g, " ").trim().slice(0, 200);
   if (!name) return res.status(400).json({ error: "Name required" });
   const who0 = actor(req);
+  const { withVersion } = require("../outreach/campaignVersion");   // FIX-164: without it the draft's first save would be unprotected
   // CAMPAIGN-2 item 4: "Start a campaign from this" pressed again (a second click, or Back and
   // press) opens the draft it already made, never a second one. Only a draft this person made
   // from this template in the last 30 minutes, still exactly as it was made, is the same draft.
@@ -298,7 +333,7 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
           AND email_blocks = ?::jsonb ORDER BY created_at DESC LIMIT 1`,
       [orgId, t.id, who0.id, name, t.subject || "", JSON.stringify({ mode: "all" }), JSON.stringify(toArray(t.blocks))]).catch(() => []);
     if (same && req.audit) { req.audit.entity("campaign", same.id, name); req.audit.action(`opened the draft already started from the template ${t.name}`); }
-    if (same) return res.status(200).json({ ...same, reused: true, sentence: `${name} is already a draft from this template, so Steward opened it. Nothing has been sent.` });
+    if (same) return res.status(200).json({ ...(await withVersion(same)), reused: true, sentence: `${name} is already a draft from this template, so Steward opened it. Nothing has been sent.` });
   }
   // FIX-125: a copy of a campaign goes to who the campaign went to, with her answer to "Does this email ask for money?".
   const segment = req.body.segment && typeof req.body.segment === "object" && !Array.isArray(req.body.segment) ? { ...req.body.segment } : { mode: "all" };
@@ -320,11 +355,11 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
      JSON.stringify(toArray(t.blocks)), t.id, JSON.stringify(segment), who.id, who.name]);
   if (req.audit) { req.audit.entity("campaign", id, name); req.audit.action(`started a campaign from the template ${t.name}`); }
   const [row] = await query("SELECT * FROM campaigns WHERE id=?", [id]);
-  return res.status(201).json({ ...row, sentence: `${name} is a draft, from the template ${t.name}. Nothing has been sent.` });
+  return res.status(201).json({ ...(await withVersion(row)), sentence: `${name} is a draft, from the template ${t.name}. Nothing has been sent.` });
 }
 
 module.exports = {
-  campaignFromTemplate,
+  campaignFromTemplate, PLAIN_FIELDS, plainFiller,
   configure, blocksMod, hasBlocks, orgRenderContext, personFields, sampleFields, giveLink,
-  render, withFooter, subjectFor, blockingProblems, refusalSentence, campaignPreflight, templateFor, templateTextFor, toArray, templateMergeGaps,
+  render, withFooter, subjectFor, blockingProblems, refusalSentence, campaignPreflight, missedTime, templateFor, templateTextFor, toArray, templateMergeGaps,
 };

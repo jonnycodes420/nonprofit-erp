@@ -121,7 +121,14 @@ function staticChecks() {
     { unknown: unknown.map(k => `${k} (${used.get(k)})`), loose });
   const unsent = TYPES.TYPES.filter(t => !t.kinds.some(k => used.has(k))).map(t => t.key);
   ok("§1 every email on the page is sent by some path (the page can't list one that never goes)", unsent.length === 0, unsent);
-  ok("§1 the sign-in link the donor asked for is the one exempt kind", Object.keys(TYPES.EXEMPT).join() === "express_link" && used.has("express_link"));
+  // FIX-199: Jonathan's "yes to both" (28 Dec 2026, 7:16 PM ET) made the link to Your page the second. No third without theirs.
+  ok("§1 the two sign-in links a donor asks for are the exempt kinds, by name", Object.keys(TYPES.EXEMPT).join() === "express_link,your_page_link" && [...require("../server/mail/sendGate").EXEMPT_KINDS].join() === "express_link,your_page_link"
+    && used.has("express_link") && used.has("your_page_link"));
+  // Nobody decides on Your page's link but the person asking and a person on staff: one sender, and two callers of it.
+  const you = src["routes/supporter.js"] || "", senders = files.filter(f => /(sendDonorLifecycleEmail|donorSendOpts|sendStaffWrittenEmail|_stewardKind)[^;\n]{0,200}your_page_link/.test(src[f]));
+  const calls = [...you.matchAll(/(async function )?\bissueAndSend\(/g)].filter(m => !m[1]).map(m => you.slice(0, m.index).match(/(async function \w+|app\.\w+\("[^"]+")(?![\s\S]*(async function \w+|app\.\w+\("[^"]+"))/)[1]);
+  ok("§1 only the person who asked, or a person on staff pressing it, sends the link to Your page", senders.join() === "routes/supporter.js" && (you.match(/sendDonorLifecycleEmail\("your_page_link"/g) || []).length === 1
+    && calls.join() === 'async function askForLink,app.post("/donors/:id/your-page-link"', { senders, calls });
   // The one write.
   const writers = files.filter(f => /(INSERT\s+INTO|UPDATE)\s+org_mail_types\b/i.test(src[f]));
   ok("§1 only routes/mailTypes.js writes an email's switch", writers.join() === "routes/mailTypes.js", writers);
@@ -188,7 +195,7 @@ function staticChecks() {
   // Every journey send is due in 3 days (the Going-out check moves them).
   await q(`UPDATE journey_sends SET send_on=$2 WHERE org_id=$1`, [ORG, addDays(today, 3)]);
   // A pledge for Abe, overdue: one reminder runs now.
-  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_by,created_by_name) VALUES ('pl_sg2_off',$1,$2,300,$3,'open',NOW() - INTERVAL '1 hour',${sys})`, [ORG, P.abe[0], addDays(today, -10)]);
+  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_at,created_by,created_by_name) VALUES ('pl_sg2_off',$1,$2,300,$3,'open',NOW() - INTERVAL '1 hour',NOW() - INTERVAL '40 days',${sys})`, [ORG, P.abe[0], addDays(today, -10)]);
   await api("POST", "/pledges/process-reminders", tok, {});
   // A journey run on a day that is due (moved forward, then put back).
   await q(`UPDATE journey_sends SET send_on=$2 WHERE org_id=$1`, [ORG, addDays(today, -1)]);
@@ -267,7 +274,7 @@ function staticChecks() {
   // ── §5 pledge reminders on, Only donors I choose ───────────────────────
   await q(`UPDATE pledges SET status='written_off' WHERE org_id=$1`, [ORG]);
   for (const k of ["fern", "abe", "nina"]) {
-    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_by,created_by_name) VALUES ($1,$2,$3,200,$4,'open',NOW() - INTERVAL '1 hour',${sys})`, ["pl_sg2_" + k, ORG, P[k][0], addDays(today, -5)]);
+    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_at,created_by,created_by_name) VALUES ($1,$2,$3,200,$4,'open',NOW() - INTERVAL '1 hour',NOW() - INTERVAL '40 days',${sys})`, ["pl_sg2_" + k, ORG, P[k][0], addDays(today, -5)]);
   }
   const pOn = await api("POST", "/mail-types/pledge_reminder", tok, { on: true, audience: "chosen", confirm: true });
   const before5 = captured.length;

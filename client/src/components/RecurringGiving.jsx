@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { createPortal } from "react-dom";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import { currentRole } from "../lib/viewOnly";
@@ -16,13 +17,10 @@ import { Figure, FigureContext } from "./Figure";
 import { countLabel, plural } from "../../../shared/countWords";
 import { fundLabel } from "../../../shared/giftWords.js";   // FEEL-1: one name for "no fund"
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { cancelPlan, notified, pressPlan as press } from "../lib/cancelPlan";   // FIX-161: one confirm and one cancel
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
 
-// FIX-15 Part 3 — "notified" only when the email provider took the message.
-const notified = (r, name) => (r && r.donorNotified === false
-  ? `The email to ${name} did not go, so tell them yourself.`
-  : `${name} has been emailed.`);
 
 // BUILD-57 Part 1 — the recurring-giving surface a development office manages
 // from. Two exports: RecurringView (the full Fundraising → Recurring page:
@@ -65,7 +63,7 @@ function StatusPill({ status }) {
 }
 
 // ── The movement summary: MRR, the waterfall, 12-month retention ───────────
-// Involuntary (card failure) and voluntary (donor chose) churn render as
+// Involuntary (card failure) and voluntary (stopped on purpose, whoever did it) churn render as
 // SEPARATE rows always — one is a technical problem you can fix, the other a
 // relationship problem you can't. Never collapse them.
 function MovementSummary({ movement, listSentence }) {
@@ -85,7 +83,7 @@ function MovementSummary({ movement, listSentence }) {
   };
   const net = w.net || 0;
   return (
-    <div style={{ background: T.bgCard, border: `1px solid ${T.bg3}`, borderRadius: 12, padding: "20px 22px", display: "grid", gridTemplateColumns: "minmax(180px,1fr) minmax(240px,1.4fr) minmax(200px,1fr)", gap: 28 }} className="rec-movement">
+    <div style={{ background: T.bgCard, border: `1px solid ${T.bg3}`, borderRadius: 12, padding: "20px 22px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 28 }} className="rec-movement">
       <div>
         {/* BUILD-97 Part 2 — the figure's own sentence, from the census. The
             line under it says how many sustainers it is made of, which is its
@@ -133,7 +131,7 @@ function MovementSummary({ movement, listSentence }) {
         {row("Downgraded", w.downgraded, "−", T.ink2)}
         {row("Paused", w.paused, "−", T.ink2)}
         {row("Lost to card failure", w.involuntaryChurn, "−", T.terraText)}
-        {row("Canceled by donor", w.voluntaryChurn, "−", T.ink2)}
+        {row("Canceled", w.voluntaryChurn, "−", T.ink2)}
         {w.inTrash?.sentence && <div data-testid="rec-change-trash" style={{ fontSize: 11.5, color: T.ink3, marginTop: 4 }}>{w.inTrash.sentence}</div>}
         <div style={{ display: "flex", justifyContent: "space-between", borderTop: `1px solid ${T.bg3}`, marginTop: 6, paddingTop: 6 }}>
           <span style={{ fontSize: 12.5, fontWeight: 800, color: T.ink }}>Net</span>
@@ -269,6 +267,28 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
     return () => clearTimeout(debounceRef.current);
   }, [search, isNew, donor]);
 
+  // FIX-290: may this person be asked? The server's own refusal, asked when they are picked and when a change is typed. A slow
+  // or failed answer holds nobody up: Send asks again, and refuses there as before.
+  const [refused, setRefused] = useState(null);
+  const askOf = isNew ? donor?.id : sub.donorId, askFor = `${askOf || ""}|${kind}`;
+  const proposed = kind === "amount" ? String(amount) : "", often = kind === "frequency" ? interval : "";
+  const marksRev = useLiveRev("recurring.propose", ["person"]);   // a mark put on or taken off while the box is open
+  useEffect(() => { setRefused(null); }, [askFor]);
+  useEffect(() => {
+    if (!askOf || kind === "card_update") return;
+    let live = true;
+    const t = setTimeout(() => {
+      const q = new URLSearchParams({ donorId: askOf, kind, ...(sub ? { subId: sub.id } : {}), ...(proposed ? { amount: proposed } : {}), ...(often ? { interval: often } : {}) });
+      apiFetch(`/recurring/proposals/check?${q}`).then(r => { if (live) setRefused(r.refused || null); }).catch(() => { if (live) setRefused(null); });
+    }, isNew ? 0 : 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [askOf, kind, proposed, often, isNew, sub, marksRev]);
+  const refusedLine = refused && (
+    <p data-testid="propose-marked" role="status" style={{ margin: "10px 0 0", fontSize: 12.5, lineHeight: 1.5, color: T.ink, background: T.white, border: `1px solid ${T.gold500}`, borderRadius: 8, padding: "8px 12px" }}>
+      <b>{refused.lead}</b> {refused.rest}
+    </p>
+  );
+
   const submit = () => {
     if (!amountsOk(amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr(null);
@@ -298,11 +318,11 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
         <>
           <label style={labelStyle}>Donor</label>
           {donor ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <><div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{donor.name}</span>
               <span style={{ fontSize: 12, color: T.ink3 }}>{donor.email || "no email on file"}</span>
               <button onClick={() => { setDonor(null); setSearch(""); }} style={{ ...quietBtnStyle, padding: "2px 6px", fontSize: 12 }}>Change</button>
-            </div>
+            </div>{refusedLine}</>
           ) : (
             <>
               <input style={inputStyle} placeholder="Search donors by name or email…" value={search} onChange={e => setSearch(e.target.value)} autoFocus />
@@ -311,7 +331,7 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
                   {results.map(d => (
                     <button key={d.id} onClick={() => setDonor(d)}
                       style={{ display: "block", width: "100%", textAlign: "left", background: T.bgCard, border: "none", borderBottom: `1px solid ${T.hair}`, padding: "8px 12px", fontSize: 13, color: T.ink2, cursor: "pointer" }}>
-                      {d.name} <span style={{ color: T.ink3, fontSize: 12 }}>{d.email || "no email"}</span>
+                      {d.name} <span style={{ color: T.ink3, fontSize: 12 }}>{d.email || "no email"}{d.do_not_solicit ? " · do not ask for money" : ""}</span>
                     </button>
                   ))}
                 </div>
@@ -345,12 +365,13 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
           </select>
         </>
       )}
+      {!isNew && refusedLine}
       {kind === "create" && funds.length > 0 && (
         <>
           <label style={labelStyle}>Fund designation (optional)</label>
           <select style={inputStyle} value={fundId} onChange={e => setFundId(e.target.value)}>
             <option value="">General, no designation</option>
-            {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {fundsToOffer(funds, fundId).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </>
       )}
@@ -362,7 +383,7 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
       {err && <p style={{ margin: "12px 0 0", fontSize: 12.5, color: T.terraText, background: T.terra100, border: `1px solid ${T.terra200}`, borderRadius: 8, padding: "8px 12px" }}>{err}</p>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
         <button onClick={onClose} style={quietBtnStyle}>Cancel</button>
-        <button onClick={submit} disabled={busy} style={{ ...primaryBtnStyle, opacity: busy ? 0.6 : 1 }}>{busy ? "Sending…" : "Send to donor"}</button>
+        <button onClick={submit} title={refused ? refused.lead : undefined} disabled={busy || !!refused} style={{ ...primaryBtnStyle, opacity: busy || refused ? 0.6 : 1 }}>{busy ? "Sending…" : "Send to donor"}</button>
       </div>
     </Modal>
   );
@@ -408,7 +429,7 @@ function FundModal({ sub, funds, onClose, onConfirm }) {
       <label style={labelStyle}>Fund</label>
       <select style={inputStyle} value={fundId} onChange={e => setFundId(e.target.value)}>
         <option value="">General, no designation</option>
-        {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+        {fundsToOffer(funds, fundId).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
       </select>
       {err && <p style={{ margin: "12px 0 0", fontSize: 12.5, color: T.terraText }}>{err}</p>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
@@ -700,7 +721,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
   useEffect(() => { load(); }, []);
   useLive("finance.recurring", ["gift", "person"], () => load());   // FRESH-3: a cancel, a payment or a new plan moves the roster
 
-  const say = msg => { setToast(msg); setTimeout(() => setToast(null), 4000); };
+  const say = (msg, ms = 4000) => { setToast(msg); setTimeout(() => setToast(now => (now === msg ? null : now)), ms); };
 
   // FIX-151: `canTell` on a row in the Trash is the server's word on whether Steward would email them about a change.
   const restore = sub => apiFetch(`/trash/people/restore-preview?ids=${encodeURIComponent(sub.donorId)}`, { cache: "no-store" })
@@ -708,6 +729,8 @@ export function RecurringView({ onNavigate, isReadOnly }) {
     .then(yes => yes && apiFetch("/trash/people/restore", { method: "POST", body: JSON.stringify({ ids: [sub.donorId] }) })
       .then(r => { say(r.sentence || "Restored."); load(); }))
     .catch(e => say(e?.body?.sentence || errorMessage(e, "Nobody was restored.")));
+
+  const refused = (e, fallback) => { say(errorMessage(e, fallback), 9000); load(); };
 
   const doAction = (key, sub) => {
     if (key === "restore") { restore(sub); return; }
@@ -717,21 +740,14 @@ export function RecurringView({ onNavigate, isReadOnly }) {
     if (key === "pause") { setModal({ type: "pause", sub }); return; }
     if (key === "fund") { setModal({ type: "fund", sub }); return; }
     if (key === "resume") {
-      apiFetch(`/recurring/subs/${sub.id}/resume`, { method: "POST", body: JSON.stringify({}) })
+      press(sub, "resume")
         .then(r => { say(`${sub.donorName}'s gift resumed. ${notified(r, sub.donorName)}`); load(); })
-        .catch(e => say(errorMessage(e, "Couldn't resume.")));
+        .catch(e => refused(e, "Couldn't resume."));
       return;
     }
     if (key === "cancel") {
-      const tell = !sub.trashLive || !!sub.canTell, named = !sub.trashLive || sub.canRestore;   // FIX-151: an erased person is never named
-      const after = !sub.trashLive ? "They won't be charged again, and they'll be notified."
-        : `They won't be charged again. ${tell ? "Steward will email them that it is canceled." : named && !sub.deceased ? "Steward won't email them, so tell them yourself." : "Nobody is emailed."}`;
-      askConfirm({ title: named ? `Cancel ${sub.donorName}'s recurring gift?` : "Cancel this recurring gift?", body: `${money(sub.amount)}${per(sub.interval)}. ${after}`, yes: "Cancel the gift", no: "Keep it", danger: true })
-        .then(ok => { if (!ok) return;
-          apiFetch(`/recurring/subs/${sub.id}/cancel`, { method: "POST", body: JSON.stringify({}) })
-            .then(r => { say(tell || r.donorNotified ? `Canceled. ${notified(r, sub.donorName)}` : "Canceled. Nobody was emailed."); load(); })
-            .catch(e => say(errorMessage(e, "Couldn't cancel.")));
-        });
+      cancelPlan({ ...sub, off: !!sub.trashLive, named: !sub.trashLive || sub.canRestore })   // FIX-151: an erased person is never named
+        .then(said => { if (said) { say(said); load(); } }, e => refused(e, "Couldn't cancel."));
       return;
     }
     if (key === "cardlink") {
@@ -886,7 +902,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
                     {/* HONEST-4 item 4: the card, and when and by whom (the bank or the donor) it was last updated */}
                     {s.cardLine && <div data-testid="rec-card-line" style={{ fontSize: 11.5, color: T.ink3, whiteSpace: "normal" }}>{s.cardLine.words}</div>}</td>
                   <td style={{ padding: "10px 10px" }} title={s.stateSentence || undefined}><StatusPill status={s.displayStatus} /></td>
-                  <td data-testid="rec-next" style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: "nowrap" }}>{s.displayStatus === "canceled" ? (s.canceledOn ? `Canceled ${fmtDate(s.canceledOn)}` : "Stopped") : s.displayStatus === "paused" ? "Paused" : s.displayStatus === "declined" ? "No charge: never started" : fmtDate(s.nextChargeAt)}</td>
+                  <td data-testid="rec-next" style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: s.stands ? "normal" : "nowrap" }}>{s.stands ? s.stands : s.displayStatus === "canceled" ? (s.canceledOn ? `Canceled ${fmtDate(s.canceledOn)}` : "Stopped") : s.displayStatus === "paused" ? "Paused" : s.displayStatus === "declined" ? "No charge: never started" : fmtDate(s.nextChargeAt)}</td>
                   <td style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: "nowrap" }}>{fmtDate(s.startedAt)}</td>
                   <td style={{ padding: "10px 10px", textAlign: "right", fontSize: 12.5, color: T.ink2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                     {s.chargedCount > 0 ? `${fmtFull(s.chargedTotal)} · ${s.chargedCount}` : "No gifts yet"}
@@ -912,8 +928,8 @@ export function RecurringView({ onNavigate, isReadOnly }) {
       {modal?.type === "pause" && (
         <PauseModal sub={modal.sub} onClose={() => setModal(null)}
           onConfirm={resumeAt =>
-            apiFetch(`/recurring/subs/${modal.sub.id}/pause`, { method: "POST", body: JSON.stringify({ resumeAt }) })
-              .then(r => { setModal(null); say(`Paused. ${notified(r, modal.sub.donorName)}`); load(); })} />
+            press(modal.sub, "pause", { resumeAt })
+              .then(r => { setModal(null); say(`Paused. ${notified(r, modal.sub.donorName)}`); load(); }, e => { load(); throw e; })} />
       )}
       {modal?.type === "fund" && (
         <FundModal sub={modal.sub} funds={funds} onClose={() => setModal(null)}

@@ -11,6 +11,7 @@ import {
   STATUS_ASIDE, METHOD_MAP, RECURRING_RE, ONCE_RE, MULTIYEAR_RE, ANNUAL_RE, QUARTERLY_RE, DATE_HDR_WORD, SAID_TWICE_ROLES,
 } from "./words.js";
 import { doNotHeader } from "../doNotWords.js";
+import { anonymousHeading } from "../anonymousWords.js";
 import { s, hnorm, isBlank, looksDate, yesNo, EMAIL_RE, PHONE_RE, ZIP_RE, STATE_RE } from "./cells.js";
 import { isOrgName } from "./names.js";
 import { dataRows } from "./tables.js";
@@ -93,7 +94,7 @@ export function mapColumns(table, opts = {}) {
     if (!h && labelsOnly(table, c)) { col.role = "ignore"; col.reason = "section labels and totals, not a column"; col.by = "rule"; cols.push(col); continue; }
     // FIX-116: a date the organization keeps itself ("Pledge visit") goes to that field, never to the gifts' date.
     if (!HEADER_INDEX.has(h) && (opts.ownDates || []).some(l => hnorm(l) === h) && contentFits("date", p)) { col.role = "keep"; col.by = "header"; col.reason = `your own date, "${header[c]}"`; cols.push(col); continue; }
-    let role = HEADER_INDEX.get(h) || doNotHeader(header[c]) || null;
+    let role = HEADER_INDEX.get(h) || doNotHeader(header[c]) || (anonymousHeading(header[c]) ? "anonymous" : null);   // FIX-257
     // "Donor #", "Member ID": a person's number. "Locker #" is not (IMPORT-4).
     if (!role && /^((donor|constituent|member|account|contact|supporter|person|record|customer|household|guest|attendee|gift|transaction|receipt)\s*)?(id|number|no|#)$/.test(h) && p.money < 1.01)
       role = /^(gift|transaction|receipt)/.test(h) || taken.has("externalId") ? "giftId" : "externalId";
@@ -101,7 +102,7 @@ export function mapColumns(table, opts = {}) {
     if (!role && /\b(\d|three|two|five)\s*(yr|year)s?\b.*total|total.*\b(\d|three)\s*(yr|year)/i.test(h)) role = "pledgeTotal";
     if (!role && /\bamount\b|\bgift\b.*\$|donation/i.test(h) && p.money >= 0.8) role = "amount";
     if (!role && DATE_HDR_WORD.test(h) && contentFits("date", p)) role = "date";   // TYPES-1
-    if (!role && /\bname\b/.test(h) && !/\b(user|campaign|fund|event|opportunity|appeal|page|file|company|employer|team|product|item)\b/.test(h) && p.money < 0.5) role = "name";
+    if (!role && /\bname\b/.test(h) && !/\b(user|campaign|fund|event|opportunity|appeal|page|file|company|employer|team|product|item|form)\b/.test(h) && p.money < 0.5) role = "name";
     if (!role && /\be-?mail\b/.test(h) && p.email >= 0.6) role = "email";
     if (role === "status" && p.yesno >= 0.8 && p.status < 0.6) role = "paid";
     if (role === "date" && !contentFits("date", p) && p.yesno >= 0.8) role = "paid";
@@ -193,5 +194,14 @@ export function applyOverrides(cols, overrides = {}) {
   return { cols: next, refused };
 }
 
+// FIX-281 · THE WHOLE NAME BESIDE FIRST AND LAST. A known export's "Constituent Name" repeats First and Last for a person and is the only
+// name a company has. -> that column, for the rows with no other name. With no other name column at all, it is the name.
+function wholeNameColumn(table, cols, shape) {
+  const all = cols.filter(c => c.role === "ignore" && c.by === "shape" && c.profile.count && (shapeColumn(shape, c.header) || {}).wholeName);
+  const w = all.sort((a, b) => a.profile.lastFirst - b.profile.lastFirst)[0];
+  if (!w) return null;
+  if (!cols.some(c => ["first", "last", "name", "lastFirst", "org"].includes(c.role))) { w.role = "name"; w.reason = `${shape.system}'s "${w.header}" column`; return null; }
+  return w;
+}
 // read by the other parts; not one of sheetRead.js's exports
-export { applyShape };
+export { applyShape, wholeNameColumn };

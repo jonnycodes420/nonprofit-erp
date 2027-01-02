@@ -13,7 +13,7 @@
 //   · fills: white (a card), bg/ground (the page), bg2 (raised), wash (selected, a quiet notice), inkFill (an
 //     ink block with light text), greenDk (THE action colour), gold500 (needs you), espresso (scheduled).
 //   · lines: bg3 (a border), hair (a quieter one), greenLine (the edge of a chosen card or radio),
-//     mark (the brass bar on a selected row, tab or layer, with markText on it).
+//     edge (a text box or a list; theme/sheet.js puts it on every one), mark (the brass bar on a selected row, tab or layer, with markText on it).
 // No tint of emerald reaches a screen: selected is cream or espresso with brass.
 export const LIGHT = {
   // Backgrounds
@@ -28,6 +28,7 @@ export const LIGHT = {
   white:      "#ffffff",
   wash:       "#f0ede6",   // selected rows, quiet notices: cream, never mint
   hair:       "#e8e4db",
+  edge:       "#857c6b",   // FIX-298: where a text box or a list begins, 3 to 1 on white and cream
   wordmark:   "#f0ede6",
   mark:       "#c9a84c",   // the bar on a selected row, tab or layer
   markText:   "#0f1a12",   // its words
@@ -84,7 +85,7 @@ export const LIGHT = {
   accentOchre: "#8a5a1f",
 };
 
-// APPEAR-1 · THE DARK LOOK: warm black ground, espresso surfaces, brass for selection and the wordmark.
+// APPEAR-1 · THE DARK LOOK: warm black ground, espresso surfaces, brass for selection. The logo has its own files (StewardLogo.jsx).
 export const DARK = {
   bg:         "#0e0b09",
   ground:     "#0e0b09",
@@ -97,6 +98,7 @@ export const DARK = {
   white:      "#211710",
   wash:       "#2b1e15",
   hair:       "#3e2a1e",
+  edge:       "#9a8872",
   wordmark:   "#e8d49a",
   markText:   "#e8d49a",
   skeleton:   "#2b1e15",
@@ -135,6 +137,12 @@ export const T = Object.freeze({
   ...Object.fromEntries(Object.entries(LIGHT).map(([k, v]) => [k, DARK[k] ? `var(${cssName(k)},${v})` : v])),
   ...SHAPE,
 });
+
+// FIX-298 · THE FOCUS RING, two lines: brass and ink. One of them can always be seen, whatever it is drawn on. The rule
+// itself is in the <head> of index.html; these are for a control whose own styles would hide it. A dark ground swaps the
+// pair by setting --focus-out and --focus-in once (theme/sheet.js, shared.jsx).
+export const RING = "outline:2px solid var(--focus-out,#0F1A12);outline-offset:2px;box-shadow:0 0 0 2px var(--focus-in,#C9A84C)";
+export const RING_INSIDE = "outline:2px solid var(--focus-out,#0F1A12);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-in,#C9A84C)";
 
 // A token at part strength, for an edge, a ring or a scrim: alpha(T.gold500, "55"), the hex pair as before.
 export const alpha = (color, hex) => `color-mix(in srgb, ${color} ${Math.round(parseInt(hex, 16) / 2.55)}%, transparent)`;

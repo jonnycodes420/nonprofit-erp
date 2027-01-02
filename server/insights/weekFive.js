@@ -156,11 +156,14 @@ function doneBy(row, { gifts, talks, outcomes }) {
 // deck, the one that took its place. `drop`: Monday's move would ask somebody who may not be asked now, or raise a legacy
 // conversation that is not due, and nothing took its place: the row goes, and the next person comes in.
 const CONDITIONAL = new Set(["thank", "impact_note", "second_gift", "gave_before", "planned"]);
-function rowToday(r, ev, { exact, byLead, held, deck }) {
+const { countingGiftIds } = require("../../shared/numbers/money");
+// FIX-313: a thank-you row's key ends in its gift id. A gift refunded in full or deleted left the list with nobody thanking them.
+const giftOf = m => (m && m.kind === "thank" && String(m.itemKey || "").split(":").pop()) || null;
+function rowToday(r, ev, { exact, byLead, held, deck, gone = new Set() }) {
   const kept = r.move || {}, hold = held.get(r.donor_id) || (kept.ids || []).map(id => held.get(id)).find(Boolean) || null;
   const by = ev ? doneBy(r, ev) : null;
   if (by) return { move: kept, by };
-  if (kept.kind === "thank" && hold !== "thank") return { move: kept, by: { words: "thanked" } };
+  if (kept.kind === "thank" && hold !== "thank" && !gone.has(giftOf(kept))) return { move: kept, by: { words: "thanked" } };
   const c = exact.get(`${r.donor_id}|${kept.kind}|${kept.itemKey}`);
   if (c) return { move: kept, c, by: null };
   if (TF.allowed(kept.kind, hold) && !CONDITIONAL.has(kept.kind)) return { move: kept, by: null };   // LEDGER-1: it keeps the words it was stored with
@@ -213,7 +216,10 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   }
   // HONEST-15: today's deck and today's holds, for rowToday.
   async function lookOf(orgId, ctx, ids) {
-    return { deck: ctx.deck, exact: new Map(ctx.ranked.map(c => [`${c.lead}|${c.m.kind}|${c.m.itemKey}`, c])), byLead: new Map(ctx.ranked.map(c => [c.lead, c])),
+    const asked = [...new Set((ctx.rows || []).map(r => giftOf(r.move)).filter(Boolean))];   // one read for the week's rows
+    const gone = new Set(asked);
+    for (const id of await countingGiftIds(query, orgId, asked)) gone.delete(id);
+    return { gone, deck: ctx.deck, exact: new Map(ctx.ranked.map(c => [`${c.lead}|${c.m.kind}|${c.m.itemKey}`, c])), byLead: new Map(ctx.ranked.map(c => [c.lead, c])),
       held: await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, ids, ctx.asOf) };
   }
   // HOME-7 staging walk: the next in rank who is not already done this week (a gift in, a call logged, the
@@ -250,7 +256,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     for (const r of live) {
       const { move: kept, c, by, drop } = rowToday(r, ev, look), now = c && c.m;
       if (drop) { if (r.replaced_by == null && r.id) unreplaced++; continue; }
-      const m = now ? { ...kept, what: now.what || "", say: now.say || null, ask: now.ask || null, when: now.when || null, whenFrom: now.whenFrom || null, why: now.why || null } : kept;
+      const m = now ? { ...kept, what: [now.what, now.noAsk].filter(Boolean).join(" "), say: now.say || null, ask: now.ask || null, when: now.when || null, whenFrom: now.whenFrom || null, why: now.why || null } : kept;
       const pk = pOf.get(r.donor_id) || r.donor_id, first = slotOf.get(pk);
       if (first) { if (m.what && m.what !== first.what && !first.also.includes(m.what)) first.also.push(m.what); continue; }
       const out = { id: r.id || null, donorId: r.donor_id, name: m.name, pill: m.pill, tab: m.tab, kind: m.kind, itemKey: m.itemKey, ids: m.ids,

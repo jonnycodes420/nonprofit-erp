@@ -98,8 +98,8 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
       { query, orgToday, orgTz, publicAppUrl, EPG, evDayWords, evMoney, evSeatsLeft, NOT_ON_SALE: require("./freeTickets").NOT_ON_SALE });
   }
   const brand = await resolveOrgBrandTheme(e.org_id).catch(() => null) || { band: "#0d5c3a", bandFg: "#fff", displayName: "" };
-  const [org] = await query("SELECT name, org_slug, stripe_connected, stripe_account_id FROM orgs WHERE id=?", [e.org_id]);
-  const canTakeACard = !!(org && org.stripe_connected && org.stripe_account_id);
+  const [org] = await query("SELECT name, org_slug, org_kind, stripe_connected, stripe_account_id FROM orgs WHERE id=?", [e.org_id]);
+  const canTakeACard = require("../orgs/mayConnect").orgLinked(org);
   const levels = await query(
     `SELECT id, kind, name, price::float AS price, member_price::float AS member_price, fmv::float AS fmv, capacity, recognition, benefits, picture
        FROM event_levels WHERE org_id=? AND event_id=? AND retired_at IS NULL ORDER BY kind DESC, position, price`, [e.org_id, e.id]);
@@ -128,7 +128,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
     const form = notOnSale ? `<p class="small" data-testid="event-level-not-on-sale"><strong>${esc(require("./freeTickets").NOT_ON_SALE[l.kind] || "")}</strong></p>` : soldOut ? `
       <form method="post" action="${slugPath}/waitlist">
         <input type="hidden" name="levelId" value="${esc(l.id)}">
-        <input class="hp" name="website" tabindex="-1" autocomplete="off">
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <p class="small">Leave your name and ${esc(brand.displayName || "the organization")} will be in touch if a place comes free. Nothing is charged and you are under no obligation.</p>
         <label>Your name<input name="name" required autocomplete="name"></label>
         <label>Email<input name="email" type="email" required autocomplete="email"></label>
@@ -136,7 +136,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
       </form>` : `
       <form method="post" action="${slugPath}/${canTakeACard && !free ? "checkout" : "register"}">
         <input type="hidden" name="levelId" value="${esc(l.id)}">
-        <input class="hp" name="website" tabindex="-1" autocomplete="off">
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <label>Your name<input name="name" required autocomplete="name"></label>
         <label>Email<input name="email" type="email" required autocomplete="email"></label>
         ${l.kind === "ticket"
@@ -199,7 +199,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
   // THE PHOTOGRAPHS, once the night is over (shared/eventPage.js galleryShows).
   const today = orgToday(await orgTz(e.org_id));   // ORG_TZ_SEAM_OK
   const photos = (Array.isArray(e.gallery) ? e.gallery : []).filter(p => /^\/portal-assets\/pa_[a-f0-9]{24}$/.test(String(p && p.path || "")));
-  const isOver = EPG.galleryShows({ date: day, endDate: lastDay, today });
+  const door = await require("./pageOpen").stateOf(e, today), isOver = door.over;   // FIX-192: archived or over, it sells nothing
   const gallery = isOver && photos.length ? `<h2 class="sec">On the night</h2><div class="gallery" data-testid="event-gallery">${photos.map(p => `
       <figure><a href="${esc(p.path)}?w=1920" target="_blank" rel="noopener"><img src="${esc(p.path)}?w=640" alt="${esc(p.caption || "")}" loading="lazy"></a>${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}</figure>`).join("")}</div>` : "";
 
@@ -211,7 +211,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
       <p class="small">You can still give. It goes to the same place the evening does, and the whole amount is tax deductible because nothing is given in return.</p>
       ${canTakeACard ? `<details><summary class="btn">Donate</summary>
         <form method="post" action="${slugPath}/give">
-          <input class="hp" name="website" tabindex="-1" autocomplete="off">
+          <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
           <label>Amount in dollars<input name="amount" type="number" min="1" step="1" inputmode="numeric" required placeholder="50"></label>
           <label>Your name<input name="name" required autocomplete="name"></label>
           <label>Email, for your receipt<input name="email" type="email" required autocomplete="email"></label>
@@ -255,16 +255,16 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
       <h1${editable ? ` data-st-edit="name"` : ""}>${esc(e.name)}</h1>
       <p><strong>${esc(dateWords)}</strong>${times ? `<br>${esc(times)}` : ""}</p>
       <p data-testid="event-where">${venue.address ? `${esc(venue.address)} · <a href="${esc(venue.map)}" target="_blank" rel="noopener">Map and directions</a>` : `${venue.name ? `${esc(venue.name)} · ` : ""}${esc(ES.ADDRESS_COMING)}`}</p>
-      ${isOver ? "" : `<p class="small"><a href="${slugPath}/calendar.ics" data-testid="event-ics">Add to my calendar</a></p>`}
+      ${door.closed ? "" : `<p class="small"><a href="${slugPath}/calendar.ics" data-testid="event-ics">Add to my calendar</a></p>`}
       ${e.description || editable ? `<p style="margin-top:10px"${editable ? ` data-st-edit="description" data-st-multi="1"` : ""}>${esc(e.description || "")}</p>` : ""}
     </div>
     ${gallery}
-    ${!isOver && tickets.length ? `<h2 class="sec">Come along</h2>${tickets.map(levelCard).join("")}` : ""}
-    ${!isOver && sponsors.length ? `<h2 class="sec">Sponsor it</h2><div class="sponsors" data-testid="event-sponsors">${sponsors.map(levelCard).join("")}</div>` : ""}
-    ${isOver && (tickets.length || sponsors.length) ? `<div class="card"><p class="muted">This event has happened. Thank you to everybody who came.</p></div>` : ""}
-    ${canTakeACard ? giveCard : "" /* EVENTS-4: with no payments its link led to a giving page that is not open */}
+    ${!door.closed && tickets.length ? `<h2 class="sec">Come along</h2>${tickets.map(levelCard).join("")}` : ""}
+    ${!door.closed && sponsors.length ? `<h2 class="sec">Sponsor it</h2><div class="sponsors" data-testid="event-sponsors">${sponsors.map(levelCard).join("")}</div>` : ""}
+    ${door.closed && (door.archived || tickets.length || sponsors.length) ? `<div class="card" data-testid="event-closed"><p class="muted">${door.words}</p></div>` : ""}
+    ${canTakeACard && !door.archived ? giveCard : "" /* EVENTS-4: with no payments its link led to a giving page that is not open */}
     ${share}
-    <p class="small" style="text-align:center">${isOver && !canTakeACard ? "" : canTakeACard
+    <p class="small" style="text-align:center">${door.archived || (isOver && !canTakeACard) ? "" : canTakeACard
       ? `Your card is taken by ${esc(brand.displayName || "the organization")}'s own payment account. Steward never holds the money and never sees the card.`
       : `Registering here tells ${esc(brand.displayName || "the organization")} you are coming. Nothing is charged on this page.`}</p>
   ` });

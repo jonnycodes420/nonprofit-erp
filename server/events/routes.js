@@ -15,6 +15,7 @@ const MY = require("./missedYou");   // FLOWS-4: "Missed you" follows the guest 
 const DL = require("../../shared/numbers/donorLabel");   // WALKB-2: who is a donor, the profile's rule
 const PM = require("../shared/personMatch");   // WIRE-1 rule 1: one record per person   // WIRE-1 rule 2: every act lands on the timeline
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const REG_FX = require("./registrationEffects");   // FIX-325: places given back
 
 const routers = {
   r1: express.Router(),
@@ -638,13 +639,14 @@ app.post("/events/:id/sponsor-thanks", requireAuth, checkWriteAccess, wrap(async
   const draftMod = await import("../../shared/draftNote.js");
   const voice = draftMod.voiceFrom(samples);
   const sponsors = await query(EVENT_ROW_SQL.sponsors, [orgId, event.id]);
+  const PW = require("../core/propertyWords");
   const out = { drafted: 0, alreadyThere: 0, noGift: 0, notContacted: 0, sponsors: sponsors.length };
   for (const sp of sponsors) {
     if (!sp.donor_id) continue;
     // FIX-73 item 2: no letter is drafted to someone who has died or is marked do not contact (queueThankYouDraft's rule)
     if ((await query("SELECT 1 FROM donors WHERE id=? AND org_id=? AND (deceased IS TRUE OR do_not_contact IS TRUE)", [sp.donor_id, orgId])).length) { out.notContacted++; continue; }
     const [g] = await query(
-      `SELECT g.id, g.amount, g.date FROM gifts g WHERE g.org_id=? AND g.event_id=? AND g.donor_id=? AND ${require("../../shared/numbers/money").GIFT("g")}
+      `SELECT g.id, g.amount, g.date, ${PW.PROPERTY("g")} AS property FROM gifts g WHERE g.org_id=? AND g.event_id=? AND g.donor_id=? AND ${require("../../shared/numbers/money").GIFT("g")}
         ORDER BY g.amount DESC LIMIT 1`, [orgId, event.id, sp.donor_id]);
     // A sponsor who has only PLEDGED has no gift to thank them for yet, and
     // thanking somebody for money that has not arrived is the one mistake a
@@ -654,7 +656,7 @@ app.post("/events/:id/sponsor-thanks", requireAuth, checkWriteAccess, wrap(async
     if (dupe) { out.alreadyThere++; continue; }
     const t = draftMod.thankYouDraft({
       donorName: sp.name, giftCents: Math.round(Number(g.amount) * 100),
-      fundName: null, campaignName: event.name, orgName: org?.name, voice, date: g.date || null,
+      fundName: null, campaignName: event.name, orgName: org?.name, voice, date: g.date || null, given: PW.named(g.property),   // FIX-301
     });
     await run(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice) VALUES (?,?,?,?,?,?)`,
       [newId("ty"), orgId, sp.donor_id, g.id, t.body, t.voice]);
@@ -765,6 +767,15 @@ app.post("/events/:id/check-in", requireAuth, checkWriteAccess, wrap(async (req,
 //
 // Every answer names a PERSON, because the thing the door actually needs is a
 // name to say out loud.
+async function alreadyScanned(req, kind, was) {
+  req.audit && req.audit.skip && req.audit.skip("already checked in; nothing changed");
+  return { ok: false, kind, reason: "already_in", already: true, attendee: was,
+    sentence: `Already scanned. ${was.name} came in at ${await doorTime(req.user.orgId, was.checked_in_at)}${was.table_label ? `, ${was.table_label}` : ""}.` };
+}
+// FIX-325: a guest whose every place was refunded has none, on the ticket or on their member card (placesGivenBack). Staff can still
+// check them in by name. It is asked after "already scanned", so somebody already inside isn't told otherwise.
+const refundedTicket = (kind, name) => ({ ok: false, kind, reason: "refunded",
+  sentence: `${name}'s ticket was refunded. If they are coming after all, check them in by name.` });
 app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [event] = await query("SELECT id, name, date FROM events WHERE id=? AND org_id=?", [req.params.id, orgId]);
@@ -781,12 +792,13 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
     // PARITY-4: THE SECOND SCAN. The same ticket shown twice is warned on by
     // name and time, and nothing is written: the first scan stands.
     const [was] = await query(
-      `SELECT id, name, table_label, quantity, checked_in_at FROM event_attendees
+      `SELECT id, name, table_label, quantity, checked_in_at, registration_gift_id FROM event_attendees
         WHERE id=? AND event_id=? AND org_id=? AND status <> 'cancelled'`, [read.id, event.id, orgId]);
+    const refunded = was && !was.checked_in_at && await REG_FX.placesGivenBack(query, orgId, was);
+    if (was) delete was.registration_gift_id;
+    if (refunded) return res.json(refundedTicket("ticket", was.name));
     if (was && was.checked_in_at) {
-      req.audit && req.audit.skip && req.audit.skip("already checked in; nothing changed");
-      return res.json({ ok: false, kind: "ticket", reason: "already_in", already: true, attendee: was,
-        sentence: `Already scanned. ${was.name} came in at ${await doorTime(orgId, was.checked_in_at)}${was.table_label ? `, ${was.table_label}` : ""}.` });
+      return res.json(await alreadyScanned(req, "ticket", was));
     }
     const rows = await GUESTS(orgId, "event.attended", await staffWho(req), () => query(
       `UPDATE event_attendees SET checked_in_at=COALESCE(checked_in_at, NOW()), status='attended'
@@ -797,8 +809,10 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
       // A real, signed ticket for a DIFFERENT event: say which, rather than
       // "invalid", because the person is standing there holding it.
       const [other] = await query(
-        `SELECT a.name, e.name AS event_name FROM event_attendees a JOIN events e ON e.id=a.event_id
+        `SELECT a.name, a.event_id, e.name AS event_name FROM event_attendees a JOIN events e ON e.id=a.event_id
           WHERE a.id=? AND a.org_id=?`, [read.id, orgId]);
+      if (other && other.event_id === event.id) return res.json({ ok: false, kind: "ticket", reason: "canceled",
+        sentence: `${other.name}'s place was canceled. If they are coming after all, add them at the door.` });
       return res.json({ ok: false, reason: "wrong_event",
         sentence: other ? `That ticket is ${other.name}'s, for ${other.event_name}. Not this one.`
                         : "That ticket is not on this event's list." });
@@ -810,26 +824,39 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
       sentence: `${a.name} is in${a.table_label ? `, ${a.table_label}` : ""}${Number(a.quantity) > 1 ? ` · ${a.quantity} places` : ""}.` });
   }
   if (read.kind === "membership") {
+    // FIX-325: the card says who this is; the membership they hold today is read from the record (last year's card, renewed since).
     const [m] = await query(
       `SELECT m.id, m.status, m.expires_on, d.id AS donor_id, d.name, l.name AS level_name
-         FROM memberships m JOIN donors d ON d.erased_at IS NULL AND d.id=m.donor_id AND d.org_id=m.org_id
+         FROM memberships c JOIN memberships m ON m.org_id=c.org_id AND m.donor_id=c.donor_id
+         JOIN donors d ON d.erased_at IS NULL AND d.id=m.donor_id AND d.org_id=m.org_id
          JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
-        WHERE m.id=? AND m.org_id=?`, [read.id, orgId]);
+        WHERE c.id=? AND c.org_id=? AND (m.id=c.id OR m.status IN ('active','grace'))
+        ORDER BY (m.status IN ('active','grace')) DESC, (m.id=c.id) DESC, m.expires_on DESC NULLS FIRST LIMIT 1`, [read.id, orgId]);
+    const current = m && ["active", "grace"].includes(m.status);
     if (!m) return res.json({ ok: false, reason: "unknown", sentence: "That card is not one of ours." });
     const [att] = await query(
-      `SELECT id, name, table_label, checked_in_at FROM event_attendees
-        WHERE org_id=? AND event_id=? AND donor_id=? AND status <> 'cancelled' LIMIT 1`, [orgId, event.id, m.donor_id]);
+      `SELECT id, name, table_label, quantity, checked_in_at, registration_gift_id FROM event_attendees
+        WHERE org_id=? AND event_id=? AND donor_id=? AND status <> 'cancelled'
+        ORDER BY checked_in_at NULLS LAST, id LIMIT 1`, [orgId, event.id, m.donor_id]);
     if (!att) {
       // A member with no ticket is not turned away and is not checked in
       // either. The door says who they are and the person decides.
       return res.json({ ok: false, kind: "membership", reason: "not_registered", member: m,
-        sentence: `${m.name} is a ${m.level_name} member${m.status === "active" ? "" : ", " + m.status} but is not on the list for ${event.name}. Add them or take a payment.` });
+        sentence: current ? `${m.name} is a ${m.level_name} member${m.status === "active" ? "" : ", " + m.status} but is not on the list for ${event.name}. Add them or take a payment.`
+          : `${m.name}'s ${m.level_name} membership has ended, and they are not on the list for ${event.name}. Add them or take a payment.` });
     }
+    const refunded = !att.checked_in_at && await REG_FX.placesGivenBack(query, orgId, att);
+    delete att.registration_gift_id; delete att.quantity;
+    // FIX-217: a card shown twice is told as a ticket is, and the first scan stands.
+    if (att.checked_in_at) return res.json({ ...await alreadyScanned(req, "membership", att), member: m });
+    if (refunded) return res.json({ ...refundedTicket("membership", att.name), member: m });
     const rows = await GUESTS(orgId, "event.attended", await staffWho(req), () => query(
       `UPDATE event_attendees SET checked_in_at=COALESCE(checked_in_at, NOW()), status='attended'
-        WHERE id=? AND org_id=? RETURNING id, name, table_label`, [att.id, orgId]));
+        WHERE id=? AND org_id=? RETURNING id, name, table_label, donor_id`, [att.id, orgId]));
+    await logEventAttendance(orgId, rows[0], event, "attended", await staffWho(req));   // FIX-217: as a ticket's scan does
+    delete rows[0].donor_id;
     return res.json({ ok: true, kind: "membership", attendee: rows[0], member: m,
-      sentence: `${rows[0].name} is in${rows[0].table_label ? `, table ${rows[0].table_label}` : ""} · ${m.level_name} member.` });
+      sentence: `${rows[0].name} is in${rows[0].table_label ? `, table ${rows[0].table_label}` : ""}${current ? ` · ${m.level_name} member` : `. Their ${m.level_name} membership has ended`}.` });
   }
   res.json({ ok: false, reason: "unreadable", sentence: PASS.PASS_REASON_WORDS.unreadable });
 }));
@@ -855,12 +882,17 @@ app.get("/events/:id/waitlist", requireAuth, wrap(async (req, res) => {
 
 app.post("/events/:id/waitlist/:wid/offer", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [event] = await query("SELECT id, name, public_slug FROM events WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  const [event] = await query("SELECT id, org_id, name, public_slug, date, end_date, archived_at FROM events WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!event) return res.status(404).json({ error: "Event not found" });
+  const door = await ctx.eventPageOpen(event);   // FIX-192: the email's link would open a page that refuses them
+  if (door.closed) return res.status(409).json({ error: door.over ? "This event has happened, so there is no place to offer." : "This event is archived, so its page takes nobody. Bring the event back, then offer the place." });
   const [w] = await query(`SELECT * FROM event_waitlist WHERE id=? AND org_id=? AND event_id=? AND removed_at IS NULL AND taken_at IS NULL`,
     [req.params.wid, orgId, event.id]);
   if (!w) return res.status(404).json({ error: "Not found" });
   const who = actor(req);
+  const ONCE = require("../core/oneSend");
+  const press = await ONCE.recordPress({ orgId, to: w.email, what: "Event waitlist offer", by: who, about: `waitlist:${w.id}` });   // FIX-308
+  try {
   await run(`UPDATE event_waitlist SET offered_at=NOW(), offered_by=? WHERE id=?`, [who.id, w.id]);
   const link = `${publicAppUrl()}/e/${encodeURIComponent(event.public_slug || "")}`;
   const html = await brandEmailHeaderHtml(orgId) + `
@@ -871,8 +903,9 @@ app.post("/events/:id/waitlist/:wid/offer", requireAuth, checkWriteAccess, wrap(
     </div>`;
   // FIX-15 Part 3: the provider's answer decides the sentence (a refused
   // offer is queued for retry by the lifecycle helper).
+  const told = {};   // FIX-190: `told.error` when it isn't queued to go again
   const offerSent = await sendDonorLifecycleEmail("event_waitlist_offer", w.email, `A place has come free at ${event.name}`,
-    html, null, orgId).catch(e => { console.error("[event] waitlist offer:", e.message); return false; });
+    html, null, orgId, null, told, null, press).catch(e => { console.error("[event] waitlist offer:", e.message); return false; });
   // FIX-7 Part 6.2 — the demonstration org sends no ticket email; the screen
   // says what would have gone out and to whom rather than implying it did.
   const demoNote = await demoMailNote(orgId, { what: "the offer of a place, with the event's link", to: w.email });
@@ -880,7 +913,9 @@ app.post("/events/:id/waitlist/:wid/offer", requireAuth, checkWriteAccess, wrap(
     sent: !demoNote && !!offerSent,
     sentence: demoNote || (offerSent
       ? `Offered to ${w.name}. Nothing is held and nothing is charged: they still have to buy the ticket.`
-      : `Marked as offered to ${w.name}, but the email provider did not take the message just now. Steward will try again in a few minutes.`) });
+      : told.error || told.reason ? `Marked as offered to ${w.name}. ${require("../core/whyNotSent").notSentSentence("The email", told)}`
+      : `Marked as offered to ${w.name}, but the email didn't go. Press Offer again to send it.`) });
+  } finally { await ONCE.letGo(press); }
 }));
 
 app.get("/events", requireAuth, async (req, res) => {
@@ -945,7 +980,7 @@ app.post("/events", requireAuth, checkWriteAccess, async (req, res) => {
       [pic.url, JSON.stringify({ alt: pic.alt, fx: pic.fx, fy: pic.fy, ...(pic.stock ? { stock: true } : {}) }), id, orgId]);
     const [row] = await query("SELECT * FROM events WHERE id=$1", [id]);
     res.json({ ...row, attendee_count: 0, confirmed_count: 0, no_show_count: 0, invited_count: 0, total_revenue: 0 });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { if (!(await require("../erasure/refused").failed(e, req, res))) res.status(500).json({ error: e.message }); }
 });
 
 app.put("/events/:id", requireAuth, checkWriteAccess, async (req, res) => {
@@ -956,7 +991,7 @@ app.put("/events/:id", requireAuth, checkWriteAccess, async (req, res) => {
     if (no) return res.status(no.status).json(no.body);
     const rows = await query(`SELECT e.* FROM events e WHERE e.id=$1 AND e.org_id=$2`, [req.params.id, orgId]);
     res.json(rows[0] ? { ...rows[0], ...(await eventCounts(orgId, rows[0].id)) } : {});
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { if (!(await require("../erasure/refused").failed(e, req, res))) res.status(500).json({ error: e.message }); }
 });
 
 // ── PARITY-2 Part 3 · THE PUBLIC PAGE, FROM THE STAFF SIDE ─────────────────
@@ -1176,6 +1211,7 @@ app.post("/events/:id/attendees", requireAuth, checkWriteAccess, require("./capa
             await logEventRegistered(orgId, { id: ins[0].id, donor_id: donorId }, evts[0], who);   // WIRE-1
           } else {
             const [had] = await query("SELECT id FROM event_attendees WHERE event_id=$1 AND donor_id=$2 AND org_id=$3", [eventId, donorId, orgId]);
+            if (!had) continue;   // FIX-283: erased since they were read
             if (had && !(req.body.donorIds && Array.isArray(req.body.donorIds))) ids.push(had.id);
           }
           added.push(d.name);
@@ -1192,7 +1228,7 @@ app.post("/events/:id/attendees", requireAuth, checkWriteAccess, require("./capa
       }
     }
     res.json({ added: added.length, names: added, ids });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { if (!(await require("../erasure/refused").failed(e, req, res))) res.status(500).json({ error: e.message }); }
 });
 
 app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, async (req, res) => {
@@ -1232,16 +1268,8 @@ app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, as
       }
       newGuestOf = want;
     }
-    await GUESTS(orgId, newStatus === "attended" ? "event.attended" : "event.registered", await staffWho(req), () => query(
-      "UPDATE event_attendees SET status=$1, gift_amount=$2, notes=$3, guest_of=$4 WHERE id=$5 AND org_id=$6 RETURNING id",
-      [newStatus, newGift, newNotes, newGuestOf, req.params.attendeeId, orgId]
-    ));
-    // PARITY-4: a VIP mark is a mark for the room (who to greet, who sits
-    // near the stage), never a giving level printed on a badge.
-    if (req.body.vip !== undefined) {
-      await run("UPDATE event_attendees SET vip=$1 WHERE id=$2 AND org_id=$3", [req.body.vip === true, req.params.attendeeId, orgId]);
-    }
-    // If attended + gift > 0 + has a donor, log the gift
+    // If attended + gift > 0 + has a donor, log the gift. FIX-283: BEFORE the guest's row is saved, so a gift that is refused leaves
+    // no amount on the list with nothing behind it. Pressed again, it is the same gift (its key is the guest).
     if (newStatus === 'attended' && newGift > 0 && att.donor_id) {
       const evtRows = await query("SELECT * FROM events WHERE id=$1", [att.event_id]);
       const evt = evtRows[0];
@@ -1262,6 +1290,15 @@ app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, as
       });
       const giftId = written.gift ? written.gift.id : null;
       void giftId;
+    }
+    await GUESTS(orgId, newStatus === "attended" ? "event.attended" : "event.registered", await staffWho(req), () => query(
+      "UPDATE event_attendees SET status=$1, gift_amount=$2, notes=$3, guest_of=$4 WHERE id=$5 AND org_id=$6 RETURNING id",
+      [newStatus, newGift, newNotes, newGuestOf, req.params.attendeeId, orgId]
+    ));
+    // PARITY-4: a VIP mark is a mark for the room (who to greet, who sits
+    // near the stage), never a giving level printed on a badge.
+    if (req.body.vip !== undefined) {
+      await run("UPDATE event_attendees SET vip=$1 WHERE id=$2 AND org_id=$3", [req.body.vip === true, req.params.attendeeId, orgId]);
     }
     // On attendance: +5 wealth score, log interaction, advance prospect/qualify stage
     if (newStatus === 'attended' && att.donor_id) {
@@ -1291,7 +1328,7 @@ app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, as
     const updated = await query(`SELECT ea.*, d.stage, d.total_giving, ${DL.HAS_GIVEN("d")} AS has_given FROM event_attendees ea LEFT JOIN donors d ON d.id=ea.donor_id WHERE ea.id=$1`, [req.params.attendeeId]);
     for (const a of updated) a.donor_label = DL.donorLabel({ hasGiven: !!a.has_given, stage: a.stage });   // WALKB-2
     res.json(updated[0]);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { if (!(await require("../erasure/refused").failed(e, req, res))) res.status(500).json({ error: e.message }); }
 });
 
 app.delete("/events/:id/attendees/:attendeeId", requireAuth, async (req, res) => {
@@ -1301,7 +1338,7 @@ app.delete("/events/:id/attendees/:attendeeId", requireAuth, async (req, res) =>
     const undoId = await trashRow("event_attendees", att.id, req);
     if (!undoId) return res.status(404).json({ error: "Not found" });
     res.json({ ok: true, deleted: 1, undoId, undoSeconds: UNDO_SECONDS });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { if (!(await require("../erasure/refused").failed(e, req, res))) res.status(500).json({ error: e.message }); }
 });
 
 // ── SWEEP-4 · FOLLOW-UP TASKS FOR WHO CAME ─────────────────────────────────

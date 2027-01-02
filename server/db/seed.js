@@ -33,8 +33,8 @@ async function backfillLinkedTasks() {
 // already in two different households is left as it is (merging two
 // households is a person's choice) and counted. Organisations and anonymous
 // records never join a household. Safe to run again: a pair in one household
-// is skipped. `orgId` narrows it to one org.
-async function householdsFromLinks(pool, orgId = null) {
+// is skipped. `orgId` narrows it to one org, and `pair` to the two people just linked (FIX-232).
+async function householdsFromLinks(pool, orgId = null, pair = null) {
   const q = (sql, args) => pool.query(sql, args).then(r => r.rows);
   const pairs = await q(
     `SELECT dr.org_id, dr.donor_id_a AS a, dr.donor_id_b AS b
@@ -43,8 +43,8 @@ async function householdsFromLinks(pool, orgId = null) {
        JOIN donors db ON db.id = dr.donor_id_b AND db.org_id = dr.org_id AND db.deleted_at IS NULL
       WHERE dr.relationship_type IN ('spouse', 'partner', 'household')
         AND COALESCE(da.kind, 'person') NOT IN ('organisation', 'anonymous') AND COALESCE(db.kind, 'person') NOT IN ('organisation', 'anonymous')
-        AND (da.household_id IS NULL OR db.household_id IS NULL OR da.household_id <> db.household_id)${orgId ? " AND dr.org_id = $1" : ""}
-      ORDER BY dr.created_at, dr.id`, orgId ? [orgId] : []);
+        AND (da.household_id IS NULL OR db.household_id IS NULL OR da.household_id <> db.household_id)${orgId ? " AND dr.org_id = $1" : ""}${orgId && pair ? " AND dr.donor_id_a = ANY($2) AND dr.donor_id_b = ANY($2)" : ""}
+      ORDER BY dr.created_at, dr.id`, orgId ? (pair ? [orgId, pair] : [orgId]) : []);
   let joined = 0, made = 0, apart = 0;
   for (const p of pairs) {
     const rows = await q(`SELECT id, name, household_id FROM donors WHERE org_id = $1 AND id = ANY($2)`, [p.org_id, [p.a, p.b]]);
@@ -71,11 +71,8 @@ async function householdsFromLinks(pool, orgId = null) {
 
 // ── Blank org seeding (called from onboarding flow) ───────────────────────────
 // Seeds structural data only — no sample donors, grants, or financials.
-async function seedOrgData(orgId) {
-  // Skip if already seeded
-  const existing = await pool.query("SELECT id FROM accounts WHERE org_id = $1 LIMIT 1", [orgId]);
-  if (existing.rows.length > 0) return;
-
+// Called by ensureOrgLedger only (FIX-226): it holds the lock that keeps two callers from building two charts.
+async function seedOrgData(orgId, { fund = true } = {}) {
   // Standard nonprofit chart of accounts
   const chartOfAccounts = [
     ["1010", "Cash & Cash Equivalents",            "asset",     "current"],
@@ -106,24 +103,23 @@ async function seedOrgData(orgId) {
     ["7030", "Fundraising: Marketing",            "expense",   "fundraising"],
   ];
 
-  for (const [code, name, type, subtype] of chartOfAccounts) {
-    await pool.query(
-      `INSERT INTO accounts (id, org_id, code, name, type, subtype) VALUES ($1, $2, $3, $4, $5, $6)`,
-      [newId("acc"), orgId, code, name, type, subtype]
-    );
-  }
-
-  // Single General Operating fund. FIX-45: only when the org has no
-  // unrestricted fund yet. An org that made its funds before its chart (the
-  // ledger heal in ensureOrgLedger) got a SECOND "General Operating", and every
-  // lookup by name then chose between the two by row order: an import put its
-  // gifts in one and the old-report check counted the other (reconcile1-checks
-  // went red on CI whenever the physical order flipped).
-  await pool.query(
-    `INSERT INTO fin_funds (id, org_id, name, description, restricted)
-     SELECT $1, $2, $3, $4, $5 WHERE NOT EXISTS (SELECT 1 FROM fin_funds WHERE org_id = $2 AND restricted = false)`,
-    [newId("ff"), orgId, "General Operating", "General unrestricted operating fund", false]
-  );
+  // FIX-226: ONE STATEMENT, through query(), so it runs on the connection its caller keeps (ensureOrgLedger's lock) and a
+  // stop partway leaves no half chart. It was 28 statements sent to the pool itself, each asking for a connection of its own.
+  // It writes nothing where any account exists. FIX-45: and no General Operating where an unrestricted fund exists. An org
+  // that made its funds before its chart got a SECOND one, and every lookup by name then chose between the two by row order.
+  const col = i => chartOfAccounts.map(c => c[i]);
+  await require("./query").query(
+    `WITH chart AS (
+       INSERT INTO accounts (id, org_id, code, name, type, subtype)
+       SELECT c.id, ?, c.code, c.name, c.type, c.subtype
+         FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[]) AS c(id, code, name, type, subtype)
+        WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE org_id = ?)
+       RETURNING 1)
+     INSERT INTO fin_funds (id, org_id, name, description, restricted)
+     SELECT ?, ?, ?, ?, false
+      WHERE ? AND EXISTS (SELECT 1 FROM chart) AND NOT EXISTS (SELECT 1 FROM fin_funds WHERE org_id = ? AND restricted = false)`,
+    [orgId, chartOfAccounts.map(() => newId("acc")), col(0), col(1), col(2), col(3), orgId,
+     newId("ff"), orgId, "General Operating", "General unrestricted operating fund", fund, orgId]);
 }
 // SPLIT-2 end
 

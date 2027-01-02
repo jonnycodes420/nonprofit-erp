@@ -23,12 +23,12 @@
 // Usage (LOCAL by default — writes real data, so prod is opt-in):
 //   BASE=http://localhost:5601 node scripts/once/seed-creo-goals.js
 //   BASE=https://nonprofit-erp-production.up.railway.app \
-//     DEMO_EMAIL=admin@creoarts.org DEMO_PASSWORD=demo1234 \
+//     DEMO_EMAIL=admin@creoarts.org DEMO_PASSWORD=… \
 //     node scripts/once/seed-creo-goals.js                 # prod (deliberate)
 
 const BASE = require("../lib/prodGuard").writerBase("http://localhost:5601"); // loopback default + --i-know-this-is-prod for remote (BUILD-55)
 const EMAIL = process.env.DEMO_EMAIL || "admin@creoarts.org";
-const PASSWORD = process.env.DEMO_PASSWORD || "demo1234";
+const PASSWORD = require("../lib/demoPassword").needPassword("DEMO_PASSWORD");
 
 const iso = d => d.toISOString().slice(0, 10);
 const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); };

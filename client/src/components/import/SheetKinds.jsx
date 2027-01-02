@@ -1,8 +1,9 @@
 // IMPORT-11 · WHAT EACH SHEET IS (shared/sheetWorkbook.js).
 // A workbook of several sheets says what Steward read each sheet as, names
-// every sheet it set aside and why, and lets her correct it: People, Gifts or
-// Pledges (SAFE-2) or Leave this sheet out (answers.sheetKinds). Her answer re-reads the preview.
+// every sheet it set aside and why, and lets her correct it: People, Gifts,
+// Pledges (SAFE-2), Monthly givers (FIX-292) or Leave this sheet out (answers.sheetKinds). Her answer re-reads the preview.
 import { T } from "../shared";
+import { MonthlySheetNote } from "./MonthlyGivers";
 import { SHEET_KINDS } from "../../../../shared/sheetWorkbook.js";
 
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "12px 14px" };
@@ -14,12 +15,13 @@ export function SheetKinds({ u, answers, setAnswers, disabled }) {
   const tables = (u && u.tables) || [];
   const aside = (u && u.sheetsSetAside) || [];
   const sheets = [...new Set([...tables.map(t => t.sheet), ...aside.map(a => a.sheet)])];
-  if (sheets.length < 2) return null;
   const chosen = (answers && answers.sheetKinds) || {};
+  // FIX-292: a file of one sheet has it too when that sheet is monthly givers, or she has said what it is
+  if (sheets.length < 2 && !tables.some(t => t.monthly) && !sheets.some(s => chosen[s])) return null;
   const kindOf = name => {
     if (chosen[name]) return chosen[name];
     const ts = tables.filter(t => t.sheet === name);
-    return ts.some(t => t.kind === "gifts" && t.pledgeSheet) ? "pledges" : ts.some(t => t.kind === "gifts") ? "gifts" : ts.some(t => t.kind === "people") ? "people" : "skip";
+    return ts.some(t => t.monthly) ? "monthly" : ts.some(t => t.kind === "gifts" && t.pledgeSheet) ? "pledges" : ts.some(t => t.kind === "gifts") ? "gifts" : ts.some(t => t.kind === "people") ? "people" : "skip";
   };
   const pick = (name, k) => setAnswers(a => ({ ...a, sheetKinds: { ...(a.sheetKinds || {}), [name]: k } }));
   const hasTable = name => tables.some(t => t.sheet === name);
@@ -33,6 +35,7 @@ export function SheetKinds({ u, answers, setAnswers, disabled }) {
           <div key={name} data-testid="sheet-kind-row" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid " + T.hair, padding: "6px 0", fontSize: 13 }}>
             <span style={{ flex: "1 1 220px", overflowWrap: "anywhere" }}>
               <b>{name}</b>
+              <MonthlySheetNote u={u} sheet={name} />
               {a && <span data-testid="sheet-set-aside" style={{ ...small, display: "block" }}>{a.sentence}</span>}
             </span>
             {hasTable(name) && (
@@ -45,7 +48,7 @@ export function SheetKinds({ u, answers, setAnswers, disabled }) {
         );
       })}
       {(u.sheetKindRefused || []).map(r => (
-        <div key={r.sheet} style={{ ...small, color: T.brassText, marginTop: 4 }}>Sheet '{r.sheet}' cannot be gifts or pledges: {r.reason}.</div>
+        <div key={r.sheet} style={{ ...small, color: T.brassText, marginTop: 4 }}>Sheet '{r.sheet}' cannot be {r.kind === "monthly" ? "monthly givers" : "gifts or pledges"}: {r.reason}.</div>
       ))}
     </div>
   );

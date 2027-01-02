@@ -35,11 +35,14 @@ const CT = require("../../server/money/creditTotals");   // FIX-51: the census l
 
 const CREDIT = new Set(FS.BOOKKEEPER_EXCLUDED_TYPES);
 const c = v => money.toCents(String(v ?? "0")) ?? 0;
+// IMPORT-4, FEEL-1: gift `g` is already inside person `d`'s imported total, which covers to `through`. With no date, only one from
+// the very import that stated the total is. Written out by hand, never read from the app (shared/numbers/lifetime.js), or it could not catch it.
+const insideOld = (g, d, through) => (g.date == null ? !!d.imported_import_id && g.import_id === d.imported_import_id : day(g.date) <= through);
 const day = v => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}` : v == null ? null : String(v).slice(0, 10));
 
 // THE RULES. `words` is the rule; `screens` is where a broken one would show.
 const RULES = {
-  "donor-lifetime": { words: "A person's Lifetime equals their imported total (if any) plus their gifts dated after the last day it covers, refunds taken off, at the full amount paid (a fee they covered included). A gift dated on or before that day is inside the imported total and is never counted twice. Soft and matching credit rows are not in it.",
+  "donor-lifetime": { words: "A person's Lifetime equals their imported total (if any) plus their gifts dated after the last day it covers, refunds taken off, at the full amount paid (a fee they covered included). A gift dated on or before that day, or with no date and from the same import as the total, is inside the imported total and is never counted twice. Soft and matching credit rows are not in it.",
     screens: "profile header, rail, donor list, Ask, the Lifetime drawer" },
   "donor-count-average": { words: "Average gift is the counted gifts (refunds taken off; soft and matching credit rows are not gifts) over how many gifts above zero there are, to the cent.",
     screens: "profile header Average gift, 'of N gifts'" },
@@ -67,6 +70,8 @@ const RULES = {
     screens: "Reports by fund, Finance funds" },
   "report-year": { words: "The year's giving in Reports equals the sum of the year's gifts from people who are neither deleted nor erased.",
     screens: "Reports, board pack, Home this year" },
+  "given-by-name": { words: "What the annual report's names gave last year adds up to that year's gifts given by name, each gift once, less what was refunded from them since.",
+    screens: "Reports, Names for the annual report" },   // FIX-200
   "statement": { words: "A year-end statement's total equals that person's real gifts dated in the year; soft and matching credit rows are not on it.",
     screens: "year-end statements, receipts" },
   "removed": { words: "A deleted gift or person counts nowhere: no ledger stamp, soft credit or pledge payment points at a gift that is gone, and a deleted person's gifts are in no total.",
@@ -125,15 +130,16 @@ async function checkOrg(orgId, opts = {}) {
 
   // The gift rows, once. Everything below is worked out from these.
   const gifts = await query(
-    `SELECT g.id, g.donor_id, g.type, g.amount::text AS amount, g.date, g.created_at, to_char(g.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.US') AS created_us, g.import_row, g.campaign_id, g.campaign, g.fund_id,
+    `SELECT g.id, g.donor_id, g.type, g.amount::text AS amount, g.date, g.created_at, to_char(g.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.US') AS created_us, g.import_row, g.import_id, g.campaign_id, g.campaign, g.fund_id,
             COALESCE(g.cover_fee_amount, 0)::text AS cover, g.is_sample, g.dispute_status, g.deductible_amount::text AS deductible_amount,
-            g.refunded_in_full, g.scheduled_on, g.refund_of, g.amount_asked_at, g.amount_confirmed_at
+            g.refunded_in_full, g.scheduled_on, g.refund_of, g.amount_asked_at, g.amount_confirmed_at,
+            g.payment_method, g.notes, g.external_id, g.also_external_ids
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId]);   // FIX-66: an erased person's gifts are in no total
   const donors = await query(
     `SELECT id, total_giving::text AS total_giving, gift_count, first_gift_date, last_gift_date, last_gift_amount::text AS last_gift_amount,
             created_import_id, household_id, imported_total::text AS imported_total, imported_gift_count,
-            imported_first_gift_date, imported_last_gift_date, imported_last_gift_amount::text AS imported_last_gift_amount, imported_through
+            imported_first_gift_date, imported_last_gift_date, imported_last_gift_amount::text AS imported_last_gift_amount, imported_through, imported_import_id
        FROM donors d WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL${opts.appWrittenOnly ? APP_WRITTEN : ""}`, [orgId]);
   const byDonor = new Map();
   for (const g of gifts) { if (!byDonor.has(g.donor_id)) byDonor.set(g.donor_id, []); byDonor.get(g.donor_id).push(g); }
@@ -159,7 +165,7 @@ async function checkOrg(orgId, opts = {}) {
     // day it covers are added to it, gifts on or before it are inside it.
     const imp = d.imported_total != null;
     const through = imp ? day(d.imported_through) : null;
-    const after = imp && through ? cash.filter(g => !day(g.date) || day(g.date) > through) : cash;   // IMPORT-4: an undated gift is never inside the period
+    const after = imp && through ? cash.filter(g => !insideOld(g, d, through)) : cash;
     const lifetime = (imp ? c(d.imported_total) : 0) + after.reduce((s, g) => s + c(g.amount), 0);
     // NUMBERS-6 · the stored totals and the Last gift read the app's one gift rule
     // (shared/numbers/money.js GIFT, written out here): a gift refunded in full stays
@@ -264,7 +270,7 @@ async function checkOrg(orgId, opts = {}) {
   households = [...new Set(donors.map(d => d.household_id).filter(Boolean))];
   const lifeOf = new Map(donors.map(d => {
     const through = d.imported_total != null ? day(d.imported_through) : null;
-    const it = (byDonor.get(d.id) || []).filter(due).filter(g => (!through || !day(g.date) || day(g.date) > through) && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
+    const it = (byDonor.get(d.id) || []).filter(due).filter(g => (!through || !insideOld(g, d, through)) && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
     return [d.id, (d.imported_total != null ? c(d.imported_total) : 0) + it];
   }));
   for (const h of households) {
@@ -424,6 +430,19 @@ async function checkOrg(orgId, opts = {}) {
     const ft = await FS.footCheck(orgId, { key: "gifts", params: { from: yearStart, to: today } }, {});
     if (ft && !ft.foots) add("foots", { source: "gifts", year: today.slice(0, 4) });
   }
+  {   // FIX-200: refunds that name no gift are left out of both sides
+    const last = String(Number(today.slice(0, 4)) - 1), { givenByName } = require("../../shared/numbers/givenByName"), { ANON_IN_NOTE_SQL } = require("../../shared/numbers/anonymousGifts");
+    const [w] = await query(`SELECT COALESCE(SUM(x.amt), 0) AS want FROM (
+        SELECT g.amount + COALESCE((SELECT SUM(r.amount) FROM gifts r WHERE r.org_id = g.org_id AND r.refund_of = g.id), 0) AS amt
+          FROM gifts g JOIN donors d ON d.id = g.donor_id
+         WHERE g.org_id = ? AND g.amount > 0 AND g.date >= ? AND g.date <= ? AND g.is_sample IS NOT TRUE AND d.is_sample IS NOT TRUE AND (g.amount_asked_at IS NULL OR g.amount_confirmed_at IS NOT NULL)
+           AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.anonymous IS NOT TRUE AND NOT ${ANON_IN_NOTE_SQL("g")} AND COALESCE(d.kind, '') <> 'anonymous'
+           AND LOWER(TRIM(COALESCE(g.type, ''))) <> ALL(?::text[])
+           AND NOT EXISTS (SELECT 1 FROM gift_soft_credits sc JOIN donors a ON a.id = sc.donor_id WHERE sc.gift_id = g.id AND a.kind = 'anonymous')) x`, [orgId, `${last}-01-01`, `${last}-12-31`, [...CREDIT]]);
+    const { gave } = await givenByName(query, orgId, { from: `${last}-01-01`, to: `${last}-12-31` });
+    const shown = [...gave.values()].flatMap(p => p.rows).filter(r => !r.loose).reduce((s, r) => s + c(r.amount), 0);
+    if (shown !== c(w.want)) add("given-by-name", { shown, gifts: c(w.want), year: last });
+  }
   {
     const last = String(Number(today.slice(0, 4)) - 1);
     for (const [donorId, gs] of byDonor) {
@@ -465,7 +484,7 @@ const UNIT = { "donor-lifetime": "donors where Lifetime disagrees", "donor-count
   "donor-first-largest-last": "donors where First, Largest or Last gift disagrees", "donor-this-year": "donors where This year disagrees",
   "donor-stored": "stored donor totals that disagree", household: "households that disagree", "soft-credit": "soft credits that break the rule",
   campaign: "campaign totals that disagree", "campaign-window": "campaigns counting gifts outside their dates", "goal-rollup": "goal roll-ups that disagree",
-  fund: "fund totals that disagree", "report-year": "year totals that disagree", statement: "statements that disagree",
+  fund: "fund totals that disagree", "given-by-name": "years where the names to print hold more or less than was given by name", "report-year": "year totals that disagree", statement: "statements that disagree",
   removed: "rows pointing at removed gifts", foots: "figures that do not foot",
   "donor-since": "people whose imported history is missing from Donor since or the lifecycle tags",
   lapse: "people whose lapsed or lapsing tag disagrees", "giving-level": "people whose giving level disagrees",

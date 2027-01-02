@@ -4,6 +4,8 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 
 ## Rules
 
+- **FIX-254 (2026-12-30): a new way to connect a company asks the one demo rule**, `refuseDemo` in `server/orgs/mayConnect.js`, before
+  anything leaves Steward. Whether a card can be taken is `orgLinked`, in the same file.
 - **FIX-80 (2026-12-22): a person's work goes first on the queue, and bulk work keeps moving.** A job's priority says
   whose it is (`jobQueue.PRIORITY`): an erasure's Insights rebuild NOW (0), Insights 1, an undo 2, what follows a person's
   own action PERSON (3), periodic jobs 5, and what follows an import, a sync, an undo or a backfill BULK (7). The relay
@@ -119,9 +121,28 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   can come after some of a write's statements ran. A wait on the request's own places (its
   `PER_REQUEST` cap) is not a busy pool and keeps the scope's limit. In the web process,
   work outside a request (a tick, an after-change pass after the answer, boot) takes a main-pool
-  connection only while `WEB_RESERVED_CONNECTIONS` (2) stay free and no request waits; a
-  background callback's own next statement goes ahead. The worker keeps its whole pool.
+  connection only while `WEB_RESERVED_CONNECTIONS` (2) stay free and no request waits; work
+  that already keeps one goes first and may use one more (FIX-166, below). The worker keeps its whole pool.
   `/health` counts both (`busyAnswers`, `backgroundWaits`). (`server/shared/requestLimits.js`)
+- **FIX-166 (2026-12-28): work that keeps a connection isn't kept waiting behind work that doesn't.** Keeping one means a
+  lock, a transaction or a client held for a callback (`requestLimits.holding`; `keeping` marks it), and it ends when the
+  connection goes back: a timer or anything left running keeps nothing and waits like new work. A holder waits for nine in
+  use, not eight. When pages alone keep it waiting for `CONNECTION_WAIT_MS`, it joins their line, as long as background work
+  has fewer than nine. After `HOLD_WAIT_MS` (60 s) it gives up as "busy", one at a time, a second apart, never within a
+  second of somebody in the line being let in, with a `[conn-hold]` line that says what gave up and who holds what. That is the last resort, never the cure: work that needs
+  two or more connections at once takes a turn before it asks for the first (`server/shared/places.js`).
+- **FIX-166: a check of an organization's journeys takes its turn, and its lock in the turn.** `journeyTurn(orgId, fn)` in
+  `server/outreach/journeyTurn.js` does both; never one inside another. The lock is tried, never waited for there: a check
+  that can't have it gives its place back and takes a turn again. The number is worked out from the pool.
+- **FIX-234: a time limit set for one piece of work is put back by the function that set it**, however the work ends: `RESET lock_timeout`
+  in a `finally`, and `requestLimits.putLimitBack(client)` for `statement_timeout`, never `RESET statement_timeout` (that means no limit,
+  while the request's own is believed to be there). `tests/gift-summary.test.js` §limits scans for it.
+- **FIX-166: long work a request waits for, but could finish without, runs outside it** (`requestLimits.outside`), or the
+  request's three-second limit stops it half way. Say what it writes first (`alsoWrites`), so her screens still re-read.
+- **FIX-233 (2026-12-29): a row everybody shares isn't written inside a long transaction.** A job with one waiting row for the whole
+  organization, asked for inside an import, makes every other gift wait until the file is in. Ask through
+  `afterCommit(key, fn)` (`server/db/query.js`): once the transaction has committed, never when it is rolled back, at once when
+  there is none. Only for work that is safe to lose; a gift's own jobs stay in the transaction. `outbox.onRelayed` listeners get this already.
 - **SCALE-6 (2026-11-20): every write in `client/src` announces what it changed.**
   `scripts/ci/write-announce-scan.mjs` reads every `apiFetch(path, { method: POST|PUT|PATCH|DELETE })`
   and asks `kindsOfWrite` what it announces. A write that announces nothing ("other") re-reads no
@@ -207,6 +228,9 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **What the API does and what /developers says change in the same PR** (FIX-122). The page draws from `shared/apiDocs.js`;
   `tests/fix122-api-docs.test.js` compares it with the `/api/v1` routes and runs every printed example. The limits both use
   are `shared/apiScopes.js` and `shared/apiLimits.json`.
+- **Another tool hears about a gift from the `gift.recorded` handler, never from the door that wrote it** (FIX-109,
+  `server/connections/webhooksOut.js`). A waiting message holds no name and no email; the gift, the person and the key are read again as it is sent. A paused address
+  goes on collecting. Which gifts are told is `giftFacts.js` `fires`; don't write a second rule.
 - **Keep the read-only API as two doors with two locks.** `requireApiKey` guards `/api/v1/*`
   only, and `requireAuth` never accepts a key. The org comes from the key's stored row, never from
   a header or query. A revoked key answers the same 401 as an unknown one. (BUILD-98 switch)
@@ -261,6 +285,11 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   (`queue.stopped`), `npm run status` and the Admin console's failed jobs. A screen whose figure
   waits on a handler asks `OUTBOX.pending()` and says "Updating…". Tests wait with
   `tests/lib/drainQueue.js`, never a fixed time. (JOBS-1)
+- **A job that reads a whole organization takes turns with the others (FIX-303).** `handle(name, fn, { turns: true })`: one runs
+  at a time in a worker, over every org, and the next waits as long as that one took (a minute at most), the oldest first. A limit
+  per org is not one over all of them: three busy orgs' Insights filled the worker, and what follows a gift waited behind them.
+  One at `PRIORITY.NOW` has somebody waiting for it: it is never held and takes no turn, so one may run beside it. Use it only for that. A suite that waits for a build after
+  a write waits for its turn too. The nightly load run fails when what follows a gift starts 8 s late at p95 with forty people.
 - **Nothing on the queue waits forever (DEPLOY-1).** A row going back to waiting goes through
   `jobQueue.giveBack`, which closes it into a waiting row of the same key instead of breaking the
   one-waiting-per-key index (that broke the reaper for 15 days on prod). A run has a lease (an hour;
@@ -274,6 +303,13 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **A job that takes a lock works on the lock's own connection (FIX-149).** `withPinnedLock(key, fn, { wait, giveUpMs })` in
   `server/db/query.js`. In a job, a lock taken inside another shares its connection. Work done several at once inside one
   job counts together. In test mode a job past the rule says `[conn-rule]` in its log (`server/jobs/connectionRule.js`).
+- **A dropped database connection fails the work that was using it, and nothing else (FIX-197).** pg reports one as an "error"
+  event, on the pool or on the connection itself, and an event nobody listens for stops the process. So every pool in `server/` is made
+  inside `survive(new Pool(...), "name")`. The crash handler stays as it is: any other uncaught error still stops the process. Nothing is
+  tried again. The count since start is `/health` → `pool.dropped`, and `worker.pool.dropped`.
+- **A lock can go while its work carries on (FIX-197).** In a web request the lock and the work are on two connections. The database must
+  stop a second one (a unique key, or a row locked and read again); where it doesn't, call `await lockKept()` (`server/db/query.js`) just
+  before Stripe is asked or a transaction commits, and never after Stripe has acted: what it did is always recorded.
 - **`worker.js` is the worker service's start command; `WORKER=off` on the web says the same as
   `STEWARD_PROCESS=web`.** (JOBS-1)
 - **`STEWARD_PROCESS` decides the role:** unset runs the web and the jobs in one process (how prod
@@ -287,8 +323,12 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **Nothing a request reads may live only in one process's memory** when a second replica would read
   it differently: rate limits (`rateLimitStore.js`, Postgres), OAuth state (`oauth_states`), an
   import in flight (`import_in_flight`), an alert's hourly mark (`ops_alert_marks`), Atlas's status
-  line (`atlas_progress`, SCALE-3). Pure caches of
-  data that is the same everywhere are fine. The two general per-request ceilings stay in memory on
+  line (`atlas_progress`, SCALE-3), an import's column answers (`import_column_answers`), Data health's
+  re-check (a job) and which press runs setup (`setup_runs.runner`) (FIX-305). Pure caches of
+  data that is the same everywhere are fine. **Who is signed in is kept for 30 seconds only because every
+  server is told when it ends:** whatever ends a sign-in or changes a person's row calls `forget` in
+  `server/auth/signInsEnded.js`, in its own transaction, and never clears a cache by hand. "Is it still
+  running?" is asked of the row or the queue, never of a Set in memory. The two general per-request ceilings stay in memory on
   purpose and each replica takes `1/WEB_REPLICAS` of them. (SCALE-1)
 - **Every model call is counted against the org's daily AI budget** in `aiClient.requireAi`
   (`AI_DAILY_CALLS_PER_ORG`, default 2,000; `server/org/aiBudget.js`, FIX-63). Past it the call is refused like AI off (`ai_budget`, 429),
@@ -412,8 +452,8 @@ Steward pivoted from a full 11-tab nonprofit ERP to a focused **retention/stewar
 - Frontend: https://client-five-tau-13.vercel.app (also stewardapp.dev via Vercel nameservers)
 - Backend: https://nonprofit-erp-production.up.railway.app
 - GitHub: github.com/jonnycodes420/nonprofit-erp
-- **The demo (FIX-1, 27 Sep 2026): Harborlight Youth Collective, director@harborlight.demo, `org_b72demo`, seeded by `scripts/ci/seed-demo.js` (drops and recreates only that org; CI and run-all seed it before the battery, so tests/demo-shape never skips). No suite may name it (tests/fix1-walk.test.js §11).** Its teardown (FIX-23) reads every table and key from pg_catalog, deletes children first in one transaction with the org row locked, and refuses by naming the table and constraint; a table that points at orgs or an org-scoped table without an `org_id` fails `tests/script-guards.test.js`. The older CREO login: admin@creoarts.org / demo1234 (org_creo — staff-side org name is **"CREO Arts (Demo)"** since 2026-08-12; donor-facing surfaces read `portal_settings.display_name` = "CREO Arts" and are unaffected)
-- **org_creo is DEMO-ONLY and carries FABRICATED legal/tax identity** (invented legal name "CREO Arts Collective, Inc.", an invented NYC receipt address, invented ED signature "Maya Reyes" — set 2026-08-12 so demo receipts could be issued). **When the real CREO Arts onboards, it starts as a FRESH org record — NEVER by converting/renaming org_creo** — the fabricated identity must never appear on a real organization's receipts, and org_creo's donors/gifts/receipts are demo fiction end to end. DEMO-TIDY-1: the only writer of org_creo is `scripts/ops/demo-tidy.js`, run by Jonathan. It refuses any org whose `org_kind` isn't demo. It swaps the placeholder EIN for a made-up one off the placeholder list, and the signer for the org's director user.
+- **The demo (FIX-1, 27 Sep 2026): Harborlight Youth Collective, director@harborlight.demo, `org_b72demo`, seeded by `scripts/ci/seed-demo.js` (drops and recreates only that org; CI and run-all seed it before the battery, so tests/demo-shape never skips). No suite may name it (tests/fix1-walk.test.js §11).** Its teardown (FIX-23) reads every table and key from pg_catalog, deletes children first in one transaction with the org row locked, and refuses by naming the table and constraint; a table that points at orgs or an org-scoped table without an `org_id` fails `tests/script-guards.test.js`. The older CREO login: admin@creoarts.org (org_creo — staff-side org name is **"CREO Arts (Demo)"** since 2026-08-12; donor-facing surfaces read `portal_settings.display_name` = "CREO Arts" and are unaffected)
+- **org_creo is DEMO-ONLY and carries FABRICATED legal/tax identity** (invented legal name "CREO Arts Collective, Inc.", an invented NYC receipt address, invented ED signature "Maya Reyes" — set 2026-08-12 so demo receipts could be issued). **When the real CREO Arts onboards, it starts as a FRESH org record — NEVER by converting/renaming org_creo** — the fabricated identity must never appear on a real organization's receipts, and org_creo's donors/gifts/receipts are demo fiction end to end. DEMO-TIDY-1: the only writer of org_creo is `scripts/ops/demo-tidy.js`, run by Jonathan, and for its one demo sign-in `scripts/ops/demo-logins.js` (FIX-250), run on his yes. It refuses any org whose `org_kind` isn't demo. It swaps the placeholder EIN for a made-up one off the placeholder list, and the signer for the org's director user.
 - Demo DONOR (portal): xjca2006+demo@gmail.com = Renee Castillo (`dseed_03`, $2,500 lifetime, quiet mid-level) in org_creo — request a magic link at https://www.stewardapp.dev/portal/creo-arts-creo (set up 2026-08-11; proof shots in docs/demo-donor-2026-08-11/)
 
 ## Required Environment Variables
@@ -439,6 +479,7 @@ Steward pivoted from a full 11-tab nonprofit ERP to a focused **retention/stewar
 - `RECOVERY_SECRET` — optional; signs the donor card-update link token (see "Recurring gift recovery"). Falls back to `JWT_SECRET` if unset — not a hard requirement to add, just lets that token family be rotated independently later
 
 - `HUBSPOT_PRIVATE_APP_TOKEN` — optional; a HubSpot private app token with deal read and write (CLOSE-1). Set, the worker reads deals in the stage "Send close link" every three minutes and mints their close links (`server/billing/hubspotClose.js`). Unset, nothing is read. `HUBSPOT_API_BASE` is the test stand-in seam (tests/shard.sh points it at the calendar mock's port under `/hubspot`); never set it on Railway.
+- `DB_WALLS` — optional. `off` stops the watch on statements that name no organization (FIX-99); unset, it runs.
 
 ### Frontend (Vercel / client/vercel.json)
 - `VITE_API_URL` — Railway backend URL
@@ -686,6 +727,27 @@ Diagnostic tooling added after manually deleting test-user rows in Supabase's Ta
 - All donor/grant/task/volunteer/board endpoints use AND org_id = ? on SELECT, UPDATE, DELETE
 - calcWealthScore scopes gifts and interactions queries by both donor_id AND org_id
 - Stripe webhook looks up org by stripe_account_id (per-org), then inserts scoped records
+
+### Which organization a piece of work is for (FIX-99, part 1: it only watches)
+`server/db/orgScope.js` keeps the organization a piece of work is for, beside the request or job it belongs to. It blocks nothing
+and changes no statement and no answer. The next part makes the database itself hold the wall, so new code should say it now.
+
+- **It is named where somebody is let in:** `requireAuth` (a support session too), the API key's door, the donor portal's session.
+  A job is named from its queue row by `jobQueue.runOne`, always: one whose row has none names none, and never inherits the
+  organization of whoever was clicking.
+- **`forOrg(org, fn)`** when code outside those doors works for one organization: a sweep reaching each one in turn, a public page
+  once its organization is known. **`acrossOrgs("why", fn)`** when the work is meant to cross them, with the reason in words. Never
+  use `acrossOrgs` to quiet the list or to make a test pass.
+- **Reading the list.** `/ops`, "Places that name no organization": each line is a file and line, the first table with `org_id` in the
+  statement, and how often in the last 14 days. Most are right as they are (sign-in, a webhook's first lookup, the queue's own
+  upkeep). Line numbers belong to the build named beside them. Each process saves its share every five minutes
+  (`server/admin/unnamedList.js`, rows `walls:…` in `ops_snapshots`).
+- **"An answer held another organization's rows"** is the serious one: code working for one organization was given another's. One ops
+  alert a day for a place. It is an urgent fix of its own, and its details never go in a public PR.
+- **What it can't see:** a total, a change, or an answer without `org_id` in it. A zero is not proof.
+- `/health` is public, so it has `walls` ("watching", "starting" until the tables are known, or "off") and two counts, never a place. `DB_WALLS=off` turns the watch off at a restart.
+- **Every new connection in both pools first sends `SET ROLE NONE`** (`pools.js` `asItself`). Today it does nothing. When the next part
+  works as a weaker database user, a rollback to this build could be handed a pooled connection still set to that user, and see no rows.
 
 ## Files and assets are private unless placed on a public page (FIX-20)
 - `portal_assets.is_public` is set ONLY where an admin places an image on a public page: the logo and header, impact, widget, campaign, event, auction and recruitment page images (`putThemeAsset({ ..., isPublic: true })`). Everything else is private: waivers and application uploads (`volapply`), conversation attachments (`ixfile`), grant documents, cheques and faces (`person`), video thank-yous.

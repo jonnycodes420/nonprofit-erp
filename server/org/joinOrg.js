@@ -31,25 +31,35 @@ async function joinWithInvite({ query, run, invite, user, req, res, signToken })
   const me = await signedInAs(req, res);
   if (me === null) return null;   // requireAuth answered (an ended or invalid session)
   if (!me || me.support || String(me.userId) !== String(user.id)) return signInFirst;
-  if (String(user.org_id) !== String(invite.org_id)) {
-    await run(
-      `INSERT INTO org_memberships (id, user_id, org_id, role, created_by, created_by_name)
-       VALUES (?,?,?,?,?,?)
-       ON CONFLICT (user_id, org_id) DO UPDATE SET role = EXCLUDED.role, revoked_at = NULL`,
-      [newId("mem"), user.id, invite.org_id, invite.role || "staff", invite.invited_by || "system:invite-accept", null]);
-    await require("./teamAccess").copyFromInvite(run, invite.id, { userId: user.id, orgId: invite.org_id, home: false });   // ACCESS-2
+  // FIX-172: the rule of the organization they are joining, by the role the invitation names. Refused, it is not used up.
+  const TF = require("../auth/twoFactor"), [org] = await query("SELECT * FROM orgs WHERE id = ?", [invite.org_id]);
+  const away = String(user.org_id) !== String(invite.org_id), role = (away ? invite.role : await require("../auth/access").liveRoleIn(user.id, user.org_id)) || "staff";
+  const must = TF.needsTwoFactor(user, org, role);
+  if (must) {
+    if (req.audit) req.audit.skip("two_factor_required");
+    return { status: 403, body: TF.twoFactorRefusal(must, org.name, "Set it up, then open this invitation again.", await TF.isSharedLogin(user)) };
   }
-  await run("UPDATE invites SET accepted_at = NOW() WHERE id = ?", [invite.id]);
+  // FIX-286: only while the sign-in they came with stands. If it doesn't, they haven't joined and the invitation isn't used up.
+  const made = await TF.whileSignedIn(me, async () => {
+    if (away) {
+      await run(
+        `INSERT INTO org_memberships (id, user_id, org_id, role, created_by, created_by_name)
+         VALUES (?,?,?,?,?,?)
+         ON CONFLICT (user_id, org_id) DO UPDATE SET role = EXCLUDED.role, revoked_at = NULL`,
+        [newId("mem"), user.id, invite.org_id, invite.role || "staff", invite.invited_by || "system:invite-accept", null]);
+      await require("./teamAccess").copyFromInvite(run, invite.id, { userId: user.id, orgId: invite.org_id, home: false });   // ACCESS-2
+    }
+    await run("UPDATE invites SET accepted_at = NOW() WHERE id = ?", [invite.id]);
+    return TF.issueSession({ id: user.id, org_id: invite.org_id, email: user.email, role, is_super_admin: user.is_super_admin === true }, req, signToken);
+  });
+  if (!made) { if (req.audit) req.audit.skip("session_revoked"); return { status: 401, body: TF.SIGNED_OUT }; }
   if (req.audit) {
     req.audit.forOrg(invite.org_id);
     req.audit.actor({ kind: "user", id: user.id, name: String(user.name || "").trim() || user.email });
     req.audit.entity("user", user.id, user.email);
     req.audit.action("joined the team");
   }
-  const [org] = await query("SELECT * FROM orgs WHERE id = ?", [invite.org_id]);
-  const role = invite.role || "staff";
-  const { token } = await require("../auth/twoFactor").issueSession(
-    { id: user.id, org_id: invite.org_id, email: user.email, role, is_super_admin: user.is_super_admin === true }, req, signToken);
+  const { token } = made;
   return { status: 201, body: { token, user: { id: user.id, email: user.email, name: user.name, role, portfolio: await require("../auth/portfolio").flagFor(user.id, invite.org_id) }, org: { ...require("./orgForBrowser").orgForBrowser(org, role), onboarding_complete: org.onboarding_complete ?? 1 } } };
 }
 
@@ -70,14 +80,15 @@ async function teamOf(query, orgId) {
 }
 
 // DELETE /users/:id for someone who is a member here, not at home here: the
-// membership ends and her sessions in this org stop; her own account stays.
+// membership ends, her sessions in this org stop and a mailbox she connected here
+// is disconnected (FIX-186); her own account stays.
 async function removeMembership({ query, run, orgId, userId, by }) {
   const done = await query(
     `UPDATE org_memberships SET revoked_at = NOW() WHERE org_id = ? AND user_id = ? AND revoked_at IS NULL RETURNING role`, [orgId, userId]);
   if (!done.length) return null;
-  await require("../auth/twoFactor").revokeSessions("user_id=? AND org_id=?", [userId, orgId], by).catch(() => {});
-  await run("UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL WHERE org_id=? AND assigned_to=?", [orgId, userId]);
-  return done[0];
+  await require("../auth/twoFactor").endSessions(userId, { orgId, by }).catch(e => console.error("[sign-ins] ending a member's sign-ins here failed; their membership is over all the same:", e.message));
+  const mailboxLine = await require("../core/mailboxDoors").closeRemoved({ query }, { userId, orgId });   // FIX-186
+  return { ...done[0], mailboxLine, freed: await require("./handBack").handBack(run, { orgId, userId }) };
 }
 
 module.exports = { joinWithInvite, teamOf, removeMembership };

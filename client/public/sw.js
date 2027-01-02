@@ -2,8 +2,9 @@
 // != CACHE_NAME, so bumping forces a one-time purge of any stale precache on
 // each client's next load — belt-and-suspenders against a poisoned bundle
 // (the SW is already network-first, and Vite content-hashes JS/CSS).
-const CACHE_NAME = 'steward-v5';
-const STATIC_ASSETS = ['/', '/index.html', '/offline.html'];
+// v7 (LOGO-2): the new name and the deep forest icon, so no browser keeps the old ones or the old offline page.
+const CACHE_NAME = 'steward-v7';
+const STATIC_ASSETS = ['/', '/index.html', '/offline.html', '/brand/steward-logo-on-dark.svg?v=52f'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -68,7 +69,7 @@ self.addEventListener('push', event => {
   try { alert = event.data.json(); } catch { /* unreadable: still shown */ }
   event.waitUntil(self.registration.showNotification(alert.title || 'Steward', {
     body: alert.body || 'Tap to open Steward.',
-    icon: '/android-chrome-192x192.png',
+    icon: '/icon-192.png',
     data: { url: alert.url || '/dashboard' },
   }));
 });

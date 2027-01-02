@@ -7,12 +7,11 @@
 // assetStore and nulls the row columns. Idempotent: a migrated org has no
 // *_data left, so a re-run is a no-op. Never touches the DB directly.
 //
-// Defaults to the two PROD demo orgs (org_creo + Harbor Music School). For
-// any other org: BASE=… ORGS='email:password,email2:password2' node scripts/…
+// No sign-in is written here. Name each one:
+//   BASE=… ORGS='email:password,email2:password2' node scripts/…
 const guard = require("../lib/prodGuard");
 const BASE = guard.writerBase("http://localhost:5601"); // loopback default + --i-know-this-is-prod for remote (BUILD-55)
-const ORGS = (process.env.ORGS
-  || "admin@creoarts.org:demo1234,xjca2006+b50demo@gmail.example.com:harbor-demo-2026")
+const ORGS = require("../lib/demoPassword").needPassword("ORGS")
   .split(",").map(s => { const i = s.indexOf(":"); return { email: s.slice(0, i), password: s.slice(i + 1) }; });
 
 const j = async (method, path, body, token) => {

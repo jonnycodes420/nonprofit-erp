@@ -105,7 +105,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     is("§1 FIX-74: the first connection's answer is a first, in QuickBooks's own words", [c1.body.moment?.first, c1.body.moment?.title, c1.body.moment?.line],
       [true, "QuickBooks is connected.", "Your gifts can post to your books now."]);
     is("§1 no account chosen: the card says what is missing, and no check runs", [(await card()).state, (await morning()).orgs.length], ["needs_accounts", 0]);
-    const map = { mode: "salesreceipt", startDate: day(-20), depositAccount: { id: BANK, name: "Checking" },
+    const map = { mode: "salesreceipt", bankChosen: true, startDate: day(-20), depositAccount: { id: BANK, name: "Checking" },
       funds: { fnd_bk_gen: { accountId: CONTRIB, accountName: "Contributed income" }, fnd_bk_camp: { accountId: CONTRIB, accountName: "Contributed income", classId: CLASS, className: "Camp" } } };
     const mapped = await api("PUT", "/qbo/mapping", tok, map);
     ok("§1 the mapping saves", mapped.status === 200, mapped.body);
@@ -213,6 +213,14 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     fee(6.4); await q("UPDATE gifts SET amount=150 WHERE id='g_bk_fee'");
     await q("INSERT INTO gift_refund_facts (id,org_id,gift_id,cents,refunded_on,source,created_by) VALUES ('grf_bk',$1,'g_bk_fee',5000,$2,'stripe_refund','system:test')", [ORG, "2020-01-01"]);
     is("§5b Stripe took part of that gift back since: what was sent still agrees", await inDep(), [[-640, 20000], []]);
+    // FIX-314: a card gift already sent by itself is then put on its Stripe payout. That is no new difference on either side.
+    const open5 = d => [d.qboOnly, d.stewardOnly].map(l => l.map(r => [r.name, r.cents]).sort()), tap = async d => (await rowsOf(d, "agree")).filter(r => Number(r.amount) === 64).length;
+    const was5 = open5(await card());
+    await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,payment_method,stripe_payment_id,processor_fee_amount,created_by,created_by_name) VALUES ('g_bk_tap',$1,'d_bk_gil',64,$2,'online','fnd_bk_gen','card','pi_bk_tap',2.16,'system:test','books1 suite')", [ORG, day(-2)]);
+    await sent("tap", "960", 6400); C.receipt(A, "960", day(-2), 7, 64);
+    const c5 = await check(), had5 = [open5(c5), await tap(c5)];
+    await require("../server/donors/refundFacts").markPaidOut(ORG, new Map([["pi_bk_tap", { ref: "po_bk_tap", day: day(-1) }]]));
+    is("§5b a card gift sent on its own receipt agrees, and putting it on its payout afterwards adds no difference on either side", [...had5, open5(await check())], [was5, 1, was5]);
     Object.assign(d3, await card());
 
     console.log("\n§6 disconnect, another company, the same company");
@@ -264,6 +272,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     const back = await api("POST", "/qbo/morning/run", tok, {});
     is("§7 signed in again, Check now works and says what it looked at", [back.body.ok, (await card()).state], [true, "ok"]);
     is("§8 no check, card, record or reconnect wrote anything to QuickBooks", state.writes.length, writesAfterSync);
+    is("no request number was sent to one company twice", state.numbers.repeated, []);
   } catch (e) { ok("the suite ran to the end", false, e.stack); }
   finally { await wipe().catch(() => {}); child.kill(); C.stop(); await closeDb(); await require("../db").pool?.end?.().catch(() => {}); }
   summary();

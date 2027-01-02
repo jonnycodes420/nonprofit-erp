@@ -13,8 +13,10 @@ const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 7b: the after-meeting chips reach the model only through here.
 const { anthropicFor, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../ai/aiClient");
+const DOORS = require("../core/mailboxDoors");   // FIX-195: an archived organization's calendars sleep
 const SM = require("../tasks/stewardMeetings");   // FLOWS-1: a meeting with no calendar connected
 const meetingsSrc = require("../donors/meetings");   // FIX-14 Part 1 — meetings with a person, defined once
+const { clockAsked } = require("../shared/clockAsked");   // FIX-222: the one reader of a picked time
 const { TODAY } = require("./financeToday");   // CLOCK-1: "today" in a window is the org's day
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only through it
 
@@ -29,7 +31,7 @@ let sharedMeetingBrief = null;   // HOME-2: the brief before a meeting, for Home
 
 function mount(ctx) {
 const {
-  actor, AGENT_MODEL, apiRefusals, calendarMod, checkWriteAccess, closeThreadStepForContact, figureSources,
+  actor, AGENT_MODEL, apiRefusals, calendarMod, checkWriteAccess, figureSources,
   mailboxAccessToken, mailboxMod, meetingNoteMod, orgTime, orgToday, orgTz, pushStewardDates, query,
   requireAuth, run, wrap,
 } = ctx;
@@ -258,10 +260,13 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
   // WIRE-1: AN EMPLOYER SEES THE GIFTS IT MATCHED. The employee's gift names
   // the employer (gifts.match_employer_id); on the employer's record each one
   // is a timeline line labelled as matched, opening the employee.
-  const matchedGifts = await require("../core/personHas").read("core.matches", orgId, donorId, () => query(
-    `SELECT g.id, g.amount::float AS amount, LEFT(g.date::text,10) AS date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, g.match_pledge_id
+  const TV = require("../donors/theirView");
+  const matchedRows = await require("../core/personHas").read("core.matches", orgId, donorId, () => query(
+    `SELECT g.id, g.amount::float AS amount, LEFT(g.date::text,10) AS date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, g.match_pledge_id, d.id AS real
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
       WHERE g.org_id=? AND g.match_employer_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [orgId, donorId])).catch(() => []);
+  const hid = await TV.hiddenSet(req.user, orgId, matchedRows.map(g => g.real));   // FIX-232
+  const matchedGifts = matchedRows.filter(g => !hid.has(g.real)).map(({ real, ...g }) => g);
   res.json({
     today, upcoming, past, meetings, nextMeeting, brief, rhythm, thisYear, matchedGifts, signals,
     emailThreads: [...threads.values()],
@@ -333,9 +338,8 @@ app.get("/calendar/to-log", requireAuth, wrap(async (req, res) => {
 async function ownMeeting(req, res) {
   const [c] = await query(`SELECT * FROM calendar_events WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!c) { res.status(404).json({ error: "not_found", sentence: "That meeting is not on this organization." }); return null; }
-  if (c.owner_user_id !== req.user.userId) {
-    const [me] = await query(`SELECT role FROM users WHERE id=? AND org_id=?`, [req.user.userId, req.user.orgId]);
-    if (!(me && me.role === "admin")) { res.status(403).json({ error: "not_yours", sentence: "Only the person whose calendar it is, or an admin, can log this meeting." }); return null; }
+  if (c.owner_user_id !== req.user.userId && !(await require("../auth/access").isAdminHere(req))) {   // FIX-172
+    res.status(403).json({ error: "not_yours", sentence: "Only the person whose calendar it is, or an admin, can log this meeting." }); return null;
   }
   return c;
 }
@@ -376,10 +380,10 @@ app.post("/calendar/events/:id/suggest", requireAuth, wrap(async (req, res) => {
 // meeting, which is a touch: it feeds Last met and Last contact and can close
 // a contact step. It never touches giving, drift, LYBUNT or SYBUNT; a pledge
 // or gift she confirmed is recorded by the page through the ordinary gift and
-// pledge routes, and the next step through the ordinary thread route.
+// pledge routes, before this, so the meeting asks until all of it is in (FIX-242).
+require("../shared/outbox").configure(require("../outreach/meetingMoney"));   // FIX-242: the pledge and gift routes ask it
 app.post("/calendar/events/:id/log", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await ownMeeting(req, res); if (!c) return;
-  if (c.logged_at) return res.status(409).json({ error: "already_logged", sentence: "This meeting already has a note." });
   const note = String(req.body?.note || "").trim().slice(0, 8000);
   const nextStep = String(req.body?.nextStep || "").trim().slice(0, 300) || null;
   // FIX-33 Part 3b: the meeting card's fields. Each is optional; what she
@@ -394,43 +398,23 @@ app.post("/calendar/events/:id/log", requireAuth, checkWriteAccess, wrap(async (
   const card = { takeaways: txt(B.takeaways, 2000), cares: txt(B.cares, 1000), ask_amount: askAmount, ask_outcome: askOutcome,
                  next_step_date: nextStepDate };
   const who = actor(req);
+  // FIX-242: the note and its steps are saved together, once (server/outreach/meetingNote.js).
+  const MN = require("../outreach/meetingNote");
+  const alreadyIn = async x => (await MN.sameNote(x, who, { note, nextStep, card })
+    ? res.json({ ok: true, already: true, interactionId: x.interaction_id, sentence: "Saved to the meeting and to the record." })
+    : res.status(409).json({ error: "already_logged", sentence: "This meeting already has a note." }));
+  if (c.logged_at) return alreadyIn(c);
   const [u] = await query(`SELECT name FROM users WHERE id=?`, [req.user.userId]);
   const attendees = (await query(`SELECT name FROM donors WHERE org_id=? AND id = ANY(?)`, [req.user.orgId, c.person_ids || []])).map(r => r.name);
   // FIX-14 Part 1 — the meeting's day in the ORG's zone. toISOString gave its
   // UTC day, so a 9pm meeting in New York was logged as the next day.
-  const date = orgToday(await orgTz(req.user.orgId), new Date(c.starts_at));   // ORG_TZ_SEAM_OK
-  const firstId = newId("int");
-  let i = 0;
-  for (const donorId of c.person_ids || []) {
-    const intId = i === 0 ? firstId : newId("int");
-    await run(
-      `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata)
-       VALUES (?,?,?,'meeting',?,?,?,?,?)`,
-      [intId, req.user.orgId, donorId, [c.title, note].filter(Boolean).join("\n\n"), date, who.id, u?.name || null,
-       JSON.stringify({ calendar_event_id: c.id, provider: c.provider, location: c.location || null,
-                        minutes: Math.round((new Date(c.ends_at) - new Date(c.starts_at)) / 60000), next_step: nextStep,
-                        attendees, staff: u?.name || null, ...card })]);
-    await closeThreadStepForContact(req.user.orgId, donorId, date, intId).catch(() => {});
-    i++;
-  }
-  await run(`UPDATE calendar_events SET note=?, next_step=?, logged_at=NOW(), logged_by=?, interaction_id=?, updated_at=NOW() WHERE id=?`,
-    [note || null, nextStep, who.id, firstId, c.id]);
-  // FIX-33 Part 3: the prep and after tasks are done and the meeting step is
-  // answered. A next step with a date becomes the person's open step.
-  await require("../donors/meetingEffects").meetingLogged(c.id, firstId);
-  if (nextStep && nextStepDate) {
-    const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
-    for (const donorId of c.person_ids || []) {
-      const open = await query(`SELECT id FROM threads WHERE org_id=? AND donor_id=? AND closed_at IS NULL`, [req.user.orgId, donorId]);
-      if (open.length) continue;
-      await run(
-        `INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,opening_interaction_id,owner_id,owner_name,created_by,created_by_name)
-         VALUES (?,?,?,'follow_up',?,?,?,?,?,?,?,?)`,
-        [newId("th"), req.user.orgId, donorId, nextStep, nextStepDate, today, firstId, who.id, u?.name || null, who.id, who.name]);
-    }
-  }
+  const tz = await orgTz(req.user.orgId);
+  const date = orgToday(tz, new Date(c.starts_at));   // ORG_TZ_SEAM_OK
+  const interactionId = await MN.saveMeetingNote(req.user.orgId, { event: c, note, nextStep, nextStepDate, card, attendees, date,
+    today: orgToday(tz), who, userName: u?.name || null });   // ORG_TZ_SEAM_OK
+  if (!interactionId) { const [now] = await query(`SELECT * FROM calendar_events WHERE id=? AND org_id=?`, [c.id, req.user.orgId]); return alreadyIn(now || c); }
   req.audit && (req.audit.detail = { meeting: c.id, people: (c.person_ids || []).length });
-  res.json({ ok: true, interactionId: firstId, sentence: "Saved to the meeting and to the record." });
+  res.json({ ok: true, interactionId, sentence: "Saved to the meeting and to the record." });
 }));
 
 // FIX-14 Part 2 — EDIT STEWARD'S OWN PARTS of a calendar meeting: the note,
@@ -502,23 +486,40 @@ async function myCalendarConn(req, res, { provider = null } = {}) {
   const ML = await mailboxMod();
   const [org] = await query("SELECT id, org_kind FROM orgs WHERE id=?", [req.user.orgId]);
   if (ML.isDemoMailboxOrg(org)) { res.status(409).json({ error: "demo_org", sentence: ML.DEMO_CONNECT_SENTENCE }); return null; }
+  if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return null;
   const cals = await bookingCalendars(req.user.userId, req.user.orgId);
   const want = provider || cals.defaultProvider;
   const conn = (cals.list.find(c => c.provider === want) || {}).conn || null;
   if (provider && !conn) { res.status(409).json({ error: "no_such_calendar", sentence: `Your ${CAL_LABEL[provider] || provider} calendar is not connected. Choose another one.` }); return null; }
   if (!conn) { res.status(409).json({ error: "no_calendar", sentence: "Connect your calendar first. Settings, Connections, Email and calendar." }); return null; }
-  const token = await mailboxAccessToken(conn, req.user.orgId, conn.provider);
+  const token = await mailboxAccessToken(conn, req.user.orgId, conn.provider).catch(e => { if (!e.sentence) throw e; return { down: true }; });
+  if (token && token.down) { res.status(503).json({ error: "calendar_down", sentence: `${CAL_LABEL[conn.provider] || "Your calendar"} isn't answering right now, so nothing was added. Try again in a few minutes.` }); return null; }
   if (!token) { res.status(409).json({ error: "calendar_broken", sentence: "Your calendar needs connecting again before Steward can add to it." }); return null; }
+  if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return null;   // archived while the access was being renewed
   return { conn, token };
 }
 const validInstant = v => { const t = Date.parse(String(v || "")); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
+// FIX-222 · WHEN A MEETING IS. A form sends the day, the time and the zone it was showing, and how long: the server makes
+// the moment (server/shared/clockAsked.js). A start nobody touched comes back as the moment it was, so changing only the
+// length never moves it. Undo, and a page open since before this, send both moments. Answers { startsAt, endsAt } or { refuse }.
+const BAD_TIME = { error: "bad_time", sentence: "Choose a start and an end, with the end after the start." };
+async function whenAsked(orgId, { date, time, zone, minutes, startsAt, endsAt } = {}) {
+  const onClock = date !== undefined || time !== undefined;
+  const { at, refuse } = onClock ? await clockAsked(date && time ? `${date}T${time}` : "", zone, async () => (await meetingTz(orgId)).tz)
+    : { at: validInstant(startsAt) };
+  if (refuse) return { refuse };
+  if (!at) return { refuse: BAD_TIME };
+  const start = new Date(at).toISOString();
+  const long = Number(minutes), end = minutes === undefined ? validInstant(endsAt) : validInstant(long > 0 && long <= 527040 ? new Date(Date.parse(start) + Math.round(long * 60000)).toISOString() : "");
+  return end && end > start ? { startsAt: start, endsAt: end } : { refuse: BAD_TIME };
+}
 
 app.post("/donors/:id/book-visit", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [d] = await query(`SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
-  const startsAt = validInstant(req.body?.startsAt), endsAt = validInstant(req.body?.endsAt);
-  if (!startsAt || !endsAt || endsAt <= startsAt) return res.status(400).json({ error: "bad_time", sentence: "Choose a start and an end, with the end after the start." });
+  const { startsAt, endsAt, refuse } = await whenAsked(req.user.orgId, req.body);
+  if (refuse) return res.status(400).json(refuse);
   const invite = req.body?.inviteDonor === true;
   if (invite && !d.email) return res.status(400).json({ error: "no_email", sentence: `${d.name} has no email on file, so there is nobody to invite.` });
   const chosen = ["google", "microsoft"].includes(req.body?.provider) ? req.body.provider : null;
@@ -557,8 +558,8 @@ app.post("/donors/:id/book-visit", requireAuth, checkWriteAccess, wrap(async (re
 app.post("/calendar/events/:id/move", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await ownMeeting(req, res); if (!c) return;
   if (c.owner_user_id !== req.user.userId) return res.status(403).json({ error: "not_yours", sentence: "Only the person whose calendar it is can move it." });
-  const startsAt = validInstant(req.body?.startsAt), endsAt = validInstant(req.body?.endsAt);
-  if (!startsAt || !endsAt || endsAt <= startsAt) return res.status(400).json({ error: "bad_time", sentence: "Choose a start and an end, with the end after the start." });
+  const { startsAt, endsAt, refuse } = await whenAsked(req.user.orgId, req.body);
+  if (refuse) return res.status(400).json(refuse);
   if (c.provider === SM.PROVIDER || await SM.keptInSteward(query, req.user.orgId)) return SM.move({ query, run, actor }, req, res, c, { startsAt, endsAt });   // FLOWS-1, FLOWS-10 item 9: kept in Steward
   const got = await myCalendarConn(req, res, { provider: c.provider }); if (!got) return;
   const google = c.provider === "google";
@@ -655,19 +656,25 @@ app.get("/calendar/push-dates", requireAuth, wrap(async (req, res) => {
   res.json({ connected: !!conn, provider: conn ? conn.provider : null, enabled: !!(conn && conn.push_dates), demo: await SM.keptInSteward(query, req.user.orgId) });   // FLOWS-10: Add meeting says where it goes
 }));
 app.put("/calendar/push-dates", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return;
   const [conn] = await query(
-    `SELECT id, provider FROM mailbox_connections WHERE user_id=? AND org_id=? AND status='active' AND calendar_granted=true
+    `SELECT id, provider, push_dates FROM mailbox_connections WHERE user_id=? AND org_id=? AND status='active' AND calendar_granted=true
         AND credentials_sealed IS NOT NULL ORDER BY provider LIMIT 1`, [req.user.userId, req.user.orgId]);
   if (!conn) return res.status(409).json({ error: "no_calendar", sentence: "Connect your calendar first. Settings, Connections, Email and calendar." });
   const enabled = req.body?.enabled === true;
   await run(`UPDATE mailbox_connections SET push_dates=? WHERE id=?`, [enabled, conn.id]);
   const r = await pushStewardDates(req.user.userId, req.user.orgId, conn.provider).catch(() => ({ pushed: 0 }));
+  // FIX-195: archived while they were going on, so it stopped partway. She is told no, so the switch goes back too, and the
+  // first five-minute job after Restore puts right whatever had already changed.
+  if (await DOORS.asleep({ query }, req.user.orgId)) await run(`UPDATE mailbox_connections SET push_dates=? WHERE id=?`, [conn.push_dates === true, conn.id]);
+  if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return;
   const where = conn.provider === "microsoft" ? "Outlook" : "Google";
   res.json({ ok: true, enabled, pushed: r.pushed, sentence: enabled
     ? `Your grant deadlines, next steps and journey steps for the next 60 days are on your ${where} calendar.`
     : `Steward took its dates off your ${where} calendar.` });
 }));
 app.post("/calendar/push-dates/run", requireAuth, wrap(async (req, res) => {
+  if (await DOORS.asleep({ query }, req.user.orgId)) return res.json({ ok: true, pushed: 0 });   // FIX-195: no person pressed it
   const [conn] = await query(
     `SELECT provider FROM mailbox_connections WHERE user_id=? AND org_id=? AND status='active' AND calendar_granted=true AND push_dates=true
       ORDER BY provider LIMIT 1`, [req.user.userId, req.user.orgId]);

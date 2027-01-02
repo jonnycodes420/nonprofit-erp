@@ -46,6 +46,7 @@ const { query, run, uuid, withTransaction, withAdvisoryLock, runTx } = require("
 const PEOPLE = require("../core/importPeople");   // FIX-95
 const QS = require("./qboSync");
 const { matchPerson } = require("../shared/personMatch");
+const { newPeople } = require("../core/newPerson");   // FIX-98: the one place that adds a person
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const VENDOR = "quickbooks";
@@ -656,11 +657,9 @@ async function createPerson(orgId, l, facts, importId, who) {
   const name = String(facts.name || l.customer_name || "").trim().slice(0, 200);
   if (!name) return null;
   const id = newId("d");
-  await run(
-    `INSERT INTO donors (id,org_id,name,email,address,city,state,zip,kind,stage,status,tags,person_types,created_import_id,created_by,created_by_name)
-     VALUES (?,?,?,?,?,?,?,?,?,'prospect','active','[]','["donor"]'::jsonb,?,?,?)`,
-    [id, orgId, name, facts.email || null, facts.line1 || null, facts.city || null, facts.state || null, facts.postal || null,
-     l.business ? "organisation" : null, importId, who.id, who.name]);
+  await newPeople(run, { orgId, who, door: "quickbooks", people: [{
+    id, name, email: facts.email || null, address: facts.line1 || null, city: facts.city || null, state: facts.state || null, zip: facts.postal || null,
+    kind: l.business ? "organisation" : null, stage: "prospect", status: "active", tags: "[]", person_types: ["donor"], created_import_id: importId }] });
   return id;
 }
 
@@ -673,7 +672,7 @@ async function createPerson(orgId, l, facts, importId, who) {
 async function reverseGift(orgId, giftId, { cents = null, note, today, recalcDonorSummary, recalcPledgePayment }) {
   if (!giftId) return null;
   return withAdvisoryLock(`gift:${giftId}`, async () => {
-    const [g] = await query(`SELECT * FROM gifts WHERE id=? AND org_id=?`, [giftId, orgId]);
+    const [g] = await query(`SELECT * FROM gifts WHERE id=? AND org_id=? FOR UPDATE`, [giftId, orgId]);   // FIX-209: as a group's decision left it
     if (!g) return null;
     const had = Math.round(Number(g.amount) * 100);
     const full = cents == null || cents >= had;

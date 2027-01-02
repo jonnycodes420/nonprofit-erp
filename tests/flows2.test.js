@@ -105,6 +105,12 @@ async function seed() {
   await person(P.mk, "Rosalind Twofold", { email: "rt@twofold.example", employer: "Quayside Mills", created: day(-400) + "T12:00:00Z" });
   await person(P.mo, "Rosalind Twofold", { email: "rosalind@twofold.example", employer: "Harbor Loom", phone: "555-0100", created: day(-30) + "T12:00:00Z" });
   await gift(P.mk, day(-200), 500); await gift(P.mk, day(-100), 250);
+  // FIX-192 item 6: a link from either end is one word, an ask has its own, and a reminder and a privacy hold have none.
+  for (const [id, a, b] of [["rel_fl2_1", P.mo, P.plan], ["rel_fl2_2", P.rhythm, P.mo]])
+    await q(`INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type) VALUES ($1,$2,$3,$4,'friend')`, [id, ORG, a, b]);
+  await q(`INSERT INTO opportunities (id,org_id,donor_id,target_amount,status) VALUES ('opp_fl2_mo',$1,$2,900,'open')`, [ORG, P.mo]);
+  await q(`INSERT INTO note_reminders (id,org_id,donor_id,talking_points) VALUES ('nr_fl2_mo',$1,$2,'[]')`, [ORG, P.mo]);
+  await q(`INSERT INTO privacy_holds (id,org_id,donor_id,source,kind,created_by) VALUES ('ph_fl2_mo',$1,$2,'test','test','system:test')`, [ORG, P.mo]);
   // §5: a note with a file attached, and nothing uploaded on the Files tab itself.
   await person(P.file, "Bartholomew Inkwell");
   await q(`INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by,logged_by_name) VALUES ('ix_fl2_note',$1,$2,'note',$3,'Sent the annual report','system:test','FLOWS-2 fixture')`, [ORG, P.file, today]);
@@ -223,6 +229,28 @@ async function seed() {
     const rows = Number(await page.locator('[data-testid="home-thread-all"]').getAttribute("data-rows").catch(() => 0));
     const shown = await page.locator('[data-testid="home-thread-all"] .attn-donor-name').count();
     ok("§1 \"See all 13 in the Thread\" opens the Thread's full list of 13", label === "See all 13 in the Thread" && rows === 13 && shown === 13, { label, rows, shown });
+    // MAIN-FIX-WHOLE-THREAD: opened, the list stays whole. Any change to a task or a note reads the Thread again, and that read
+    // was the morning's twelve; so was one already on its way when the list was opened, if its answer came last.
+    const listed = () => page.locator('[data-testid="home-thread-all"]').getAttribute("data-rows").then(Number).catch(() => 0);
+    const isThread = u => new URL(u).pathname === "/threads" && !new URL(u).searchParams.has("donorId");
+    const changed = () => page.evaluate(() => window.dispatchEvent(new CustomEvent("steward:told", { detail: { task: "flows2" } })));
+    const again = page.waitForResponse(r => isThread(r.url()), { timeout: 15000 });
+    await changed(); await again; await page.waitForTimeout(500);
+    const kept = await listed();
+    ok("§1 …and it is still all 13 after a task changes and the Thread is read again", kept === 13, { kept });
+    await page.goto(APP + "/dashboard", { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 30000 });
+    let letGo, held = 0; const until = new Promise(r => { letGo = r; });
+    await page.route(u => isThread(u.href), async r => { if (!/cap=/.test(r.request().url())) { held++; await until; } await r.continue().catch(() => {}); });
+    await changed();
+    for (let i = 0; i < 50 && !held; i++) await page.waitForTimeout(100);
+    await btn.click();
+    await page.waitForFunction(() => Number((document.querySelector('[data-testid="home-thread-all"]') || { getAttribute: () => 0 }).getAttribute("data-rows")) >= 13, null, { timeout: 15000 }).catch(() => {});
+    const opened = await listed(), late = page.waitForResponse(r => isThread(r.url()) && !/cap=/.test(r.url()), { timeout: 15000 });
+    letGo(); await late; await page.waitForTimeout(500);
+    const after = await listed();
+    ok("§1 …and after an older read of twelve comes in late", held > 0 && opened === 13 && after === 13, { held, opened, after });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.locator('[data-testid="home-thread-all"] .attn-donor-name').first().click();
     await page.waitForURL(/\/donors\//, { timeout: 15000 }).catch(() => {});
     ok("§1 a name in that list opens the person", /\/donors\/d_fl2_t/.test(page.url()), page.url());
@@ -350,14 +378,21 @@ async function seed() {
     await cmp.locator('[data-testid="dh-merge-confirm"]').waitFor({ timeout: 20000 });
     const kept = await cmp.locator('[data-testid="merge-kept"]').innerText().catch(() => "");
     const other = await cmp.locator('[data-testid="merge-other"]').innerText().catch(() => "");
-    ok("§4 the two sides are headed Kept and Merged in, each with its id, the day it was added and its lifetime",
-      /^Kept/.test(kept) && kept.includes(P.mk) && /added/.test(kept) && /\$750\.00/.test(kept) && /^Merged in/.test(other) && other.includes(P.mo) && /\$0\.00/.test(other), { kept, other });
+    // FIX-192 item 6: two records of one name are told apart by email and phone, never by a code.
+    ok("§4 the two sides are headed Kept and Merged in, each with its own email and phone, the day it was added and its lifetime",
+      /^Kept/.test(kept) && kept.includes("rt@twofold.example") && !kept.includes("rosalind@twofold.example") && /Added/.test(kept) && /\$750\.00/.test(kept)
+        && /^Merged in/.test(other) && other.includes("rosalind@twofold.example · 555-0100") && !other.includes("rt@twofold.example") && /Added/.test(other) && /\$0\.00/.test(other), { kept, other });
     const rows = await cmp.evaluate(d => [...d.querySelectorAll("div")].filter(r => r.children.length === 2 && r.children[1].querySelectorAll("button[aria-pressed]").length === 2)
       .map(r => ({ label: r.children[0].innerText.split("·")[0].trim(), left: r.children[1].children[0].getAttribute("aria-pressed") === "true", leftText: r.children[1].children[0].innerText })));
     const keptHas = rows.filter(r => !/\(empty\)/.test(r.leftText));
     ok("§4 every row the kept record has a value on starts on the kept record's value", keptHas.length >= 2 && keptHas.every(r => r.left), rows);
     const sentence = await cmp.locator('[data-testid="merge-sentence"]').innerText().catch(() => "");
-    ok("§4 the confirm sentence names the kept record", sentence.includes(P.mk) && /kept/.test(sentence) && sentence.includes(P.mo), sentence);
+    ok("§4 the confirm sentence says which record goes into which, and the name that is kept",
+      sentence.startsWith("The record under Merged in is folded into the one under Kept, which will be called Rosalind Twofold."), sentence);
+    const all = await cmp.innerText();
+    ok("§4 no code shows anywhere in the window", !/\bd_[a-z0-9_]+/i.test(all) && !all.includes(P.mk) && !all.includes(P.mo), all.slice(0, 900));
+    ok("§4 what moves is added up by its word, and what has no word is counted once, last",
+      /Moves to the kept record: (?:[^.]*, )?2 links to people,[^.]*2 other linked records\./.test(all) && /[ ,]1 ask[,.]/.test(all) && !/link to someone/.test(all), (all.match(/Moves to[^.]*\./) || [all])[0]);
     await cmp.getByRole("button", { name: "Cancel" }).click().catch(() => {});
   });
 

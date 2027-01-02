@@ -129,7 +129,7 @@ async function run({ ok, login, api, q }) {
   await q(`INSERT INTO bookkeeping_connections (id,org_id,vendor,status,realm_id,mapping,created_by,created_by_name)
            VALUES ('bk_h4_qbo',$1,'quickbooks','active','realm_h4',$2::jsonb,'system:test','honest4 suite')`,
     [ORG, JSON.stringify({ qbo: { mode: "salesreceipt", startDate: civil(now - 90 * DAY), realmId: "realm_h4",
-      depositAccount: { id: "4", name: "Undeposited Funds" }, funds: { ff_h4_gen: { accountId: "79", accountName: "Contributions" } } } })]);
+      bankChosen: true, depositAccount: { id: "4", name: "Undeposited Funds" }, funds: { ff_h4_gen: { accountId: "79", accountName: "Contributions" } } } })]);
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,created_by,created_by_name)
            VALUES ('g_h4_bld',$1,'d_h4_1',120,$2,'check','ff_h4_bld','system:test','honest4 suite')`, [ORG, civil(now - 3 * DAY)]);
   const PZ = require(path.join(ROOT, "server", "finance", "qboPause.js"));
@@ -144,7 +144,7 @@ async function run({ ok, login, api, q }) {
     qb && /^Needs attention: paused after 3 failed tries on \w{3} \d+\.$/.test(((qb.flow && qb.flow.fixes) || [])[0] && qb.flow.fixes[0].words) && qb.flow.state === "needs_you"
     && qb.flow.step && qb.flow.step.label === "Try again" && qb.badge.state !== "connected", qb && qb.flow);
   ok("§3 the headline is the waiting count and dollars, then each reason as a link to its fix",
-    qb && /^\d+ gifts? \(\$[\d,]+\.\d\d\) waiting\.$/.test(qb.flow.head || "") && qb.flow.fixes.some(f => f.anchor === "qbo-auto" && f.words === "Auto-sync is off.")
+    qb && /^\d+ gifts? \(\$[\d,]+\.\d\d\) waiting\. 1 gift \(\$[\d,]+\.\d\d\) needs you\.$/.test(qb.flow.head || "") && qb.flow.fixes.some(f => f.anchor === "qbo-auto" && f.words === "Auto-sync is off.")
     && qb.flow.fixes.some(f => f.anchor === "qbo-map-open" && f.words === "1 fund isn't mapped (Building)."), qb && qb.flow);
   const sys = await PZ.beforeRun({ query: qq, run: qq }, conn, { id: "system:qbo/auto-sync" });
   ok("§3 the hourly auto-sync never runs over a pause", sys.ok === false && /paused after 3 failed tries/.test(sys.paused.sentence), sys);
@@ -153,7 +153,7 @@ async function run({ ok, login, api, q }) {
   ok("§3 a person's Try again clears it", person.ok === true && person.resumed === true && after.sync_paused_at === null && after.sync_fail_streak === 0, after);
   ok("§3 the engine checks the pause before it sends and counts each try after (qboSync.syncGifts)",
     /PAUSE\.beforeRun\(\{ query, run \}, conn, who\)/.test(require("fs").readFileSync(path.join(ROOT, "server/qbo/qboSync.js"), "utf8"))
-    && /PAUSE\.afterRun\(\{ run \}, conn, \{ results, threw \}\)/.test(require("fs").readFileSync(path.join(ROOT, "server/qbo/qboSync.js"), "utf8")));
+    && /PAUSE\.afterRun\(\{ run \}, conn, \{ results, threw, stop: ctx\.stop \}\)/.test(require("fs").readFileSync(path.join(ROOT, "server/qbo/qboSync.js"), "utf8")));
 
   // ── §4 · the card updater shows its work ───────────────────────────────────
   await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status,card_brand,card_last4)

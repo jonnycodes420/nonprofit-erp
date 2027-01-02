@@ -74,11 +74,14 @@ const DEPS_OF = {
   "non-cash": [...BOOKKEEPER, "bookkeeping_connections"],
   // SPEED-5: Gifts by fund, campaign or giving page: the gifts and their fund lines, the people, and the names.
   "by-group": ["gifts", "orgs", "donors.people", "gift_fund_lines", "fin_funds", "campaigns", "giving_pages"],
-  "three-year": ["gifts", "orgs", "donors.people", "fin_funds", "historical_totals"],
+  "three-year": ["gifts", "orgs", "donors.people", "fin_funds", "historical_totals", "stored_sheets"],
   "year-over-year": ["gifts", "orgs", "donors.people"],
   "giving-summary": ["gifts", "orgs", "donors.people", "fin_funds", "gift_fund_lines", "historical_totals", "pledges",
     "pledge_installments", "events", "old_report_baselines", "stored_sheets"],
 };
+// Raise a report's version whenever its answer's shape or rule changes: a kept answer of the build before is then never read.
+// A report that isn't here has never changed since answers were kept.
+const VERSION = { "giving-summary": "v3", annual: "v2", bookkeeper: "v2", deposits: "v2", "non-cash": "v2", "by-group": "v2" };
 const depsFor = (key) => (KEYS.has(key) ? DEPS_OF[key] || DEPS : DEPS_OF[key] || null);
 const ALLOWED_QUERY = new Set(["yearMode", "year"]);
 // SPEED-5 · NEVER SERVED OUT OF DATE. The other stored reports may be read a moment old, said to be, while they refresh
@@ -174,7 +177,8 @@ function commonPaths({ fiscalYear, calendarYear }) {
 function keyForPath(path) {
   const u = new URL(path, "http://x");
   const qs = [...u.searchParams.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join("&");
-  return `report|*|${u.pathname}?${qs}`;
+  const v = VERSION[u.pathname.split("/").pop()];
+  return `report|*${v ? `:${v}` : ""}|${u.pathname}?${qs}`;
 }
 
 async function nightly({ log = console, orgId = null } = {}) {
@@ -215,4 +219,4 @@ async function nightly({ log = console, orgId = null } = {}) {
   return out;
 }
 
-module.exports = { KEYS, DEPS, DEPS_OF, depsFor, mayBeStale, PEOPLE_EXCEPT, isStoredAsk, installPeopleTrigger, commonPaths, keyForPath, nightly };
+module.exports = { VERSION, KEYS, DEPS, DEPS_OF, depsFor, mayBeStale, PEOPLE_EXCEPT, isStoredAsk, installPeopleTrigger, commonPaths, keyForPath, nightly };

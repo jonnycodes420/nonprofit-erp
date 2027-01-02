@@ -8,34 +8,43 @@
 // a plan that keeps charging for somebody in the Trash; two events of one new plan each making a person. From the review:
 // a new person made without the do-not marks of the one in the Trash; a canceled plan brought back by a late Stripe event;
 // a renewing member joined again from today, and a merge refused because of it.
+// FIX-161 (tests/lib/fix161Checks.js) adds who stays when the Trash is emptied.
 const bcrypt = require("bcryptjs");
 const http = require("http");
 const Stripe = require("stripe");
 const { BASE, ok, summary, q, api, login, closeDb, SINK_PORT, STRIPE_MOCK_PORT } = require("./helpers");
 const { dayOffset } = require("./clock");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+const { landed } = require("./lib/auditLanded");
 
 const SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 const lib = new Stripe("sk_test_dummy");
 const ORG = "org_fix93", ACCT = "acct_fix93", ADMIN = "fix93admin@example.org";
 
 const CUSTOMERS = { cus_new: "gone@fix93.test", cus_both: "both@fix93.test", cus_plan: "plan@fix93.test", cus_er: "erased@fix93.test",
-  cus_optp: "optplan@fix93.test", cus_opte: "opterased@fix93.test", cus_stop: "stopped@fix93.test", cus_mem: "member@fix93.test" };
+  cus_optp: "optplan@fix93.test", cus_opte: "opterased@fix93.test", cus_stop: "stopped@fix93.test", cus_mem: "member@fix93.test", cus_161late: "late@fix161.test" };
 const json = (port, answer) => new Promise(done => {
   const srv = http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
-    req.on("end", () => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(answer(req, b))); });
+    req.on("end", () => { const a = answer(req, b); if (a.error) res.statusCode = a.error.status || 400; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(a)); });
   });
   srv.on("error", () => done(null)); srv.listen(port, () => done(srv));
 });
+const STRIPE_WRITES = [];   // FIX-161: what was asked of Stripe that isn't a read
+const STRIPE_HAS = {};   // FIX-161: what Stripe holds under an id, when a check says so; { error } answers with one
+const ENDED = new Set();
 const stripeSays = req => {
+  if (req.method !== "GET") STRIPE_WRITES.push(`${req.method} ${req.url}`);
+  const held = STRIPE_HAS[(req.url.match(/^\/v1\/[a-z_]+\/([^/?]+)/) || [])[1]];
+  if (held) return held;
   const cu = req.url.match(/^\/v1\/customers\/([^/?]+)/);
   if (cu) return { id: cu[1], object: "customer", email: CUSTOMERS[cu[1]] || null, name: "Card Holder" };
   const inv = req.url.match(/^\/v1\/invoices\/in_([^/?]+)/);
   if (inv) return { id: "in_" + inv[1], object: "invoice", subscription: inv[1] };
   const su = req.url.match(/^\/v1\/subscriptions\/([^/?]+)/);
-  if (su) return { id: su[1], object: "subscription", status: "active", metadata: {}, items: { data: [] } };
-  return { id: "obj_mock", object: "thing" };
+  if (su && req.method === "DELETE") ENDED.add(su[1]);   // a cancel is saved once Stripe says it ended (FIX-199)
+  if (su) return { id: su[1], object: "subscription", status: ENDED.has(su[1]) ? "canceled" : "active", metadata: {}, items: { data: [] } };
+  return { id: "obj_mock", object: "thing", data: [] };
 };
 async function fire(evt) {
   const payload = JSON.stringify({ account: ACCT, ...evt });
@@ -91,7 +100,7 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
   await q("DELETE FROM recurring_subscriptions WHERE id = 'rs93'");
   await toTrash("d93_gone"); await toTrash("d93_plan");
   await planRow();
-  const er = await api("POST", "/donors/d93_er/erase", tok, { confirm: "ERASE" });
+  const er = await api("POST", "/donors/d93_er/erase", tok, { confirm: "ERASE", planStays: true });
   ok("fixture: a person was erased", er.status === 200 && (await q("SELECT erased_at FROM donors WHERE id = 'd93_er'"))[0].erased_at, er.body);
   const goneBefore = await asTheyLie("d93_gone"), planBefore = await asTheyLie("d93_plan"), erBefore = await asTheyLie("d93_er");
 
@@ -246,7 +255,7 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
   await assertSurfacesAgree(ORG, { token: tok, label: "after the review's cases", skip: ["atlas"] }).then(() => ok("and every gift is still counted once", true), e => ok("and every gift is still counted once", false, e.message));
 
   // ── FIX-151 item 2: a plan that was there before the Trash refused one. Canceling it from Recurring stops the card, tells
-  // the donor once, says where they were, and brings nobody back. RED ON MAIN: the note says "at their request", and a
+  // the donor once, says where they were, and brings nobody back. RED ON MAIN: the note said "at their request", and a
   // person set to Never is written to, because the send gate reads only people on file.
   await q("UPDATE orgs SET emails_enabled = true WHERE id = $1", [ORG]); await require("./helpers").mailTypesOn(ORG, "everyone");
   await settle(5200);   // the server remembers an organization's mail switch for 5 seconds (routes/email.js ORG_MAIL_GATE_TTL_MS)
@@ -264,6 +273,27 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
       c.status === 200 && row.trashLive === true && row.canTell === !never && p.status === "canceled" && !!p.deleted_at && c.body.donorNotified === !never && sent.length === (never ? 0 : 1) && (never || /is canceled/.test(sent[0]))
         && note === "Canceled their $15/month recurring gift while they were in the Trash", { c: c.body, canTell: row.canTell, p, sent: sent.length, note });
   }
+
+  // FIX-271: staff cancel a gift of somebody on file. Nobody recorded that the donor asked, so the line doesn't say it; the "?"
+  // on Change this month says whose stops Canceled counts; and the count, the amount and the kind saved are what they were.
+  // Red on main: "Canceled their $15/month recurring gift at their request", and a "?" that doesn't say.
+  const change271 = async () => (await api("GET", "/recurring/movement", tok)).body.waterfall || {};
+  await person("d271_on", "On File", "on271@fix93.test"); await plan("rs271_on", "d271_on", "sub_271on", "cus_271on");
+  const w0 = await change271(), c271 = await api("POST", "/recurring/subs/rs271_on/cancel", tok, {}); await settle(400);
+  const w1 = await change271(), line271 = await linesOf("d271_on"), kinds271 = (await q("SELECT kind FROM recurring_change_log WHERE subscription_id = 'rs271_on'")).map(r => r.kind).join();
+  ok("FIX-271 a gift staff cancel says it was canceled, and never that the donor asked", c271.status === 200 && line271 === "Canceled their $15/month recurring gift", line271);
+  ok("FIX-271 Canceled counts it, one more and $15 more, and Net drops by the same; the kind saved is unchanged", w1.voluntaryChurn.count === w0.voluntaryChurn.count + 1
+    && Math.round(100 * (w1.voluntaryChurn.amount - w0.voluntaryChurn.amount)) === 1500 && Math.round(100 * (w0.net - w1.net)) === 1500 && w1.involuntaryChurn.count === w0.involuntaryChurn.count && kinds271 === "canceled_voluntary", { w0, w1, kinds271 });
+  ok("FIX-271 the ? says whose stops Canceled counts", /in both New and Canceled\. Canceled is every plan stopped on purpose, by the donor, by your staff or in Stripe\. Plans of people/.test(w1.definition || ""), w1.definition);
+
+  // ── FIX-161: emptying the Trash, by hand or after 30 days, never loses a plan that can still charge a card
+  await require("./lib/fix161Checks").stays({ ok, api, q, tok, ORG, landed, stripeWrites: () => STRIPE_WRITES, mail,
+    renew: async k => { await fire(charge(k, `cus_${k}`, 1500)); await settle(); return { gift: (await giftsOf(k))[0], plan: await planOf(`sub_${k}`) }; } });
+
+  await require("./lib/fix161Checks").comesBack({ ok, q, ORG, ACCT, STRIPE_HAS, fire, stripeWrites: () => STRIPE_WRITES, mail, settle });
+  await require("./lib/fix161Checks").comesBackWhole({ ok, q, ORG, STRIPE_HAS, fire, stripeWrites: () => STRIPE_WRITES, settle });
+  await require("./lib/fix161Checks").said({ ok, api, q, tok, ORG, stripeWrites: () => STRIPE_WRITES });
+  await require("./lib/fix161Checks").settles({ ok, api, q, tok, ORG, STRIPE_HAS, stripeWrites: () => STRIPE_WRITES, mail, settle });
 
   if (stripe) stripe.close(); if (sink) sink.close();
   await closeDb(); summary();

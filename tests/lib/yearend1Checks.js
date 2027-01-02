@@ -201,7 +201,7 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     // A gift dated later this year holds the statement until its day. Pure: no clock.
     {
       const { assemble } = require("../../server/receipts/statementPlan");
-      const g = (id, date, amount) => ({ id, donor_id: "p", date, amount, type: "cash", payment_method: "Check" });
+      const g = (id, date, amount) => ({ id, donor_id: "p", date, amount, type: "cash", payment_method: "Check", notes: null, external_id: null, also_external_ids: null });
       const at = today => assemble({ people: [{ id: "p", name: "Wren Halloway" }], gifts: [g("a", "2026-03-01", 10), g("b", "2026-12-30", 20)], refunded: new Map(), households: new Map(), today }).entries[0];
       ok("12. a gift dated Dec 30 holds the statement until Dec 30, and not after", at("2026-12-15").holdUntil === "2026-12-30" && at("2026-12-30").holdUntil === null && at("2026-12-15").totalCents === 3000, at("2026-12-15"));
     }

@@ -7,6 +7,37 @@
   "outputDirectory": "client/dist",
   "redirects": [
     {
+      "source": "/:path((?!(?:api|in|portal-api|account-api|network-api|portal-assets|person-photos|grant-documents|interaction-files|inbound-email|_vercel|assets|unsubscribe|v|watch|survey|e|event|auction|ticket|you|volunteer/[^/]+|volunteer-with|volunteer-page|membership-page|billing|recurring|give|giving|embed|portal|join|fundraiser|review)(?:/|$)|.*\\.).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.stewardapp.dev"
+        }
+      ],
+      "destination": "https://www.stewardgives.com/:path",
+      "permanent": false
+    },
+    {
+      "source": "/favicon-16x16.png",
+      "destination": "/favicon-16.png",
+      "permanent": true
+    },
+    {
+      "source": "/favicon-32x32.png",
+      "destination": "/favicon-32.png",
+      "permanent": true
+    },
+    {
+      "source": "/android-chrome-192x192.png",
+      "destination": "/icon-192.png",
+      "permanent": true
+    },
+    {
+      "source": "/android-chrome-512x512.png",
+      "destination": "/icon-512.png",
+      "permanent": true
+    },
+    {
       "source": "/help/undo-a-refund",
       "destination": "/help/refunds-and-chargebacks",
       "permanent": true
@@ -34,6 +65,16 @@
     {
       "source": "/invitation",
       "destination": "/book",
+      "permanent": true
+    },
+    {
+      "source": "/platform",
+      "destination": "/crm",
+      "permanent": true
+    },
+    {
+      "source": "/agent",
+      "destination": "/crm",
       "permanent": true
     },
     {
@@ -67,6 +108,15 @@
       ]
     },
     {
+      "source": "/brand/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
       "source": "/photos/home/(.*)",
       "headers": [
         {
@@ -93,7 +143,7 @@
       ]
     },
     {
-      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/).*)",
+      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/|in/).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
@@ -102,7 +152,7 @@
       ]
     },
     {
-      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/).*)",
+      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/|in/).*)",
       "has": [
         {
           "type": "header",
@@ -119,6 +169,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/in/:address",
+      "destination": "https://nonprofit-erp-production.up.railway.app/in/:address"
+    },
     {
       "source": "/api/v1/:path*",
       "destination": "https://nonprofit-erp-production.up.railway.app/api/v1/:path*"

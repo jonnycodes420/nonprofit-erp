@@ -144,6 +144,27 @@ async function refuse(donorId, times, table = "fin_transactions") {
   await undo();
   ok("§2 refused once inside an open transaction: saved, and on the books", r.status === 201 && is(await kept(aside), 1, 1, 1), { st: r.status, body: r.body, k: await kept(aside) });
 
+  // On a bank slip a refused line stops the deposit (FIX-255): every other door saves the gift without it, this one saves nothing.
+  const first = await donor(`Slip Sol ${RUN}`), last = await donor(`Slip Sky ${RUN}`), slip = { paste: `Slip Sol ${RUN}\t63.00\tSecond\nSlip Sky ${RUN}\t64.00\tSecond`, depositDate: TODAY, slipTotal: "127.00" };
+  undo = await refuse(last, 1);
+  r = await api("POST", "/deposits/commit", tok, slip);
+  await undo();
+  ok("§2 refused once on a bank slip: nothing of the deposit is saved", r.status >= 500 && is(await kept(first), 0, 0, 0) && is(await kept(last), 0, 0, 0), { st: r.status, body: r.body, k: [await kept(first), await kept(last)] });
+  r = await api("POST", "/deposits/commit", tok, slip);
+  ok("§2 …and Record pressed again saves all of it", r.status === 201 && is(await kept(first), 1, 1, 1) && is(await kept(last), 1, 1, 1), { st: r.status, body: r.body, k: [await kept(first), await kept(last)] });
+
+  // An online gift that names no fund goes on the books under the default one. Merged at that moment (here: just before), its line follows (FIX-170).
+  const away = `ff_f97away_${RUN}`, follower = await donor("Follow Fay");
+  await q("INSERT INTO fin_funds (id,org_id,name,restricted,retired_at) VALUES ($1,$2,'Put away',false,NOW())", [away, ORG]);
+  await q("INSERT INTO fund_merges (id,org_id,keeper_id,merged_ids,created_by) VALUES ($1,$2,$3,$4::jsonb,'system:test')", [`fm_f97_${RUN}`, ORG, gen.id, JSON.stringify([away])]);
+  const [was] = await q("SELECT default_fund_id FROM orgs WHERE id=$1", [ORG]);
+  await q("UPDATE orgs SET default_fund_id=$1 WHERE id=$2", [away, ORG]);
+  r = await stripe(BASE, "payment_intent.succeeded", { id: `pi_f97m_${RUN}`, object: "payment_intent", receipt_email: (await q("SELECT email FROM donors WHERE id=$1", [follower]))[0].email, amount_received: 4300, metadata: {} }, acct);
+  await waitFor(async () => (await kept(follower)).gifts === 1 && (await q("SELECT 1 FROM events_outbox WHERE org_id=$1 AND NOT ready AND payload->>'donorId'=$2", [ORG, follower])).length === 0, { timeout: 20000, interval: 20 });
+  const [fay] = await q("SELECT fund_id FROM fin_transactions WHERE donor_id=$1", [follower]);
+  await q("UPDATE orgs SET default_fund_id=$1 WHERE id=$2", [was.default_fund_id, ORG]);
+  ok("§2 its fund was merged as it saved: the line in the books is on the fund that was kept", is(await kept(follower), 1, 1, 1) && !!fay && fay.fund_id === gen.id, { r, k: await kept(follower), fay, kept: gen.id });
+
   // §3 ─ only what is owed.
   const offTok = await org(OFF, { posting: false }), newTok = await org(NEW);
   const offD = await donor("Off Otto", OFF), newD = await donor("New Nia", NEW);

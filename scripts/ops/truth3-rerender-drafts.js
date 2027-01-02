@@ -5,12 +5,15 @@
 // {{giving_this_year}}, …) and every open, preview and send fills them from
 // shared/numbers (shared/numbers/draftRender.js). A draft written before it
 // holds rendered numbers, some of them stale ("$12,500" for a person at
-// $21,000). The screens already read those true (render() templatizes on the
-// way out); this saves the template, so the stored words hold no number.
+// $21,000). The screens already read those true (server/core/draftText.js, on
+// the way out); this saves the key, so the stored words hold no number.
+// FIX-279: only Steward's own words, and only the one figure in a sentence that
+// claims the total (keyTotal). A template's, a journey's, a sequence's or a
+// person's draft, or one she has saved or reviewed, is never read: this once turned their gifts into the lifetime. Nor is one marked words_rule: it holds its keys already.
 //
 // Reads every unsent draft in every org: milestone_drafts (pending_review),
 // agent_drafts (pending) and note_reminders (pending). A draft whose stored
-// words change when templatized is counted; nothing else is touched.
+// words change is counted; nothing else is touched.
 // Dry run by default: prints org ids and counts only, never a name or words.
 // --apply saves the template, one audit row (fin_audit_log) per org holding
 // every draft's words before, and --undo=<audit id> puts them back.
@@ -25,7 +28,7 @@
 "use strict";
 const { Pool } = require("pg");
 const crypto = require("crypto");
-const { templatize } = require("../../shared/numbers/draftRender");
+const { keyTotal } = require("../../shared/numbers/draftRender");
 
 const ACTOR = { id: "system:scripts/ops/truth3-rerender-drafts", name: "Fix: unsent drafts stored with figure keys", kind: "system" };
 const SKIP_ORGS = ["org_creo", "org_b72demo"];
@@ -33,9 +36,9 @@ const SCRIPT = "scripts/ops/truth3-rerender-drafts.js";
 
 // table, the unsent condition, and the word columns.
 const TABLES = [
-  { table: "milestone_drafts", unsent: "status = 'pending_review'", cols: ["subject", "body"] },
-  { table: "agent_drafts", unsent: "status = 'pending'", cols: ["subject", "body"] },
-  { table: "note_reminders", unsent: "status = 'pending'", cols: ["talking_points"] },
+  { table: "milestone_drafts", unsent: "status = 'pending_review' AND (source IS NULL OR source LIKE 'workflow:%') AND template_id IS NULL AND reviewed_at IS NULL AND words_rule IS NULL", cols: ["subject", "body"] },
+  { table: "agent_drafts", unsent: "status = 'pending' AND template_id IS NULL AND reviewed_at IS NULL AND words_rule IS NULL", cols: ["subject", "body"] },
+  { table: "note_reminders", unsent: "status = 'pending' AND words_rule IS NULL", cols: ["talking_points"] },
 ];
 
 const asText = v => (v == null ? v : typeof v === "string" ? v : JSON.stringify(v));
@@ -45,8 +48,8 @@ function templated(t, row) {
     if (c === "talking_points") {
       const raw = row[c];
       const pts = typeof raw === "string" ? JSON.parse(raw) : raw;
-      out[c] = Array.isArray(pts) ? JSON.stringify(pts.map(p => (typeof p === "string" ? templatize(p) : p))) : asText(raw);
-    } else out[c] = templatize(row[c]);
+      out[c] = Array.isArray(pts) ? JSON.stringify(pts.map(p => (typeof p === "string" && !/^From their file:/.test(p) ? keyTotal(p) : p))) : asText(raw);
+    } else out[c] = keyTotal(row[c]);
   }
   return out;
 }

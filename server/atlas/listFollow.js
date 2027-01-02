@@ -59,8 +59,8 @@ function read(text, prior) {
 const peopleWord = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
 const listName = found => { const q = String(found.question || "").replace(/\s+/g, " ").trim().replace(/[?.!]+$/, ""); return q ? ` ("${q.length > 80 ? q.slice(0, 80).replace(/\s+\S*$/, "") + "…" : q}")` : ""; };
 
-async function listFound(st, { query, orgId, parse }) {
-  const found = await LB.latestWithPeople(query, orgId, st.follows, parse);
+async function listFound(st, { query, orgId, parse, viewer }) {
+  const found = await LB.latestWithPeople(query, orgId, st.follows, parse, viewer);
   const ans = found && found.answer;
   if (!ans) return null;
   const ids = ans.ids && ans.ids.length ? ans.ids : ans.people.map(p => p.donorId);

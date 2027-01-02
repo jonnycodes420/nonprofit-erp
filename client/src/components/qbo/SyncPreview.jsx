@@ -29,17 +29,19 @@ export default function SyncPreview({ ask, company = null, onClose, onDone }) {
   const send = async () => {
     setErr(""); setBusy("Sending…");
     const word = p.refunds || p.sales ? ["entry", "entries"] : ["gift"];   // QBO-2: refunds and register sales go too
-    let runStartedAt = null, sent = 0, held = 0, cents = 0;
+    let runStartedAt = null, sent = 0, held = 0, cents = 0, asks = 0, stopped = null;
     try {
       for (let i = 0; i < 500; i++) {
         const r = await apiFetch("/qbo/sync", { method: "POST", body: JSON.stringify({ shown: p.shown, ...(runStartedAt ? { runStartedAt } : {}) }) });
-        runStartedAt = r.runStartedAt; sent += r.synced || 0; held += r.failed || 0; cents += r.sentCents || 0;
-        if (!r.remaining || !((r.synced || 0) + (r.failed || 0))) break;
+        runStartedAt = r.runStartedAt; sent += r.synced || 0; held += r.failed || 0; cents += r.sentCents || 0; asks += r.asks || 0;
+        if (r.stopped) { stopped = r.stopped; break; }   // FIX-296: QuickBooks is busy or isn't answering
+        if (!r.remaining || !((r.synced || 0) + (r.failed || 0) + (r.asks || 0))) break;
         setBusy(`${sent} sent, ${r.remaining} to go…`);
       }
       const money = (cents < 0 ? "-$" : "$") + Math.abs(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (stopped) return onDone(`${sent ? `Sent ${countLabel(sent, ...word)}, ${money}, then stopped. ` : ""}${stopped.sentence}`);
       onDone(cents === p.totalCents ? `Sent ${countLabel(sent, ...word)}, ${money}: everything on the list.`
-        : `Sent ${money} of the ${p.total} on the list.${held ? ` QuickBooks didn't take ${countLabel(held, ...word)}; each stays in Pending with the reason.` : ""}`);
+        : `Sent ${money} of the ${p.total} on the list.${held ? ` QuickBooks didn't take ${countLabel(held, ...word)}; each is under Didn't go with the reason.` : ""}${asks ? ` ${countLabel(asks, ...word)} ${asks === 1 ? "waits" : "wait"} under Didn't go for you to say who it is.` : ""}`);
     } catch (e) {
       setBusy("");
       if (sent) return onDone(`Sent ${countLabel(sent, ...word)}, then it stopped: ${said(e)} The rest stay in Pending.`);
@@ -55,6 +57,7 @@ export default function SyncPreview({ ask, company = null, onClose, onDone }) {
         {!p && !err && <div style={{ fontSize: 13, color: T.ink3 }}>Listing every row…</div>}
         {p && <>
           <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{p.sentence}{p.rows.length > 0 && p.landsIn ? ` The money ${p.totalCents < 0 ? "comes out of" : "lands in"} ${p.landsIn}.` : ""}{p.payoutsNote ? ` ${p.payoutsNote}` : ""}</div>
+          {[p.feesNote, p.classNote].filter(Boolean).map(x => <div key={x} data-testid="qbo-send-note" style={{ fontSize: 13, color: T.brassText, lineHeight: 1.5, marginTop: 6 }}>{x}</div>)}
           {p.rows.length > 0 && <div style={{ maxHeight: "46vh", overflow: "auto", marginTop: 12 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, color: T.ink }}>
               <thead><tr style={{ textAlign: "left", fontSize: 12, color: T.ink3 }}>

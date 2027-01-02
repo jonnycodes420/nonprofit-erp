@@ -17,9 +17,10 @@
 "use strict";
 const { formatCents } = require("../money/cents");
 const { paidFacts } = require("../core/paidFacts");   // FIX-90 item 3
+const { sessionOf, giftOfSession } = require("../core/checkoutGift");   // FIX-271
 
 const { orgTakesGifts } = require("../give/takesGifts");
-const { publicAppUrl } = require("../shared/publicUrl");
+const { publicAppUrl, FORMER_HOSTS } = require("../shared/publicUrl");
 
 // The one sentence per reason Join can't work yet. The public page says the first half
 // ("Joining online opens soon") to a supporter, who can't fix it; the Members screen says
@@ -67,7 +68,7 @@ function cleanBack(raw) {
   if (u.username || u.password) return null;
   u.hash = "";
   // Steward's own pages are not "where they came from".
-  try { if (u.origin === new URL(publicAppUrl()).origin) return null; } catch { /* keep */ }
+  try { if (u.origin === new URL(publicAppUrl()).origin || FORMER_HOSTS.has(u.hostname)) return null; } catch { /* keep */ }
   return u.toString();
 }
 
@@ -80,19 +81,17 @@ async function joinConfirmation({ query, stripe }, orgSlug, sessionId) {
   if (!sid || !stripe) return null;
   const [o] = await query(`SELECT id, name, stripe_account_id, COALESCE(timezone, 'America/New_York') AS tz FROM orgs WHERE org_slug = ?`, [String(orgSlug || "")]);
   if (!o || !o.stripe_account_id) return null;
-  let s;
-  try { s = await stripe.checkout.sessions.retrieve(sid, {}, { stripeAccount: o.stripe_account_id }); } catch { return null; }
+  const s = await sessionOf(stripe, sid, o.stripe_account_id);
   const levelId = s && s.metadata && s.metadata.membership_level_id;
-  const email = s && ((s.customer_details && s.customer_details.email) || s.customer_email);
-  if (!levelId || !email) return null;
+  if (!levelId) return null;
   const [l] = await query(`SELECT id, name, term FROM membership_levels WHERE id = ? AND org_id = ?`, [levelId, o.id]);
   if (!l) return null;
-  const since = Number(s.created) > 0 ? new Date(Number(s.created) * 1000 - 60000).toISOString() : "1970-01-01T00:00:00Z";
-  const [m] = await query(
+  // FIX-271: the membership this checkout's own payment bought. It was the first one since the checkout, so a level bought
+  // twice thanked for the first both times.
+  const giftId = await giftOfSession(query, o.id, s);
+  const [m] = giftId ? await query(
     `SELECT m.id, m.starts_on::text AS starts_on, m.expires_on::text AS expires_on, m.status, m.gift_id, m.auto_renew_subscription_id
-       FROM memberships m JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
-      WHERE m.org_id = ? AND m.level_id = ? AND LOWER(d.email) = LOWER(?) AND m.created_at >= ?::timestamptz
-      ORDER BY m.created_at ASC LIMIT 1`, [o.id, l.id, email, since]);
+       FROM memberships m WHERE m.org_id = ? AND m.gift_id = ? ORDER BY m.created_at LIMIT 1`, [o.id, giftId]) : [];
   // FIX-90 item 3: what was paid, the number to quote and what happens next, as a gift's confirmation says them
   // (server/give/confirmation.js; drawn by the same giftFactRows). Stripe's own total until the payment's gift is written.
   const renews = s.mode === "subscription";
@@ -131,7 +130,7 @@ function mount(app, ctx) {
   app.get("/memberships/embed", requireAuth, wrap(async (req, res) => {
     const orgId = req.user.orgId;
     const [o] = await query(
-      `SELECT o.id, o.name, o.org_slug, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
+      `SELECT o.id, o.name, o.org_slug, o.org_kind, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
               ps.display_name FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.id = ?`, [orgId]);
     if (!o) return res.status(404).json({ error: "Not found" });
     const [n] = await query(`SELECT COUNT(*)::int AS n FROM membership_levels WHERE org_id = ? AND active IS NOT FALSE AND hidden IS NOT TRUE`, [orgId]);

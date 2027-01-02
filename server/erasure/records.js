@@ -55,14 +55,16 @@ async function read(client, sql, args) {
 const num = v => Number(v) || 0;
 
 // Before anything goes: what only Core's own tables can say (notes against other logged activity, the photo, the tags).
-async function take(client, orgId, donorId) {
-  const args = [orgId, donorId];
+// `ids`: them, and the records merged into them. A merge copies tags and a photo across, so each is counted once.
+async function take(client, orgId, ids) {
+  const args = [orgId, [].concat(ids)];
   const i = await read(client, `SELECT COUNT(*) FILTER (WHERE type = 'note')::int AS notes, COUNT(*) FILTER (WHERE type IS DISTINCT FROM 'note')::int AS activity
-                                   FROM interactions WHERE org_id=$1 AND donor_id=$2`, args);
-  const d = await read(client, `SELECT (photo_asset_id IS NOT NULL)::int AS photo,
-                                       CASE WHEN tags ~ '^\\s*\\[' THEN json_array_length(tags::json) ELSE 0 END AS tags
-                                  FROM donors WHERE org_id=$1 AND id=$2`, args);
-  return { notes_removed: num(i.notes), activity_removed: num(i.activity), photo: num(d.photo), tags_removed: num(d.tags) };
+                                   FROM interactions WHERE org_id=$1 AND donor_id = ANY($2::text[])`, args);
+  const d = await read(client, `SELECT COUNT(DISTINCT photo_asset_id)::int AS photo, COUNT(DISTINCT t.tag)::int AS tags
+                                  FROM donors LEFT JOIN LATERAL json_array_elements_text(CASE WHEN tags ~ '^\\s*\\[' THEN tags::json ELSE '[]'::json END) AS t(tag) ON TRUE
+                                 WHERE org_id=$1 AND id = ANY($2::text[])`, args);
+  const f = await read(client, `SELECT COUNT(*)::int AS files FROM interaction_attachments WHERE org_id=$1 AND donor_id = ANY($2::text[]) AND deleted_at IS NULL`, args);
+  return { files: num(f.files), notes_removed: num(i.notes), activity_removed: num(i.activity), photo: num(d.photo), tags_removed: num(d.tags) };
 }
 // The rest is what the erasure's own deletes took (`gone`: rows deleted, by table), so a record says what went, not a
 // second guess at it: tasks, drafts, files, the mailings and journeys they were on.
@@ -70,7 +72,7 @@ const sumOf = (gone, ts) => ts.reduce((a, t) => a + num(gone[t]), 0);
 function counts(before, gone = {}) {
   return { notes_removed: before.notes_removed, activity_removed: before.activity_removed, tags_removed: before.tags_removed,
     tasks_removed: sumOf(gone, ["tasks"]), drafts_removed: sumOf(gone, ["thank_you_drafts", "milestone_drafts", "agent_drafts"]),
-    files_removed: sumOf(gone, ["donor_materials"]) + num(before.photo),
+    files_removed: sumOf(gone, ["donor_materials"]) + num(before.photo) + num(before.files),
     mailings_left: sumOf(gone, ["campaign_recipients"]), journeys_left: sumOf(gone, ["sequence_enrollments"]) };
 }
 
@@ -92,11 +94,11 @@ async function nextNumber(client, orgId, at) {
 }
 
 // One row. `who` { id, name, role }; `asked` a key of ASKED; `before` from take(); `at` the erasure's own timestamp.
-async function write(client, orgId, donorId, { who = {}, asked = "not_recorded", before = {}, at = null, afterTheFact = false } = {}) {
+async function write(client, orgId, donorId, { ids = donorId, who = {}, asked = "not_recorded", before = {}, at = null, afterTheFact = false } = {}) {
   const key = ASKED_KEYS.includes(asked) ? asked : "not_recorded";
   const when = at || (await client.query(`SELECT erased_at FROM donors WHERE org_id=$1 AND id=$2`, [orgId, donorId])).rows[0].erased_at;
   const nb = await nextNumber(client, orgId, when);
-  const kept = await giftsKept(async (sql, args) => { let i = 0; return (await client.query(sql.replace(/\?/g, () => `$${++i}`), args)).rows; }, orgId, donorId);
+  const kept = await giftsKept(async (sql, args) => { let i = 0; return (await client.query(sql.replace(/\?/g, () => `$${++i}`), args)).rows; }, orgId, ids);
   const id = require("../shared/newId").newId("er");
   const by = who.id || "system:erase-3";
   const c = k => (before[k] == null ? null : num(before[k]));   // null: not counted (an after-the-fact record)
@@ -104,17 +106,17 @@ async function write(client, orgId, donorId, { who = {}, asked = "not_recorded",
   await client.query(
     `INSERT INTO erasure_records (id, org_id, person_id, number, year, seq, erased_at, erased_on, erased_by, erased_by_name,
        erased_by_role, asked_by, gifts_kept, gifts_kept_cents, notes_removed, activity_removed, tasks_removed, drafts_removed,
-       files_removed, tags_removed, mailings_left, journeys_left, after_the_fact, created_by, created_by_name)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
+       files_removed, tags_removed, mailings_left, journeys_left, after_the_fact, created_by, created_by_name, plans_left)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)`,
     [id, orgId, donorId, nb.number, nb.year, nb.seq, when, nb.day, by, who.name || "Steward",
       roleWords(who.role) || null, key, kept.gifts_kept, kept.gifts_kept_cents, c("notes_removed"), c("activity_removed"), c("tasks_removed"), c("drafts_removed"),
-      c("files_removed"), c("tags_removed"), c("mailings_left"), c("journeys_left"), !!afterTheFact, by, who.name || "Steward"]);
+      c("files_removed"), c("tags_removed"), c("mailings_left"), c("journeys_left"), !!afterTheFact, by, who.name || "Steward", c("plans_left")]);
   return { id, number: nb.number };
 }
 
 // ── what the screens read ────────────────────────────────────────────────────────────────────────────────────────────
 const COLS = `id, number, erased_on, erased_by_name, erased_by_role, asked_by, gifts_kept, gifts_kept_cents, notes_removed, activity_removed,
-  tasks_removed, drafts_removed, files_removed, tags_removed, mailings_left, journeys_left, after_the_fact, created_at`;
+  tasks_removed, drafts_removed, files_removed, tags_removed, mailings_left, journeys_left, plans_left, after_the_fact, created_at`;
 
 // The words of one row's counts. A count a record from before ERASE-3 could not see is said as such, never as 0.
 function removedWords(r) {
@@ -127,6 +129,8 @@ function takenOutWords(r) {
   const k = TAKEN_OUT.filter(([c]) => num(r[c]) > 0).map(([c, one, many]) => n(r[c], one, many));
   return k.length ? `Taken out of ${k.join(" and ")}.` : "In no mailing or journey.";
 }
+// FIX-161: she erased them and left their plan. Said as a count, or not at all.
+const plansWords = r => num(r.plans_left) ? `${n(r.plans_left, "recurring plan", "recurring plans")} left running.` : "";
 const keptWords = r => num(r.gifts_kept_cents) || num(r.gifts_kept)
   ? `Kept: ${n(r.gifts_kept, "gift", "gifts")} (${usd(num(r.gifts_kept_cents))}) as ${num(r.gifts_kept) === 1 ? "an anonymous gift" : "anonymous gifts"}, for the organization's financial records.`
   : "No gifts were on file, so nothing was kept.";
@@ -139,7 +143,7 @@ function shape(r) {
     afterTheFact: !!r.after_the_fact, afterTheFactWords: r.after_the_fact ? AFTER_THE_FACT : "",
     counts: Object.fromEntries([...REMOVED, ...TAKEN_OUT].map(([c]) => [c, r[c] == null ? null : num(r[c])])),
   };
-  out.kept = keptWords(r); out.removed = removedWords(r); out.takenOut = takenOutWords(r);
+  out.kept = keptWords(r); out.removed = removedWords(r); out.takenOut = [takenOutWords(r), plansWords(r)].filter(Boolean).join(" ");
   return out;
 }
 
@@ -195,7 +199,7 @@ function certificate(rec, org) {
 
 // One page, in the org's band colour and logo (as its receipts are), with no personal details. Returns a Buffer.
 async function certificatePdf(rec, org, { band = null, bandFg = null, logo = null } = {}) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const words = certificate(rec, org);
   const doc = new PDFDocument({ size: "LETTER", margin: 54, info: { Title: `${words.title} ${rec.number}` } });
   const out = []; doc.on("data", b => out.push(b));

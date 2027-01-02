@@ -3,6 +3,12 @@
 Read this when you touch the person record: donors, organisations, non-donors, households, photos, merge and duplicates, deletion, the timeline, the profile, volunteers or events.
 
 ## Rules
+- **One file adds a person: `server/core/newPerson.js` (FIX-98, 28 Dec 2026).** A door looks first for the person, in its own
+  way and under its own lock; when it has to make them it calls `newPeople(run, { orgId, who, door, people })` with its own
+  runner, and does its own recount, import mark and `afterChange`. Leave a column out for the table's default; pass null to
+  save null. A new door adds its name to `DOORS`, a new column its name to `COLUMNS`. Moved so far: QuickBooks, To confirm,
+  the history import, old reports, the grant import. The places left are arch-check's `person-inserts` baseline, which only
+  goes down. A person's row put back whole by an Undo is not a new person and doesn't go through it.
 - **A create a double-click can repeat carries one request key (SAFE-EDIT-1, 27 Nov 2026).** A form sends
   `requestKey` for as long as it is open (`client/src/lib/requestKey.js`) and its Save disables on the first click;
   `server/shared/requestKey.js` (`onceByKey`, table `request_keys`) answers a repeat with the first row. On
@@ -90,6 +96,9 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   envelope's), never a second formatter, and a partial address gets no Copy. A joint addressee names only the
   people at that address (`addresseeHere` on `GET /households/:id`), never a household member who lives elsewhere.
   It uses no emerald, so Log a touch stays the one green button.
+- **The five do-not marks have one save (FIX-123).** Change on the Contact tab and Tell Steward's card both call
+  `server/donors/contactMarks.js`: only what changed is written, nothing is sent, and no journey a mark ended comes back. Do not
+  mail leaves a person out of event and campaign letters by name, and their waiting thank-you starts unticked.
 - **Contact is read from the person's own columns first (CONTACT-1).** `shared/contactDetails.js` builds the
   address line and answers "is there anything", for the rail read and the profile alike, so the section never
   waits on `GET /donors/:id/rail` and never misses `mobile` or `email2` (the workbook import fills them). Every rail section is one white card
@@ -193,6 +202,10 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   names (named blank, a field is cleared) and leaves the rest, in one transaction with the event's row locked
   (`server/events/eventSave.js`). Several people work on one event at once, so a screen sends what she changed since
   she opened it (`client/src/lib/eventChanges.js`), never the row it read: that put a canceled event back on sale.
+- **Every public door of an event asks one question first (FIX-192).** Is its page still taking people? `ctx.eventPageOpen(event)`
+  (`server/events/pageOpen.js`) answers for the page, register, the waiting list, a ticket (the event page, `/give/<org>?event=` and
+  a direct post to `/donate`), a gift and an offered place. Archived takes nobody; past its last day takes gifts only. A new door
+  asks it too. The Stripe webhook never does: whoever was already paying keeps their gift and their place.
 - **A free ticket needs no payments; only what takes money waits for them (EVENTS-4).** A ticket may be $0 (a
   sponsorship may not). Registering for it, on the public page or by staff, goes through `registerForEvent` and writes
   the guest and no gift, pledge or receipt. The public page opens when payments are connected or the event has a
@@ -243,6 +256,9 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   rank. (BUILD-98)
 - **Keep households loose.** A person belongs to at most one. Deleting a household unlinks its members
   (SET NULL) and never cascades. Only one proposal per fund may be open per household. (BUILD-14, BUILD-99)
+- **A household is theirs only when everybody in it is, on every surface (FIX-232).** For staff who see only their own
+  people, somebody whose household isn't theirs reads exactly as somebody in none, and nothing says more. A read that
+  names, counts or adds up a household asks `server/donors/theirView.js` or `server/auth/portfolio.js` first.
 - **A household can be a row; its people keep their own.** A place on the Top 100 is a person
   (`portfolio_members.donor_id`) or a household (`household_id`), never both (a CHECK). A household's row is its
   people's money added at read time (`shared/numbers/householdGiving.js`: Lifetime is the `household-giving`
@@ -285,6 +301,17 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   email fixes and change-of-address moves; each change is a POST a person pressed. "Not a duplicate" is a
   `data_health_dismissals` row by the two ids, so it survives every later import. A bounce mark clears only
   on a separate confirm. The old address is kept in `donor_address_history`. (CLEAN-1)
+- **Titles and suffixes that contradict are two people (FIX-294).** Mr. and Mrs., Sr. and Jr.: never a duplicate pair, whatever else they share. When only one
+  side has "Mrs." or a suffix, or a plain name sits beside both, the pair is at most medium and says why, so no single press merges it. One reading
+  (`shared/importShape/twoPeople.js`), asked through `server/dataHealth/writtenApart.js` by every list, bulk press and assistant answer. Work out who is apart
+  before looking at "Not a duplicate". A new way to merge without a person looking at both records must ask it too.
+- **Staff see how the file wrote somebody; donors never do (FIX-294).** When the file gave a title the saved name doesn't have, the profile, the search and Data
+  health say it ("In your file: Mrs. Sam Reed"), through `server/dataHealth/inYourFile.js`. It is never a name, a salutation, a greeting, a letter or an envelope.
+- **A sure pair is one person's records; anything less is shown, never pressed through (FIX-307).** Two first names count as one only when they are the same or a
+  sure nickname (`shared/nearNames.js` `surelyOneFirst`; a short name that fits a man and a woman isn't). Two different middle names, a couple's own record beside one of them, or a short name between two
+  people, are never sure. The pair is still offered, at most medium, and says why (`server/dataHealth/mayBeTwo.js`). Names a merge set aside still count.
+- **"Not a duplicate" goes with a person through a merge (FIX-307).** The row in `data_health_dismissals` is never rewritten: readers follow `donor_merges` in
+  force (`server/dataHealth/answered.js`; in SQL, `ANSWERED` in `shared/numbers/sameThanks.js`), so an Undo in any order puts the answer back. A new reader uses one of the two.
 - **A name or an email already on file is shown before a second record is made (HONEST-16).** `server/donors/personOnFile.js`
   asks (409 `person_on_file`) for + Add, Record a gift's + New person, To confirm's new person, Add a volunteer and a voice
   memo: Open them, or Add anyway (`confirmNew`). A form sends `askFirst`; an import keeps its own matching.
@@ -310,6 +337,13 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **A mailing address is edited where the person is edited.** The Edit form and + Add carry Street address and
   Apt, suite above City; `PUT /donors/:id` touches `address`/`address2` only when the request carries them, and
   a change is kept in `donor_address_history`. Every field in those forms has a visible label. (ADDRESS-1)
+- **Splitting a couple gives both people every "do not" the couple had** (FIX-179, `server/dataHealth/coupleSplit.js`). The marks
+  come from `NOS` in `mergeMarks.js`, the merge's own list, so a new mark is added there once; they go in with the INSERT. An
+  unsubscribe by link counts, one from before FIX-146 too. Email, phone, gifts, notes, tags, groups, owner, board and pipeline stay
+  with the first person. The records are read and held inside the save, so a second click makes nobody. Any later path that adds the
+  second person keeps this. **Undo of a name fix leaves alone a record where anything was added or changed since** (`nameFixUndo.js`,
+  which reads `MERGE_REFS`); a table Steward fills by itself about everybody goes in its `BY_ITSELF`, with the reason. Couples split before it: `scripts/ops/fix179-split-couples.js`.
+- **A Data health fix is a row in Recent changes for 30 days, and its Undo never writes over a later change** (FIX-291, `server/dataHealth/recentFixes.js`, `server/pledges/healthDates.js`): a new kind of fix gets its words there; a pledge and its installments go back together or not at all; an Undo that would bring on reminder emails says how many donors and waits for a yes.
 - **A merge keeps every "do not" either record had, and Undo and Cancel never lose one** (FIX-137, `server/dataHealth/mergeMarks.js`).
   Never wins over Always, with who set it and when. A wrong-number mark stays with its number and a returned letter with its
   address; the other record's bounce comes across only with its email, and the kept record's own bounce stays (FIX-136). A new true-or-false column on `donors` is named there or `clean1-merge` fails. Undo puts both records
@@ -422,7 +456,8 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   `donors.volunteer_import_id`), and the undo deletes by that id alone: a "remove everything from
   the last five minutes" undo would take the shift a coordinator logged by hand while it ran. A
   person the import merely MATCHED has no stamp and is never removed. A person it created but who
-  has given, or has a shift it did not write, is KEPT and named with the reason. (VOL-2)
+  has given, or has a shift it did not write, is KEPT and named with the reason. (VOL-2) A volunteer
+  coordinator reads one reason for every kept person: "they have something on their record now". (FIX-172)
 - **Nobody who arrives through Volunteers is a donor.** Add and import both write
   `person_types ["volunteer"]`, no gift, no donor tag. The record says donor when they give and
   not before, and the screens say so in words. (VOL-2)
@@ -449,10 +484,18 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **Check-in writes the hours, from the shift's own times, dated the day they are here** (the org's today, never the planned date, so an early check-in cannot write hours in the future). Linked to the opportunity and
   shift (`volunteer_shifts.opportunity_id/slot_id`), editable after on the person's record. Check-out
   only marks the sign-up done. (PARITY-3)
+- **A place given up is said to staff and drafted for, never sent (FIX-216).** A volunteer's own cancel makes one task,
+  to whoever made the shift (while they are staff with Tasks), else the first admin. Whoever moved up from the waiting
+  list gets one draft in To send, for a volunteer's cancel and a staff one alike, set aside once they lose the place or
+  the shift passes. An archived event's shifts take nobody new from a public page or a volunteer's own; staff still can.
 - **An event has a volunteer team.** A shift made from the event page carries `volunteer_slots.event_id`
   (through the one shift write, POST /volunteer-hub/slots with eventId); the page lists its shifts and who
   is on them (`server/volunteers/eventTeam.js`). (VOL-3)
-- **Erasing a person takes their volunteer applications** (by person and by any of their addresses), their
+- **An erasure is about the person and every record merged into them (FIX-241).** `server/erasure/family.js` says who that is, once;
+  a new step of `erasePerson` takes its `ids`, never the one id. It holds the `merge:<org>` lock that merge, Undo and Split hold.
+  Undo and Split refuse once either side is erased, and a record merged away is erased through the one kept. A product's own table
+  that holds a person registers with `server/erasure/alsoErase.js`. Whoever was marked do not email goes on the do-not-email list.
+- **Erasing a person takes their volunteer applications** (theirs, or nobody's and sent from one of their addresses), their
   volunteer record and page sign-ups. An approved application whose person is gone shows a Delete; a live
   one's is refused. (VOL-3)
 - **A group signs up on a screen now.** Volunteers → Schedule → Groups. A group is a LABEL on a
@@ -478,6 +521,11 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   what came through the volunteer page. That row is what puts them in the Volunteers group. The fields
   are edited on the profile's Volunteer tab. (FIX-24, VOL-3; a pre-VOL-3 staff application is read as
   the record until `scripts/ops/vol3-staff-records.js` moves it)
+- **A public address names its organization, or is refused when anybody holds it (FIX-306).** An opportunity is at
+  `/volunteer-with/<organization>/<opportunity>`, written only by `volPath` and read only by `opportunityAt`
+  (`server/volunteers/address.js`), which takes the organization. Addresses shared before (`/volunteer/<word>`) still
+  answer: one organization, straight there; more than one, a page asks which; a form already open goes by its shift. `apply` is the
+  application form's. Events take the other half of the rule: their address is refused when it is taken.
 - **A volunteer applies; a coordinator approves.** `volunteer_applications` holds what the public page
   sent and is not a person. Approve matches by email under `withAdvisoryLock('donor:org:email')`: one match
   is that person (a donor stays one record, now also a Volunteer); two or more and staff choose; none and
@@ -580,6 +628,9 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   the person, in Brief me and Atlas's drafting context, and importable; it never appears in the Notes tab or timeline.
   FLOWS-18: a draft email opens with its detail (`shared/draftAbout.js`); DATES-1's "for tone only, never stated" was why
   Draft an email stayed a form letter. The draft is hers to edit before anything goes.
+- **A spouse or partner's name on file is shown with how letters greet them (FIX-316).** About, `PATCH /donors/:id/spouse`.
+  `partnerIn` (`shared/partnerName.js`) says what is a name, `shared/greeting.js` how it is greeted, and paper reads it through
+  `spousesOnPaper`. Cleared is `""`, never NULL: NULL is "nobody ever said".
 
 ## Gotchas
 - **An `<img>` backend path missing from vercel.json fails exactly like "no photo uploaded".** Proxy
@@ -696,6 +747,15 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 
 - **The Trash confirm says it first** (FIX-93): `POST /donors/trash-check` returns `plans` and `planSentence` ("[Name] gives
   $15 a month. Their card will keep being charged unless you stop the plan."), with Stop the plan and Archive instead.
+- **Emptying the Trash leaves whoever's card can still be charged** (FIX-161, `server/donors/trashHolds.js`): a card plan running or
+  paused, or a Stripe subscription only their own record names. Never a sample. `purgePeople` decides, in its own transaction with
+  the people locked, and skips anybody restored since the list was read; the count, the sentences, the audit rows and the clear-out
+  read the `ids` and `stay` it answers, never the list they asked with. A clear-out that takes nobody writes no audit row.
+- **Erasing somebody whose card can still be charged is refused until a person says so** (FIX-161): `erasePerson` asks under its own
+  lock and answers `{ planLeft }`, the route 409 `active_plan`, unless `planStays` is exactly true. Never blocked outright. The record
+  counts the plans left running (`plans_left`). The words are `trashHolds.eraseSentence`.
+- **Cancel the plan is one confirm and one route** (FIX-161, `client/src/lib/cancelPlan.js`): Recurring, the Trash and the Erase box.
+  Add no second cancel. Whether they are emailed is `planTold.whoIsTold`, said before and kept to after.
 - **A new online person whose email is on somebody in the Trash** (FIX-93): their page and Home ask "Someone with this email
   is in Trash. Bring them back and merge?" (`server/donors/trashTwin.js`). An admin's yes opens
   the Merge screen, and they stay in the Trash until Merge (FIX-137, `server/dataHealth/mergeFromTrash.js`): the pair and the merge
@@ -703,6 +763,7 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   day and the same Trash row, unless it holds money it didn't have then (compared row by row, never by date), another merge into it still stands, or its 30
   days ran out: then it stays on file.
   "Leave them in Trash" is Data health's own "not the same person". An erased person is never offered.
+- **Work that waits names the gift; the person is read from the gift when it runs** (FIX-282, `peopleNow` in `server/shared/outbox.js`).
 - **A new person keeps the do-not marks of a deleted record with the same email** (FIX-104). It is a rule on the table, so no
   route shows it: `trg_new_person_keeps_marks` and `trg_kept_marks_line` on `donors` (`server/db/changes/2026-12-28-fix104.js`).
   Every way of adding a person has it. It reads the same organization's Trash and merged records, never an erased person or a
@@ -807,6 +868,7 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   at the top is the length of the list, and a new kind of check adds a kind there, not a second list. An accept goes
   through an existing write (a merge, `name_fixes`, `donor_address_history`, the record) and the after-change step;
   it never invents a value: a ZIP or address is proposed only when the record or a neighbour on file holds it.
+  Five digits that number a box, a unit or a road are not a ZIP (`zipIn`, FIX-271).
 - **A dismissal is keyed by the value it was about** (`data_health_dismissals`), so it never comes back for the same
   reason and comes back if the value changes. A duplicate's dismissal is the `pair` one the duplicates line keeps.
 - **Accept all of duplicates is the bulk merge's rule**: high confidence, one household, each person once.
@@ -825,6 +887,9 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   their own ids (`/gifts/…`, `/pledges/…`, `/receipts/…`, `/finance/…`, `/refunds/…`), and `/atlas`, `/ask`,
   `/report-builder/run`, which answer for themselves. A route that sends to a person by name and email only must also
   send the person's id (the payment link does since SAFE-7).
+  A bulk change's `ids` count too (FIX-241): name a new list of people in a body with a key the guard reads (`BODY_MANY`).
+- **A new table that names a person goes on the erase list with its rule (FIX-283):** `server/erasure/everyTable.js`, and its trigger in
+  `server/db/changes/`. A check is red until it does. A press on several people counts the rows the database gave back, never the ids sent.
 - **Describing an erased person** (Atlas, Reports Ask, Brief me, Next move) says `ONLY`: "This person was erased on
   <date>." and no fact. No name lookup finds them (`shared/numbers/pickable.js` `NOT_ERASED`).
 - **No suggestion points at them:** insights moves (`insights.js` strips erased ids from every card but the gift

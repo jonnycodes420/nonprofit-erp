@@ -10,6 +10,7 @@ const TL = require("../../donors/timelineLine");   // WIRE-1 rule 2: every act l
 const DG = require("../../give/declinedGift");   // MONEY-3 item 1: a declined card
 const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { plans } = require("../../core/runningPlans");   // FIX-235: a new card on a running gift
 
 function mount(ctx) {
 const {
@@ -21,29 +22,11 @@ const stripe = require("./reads").quickReads(ctx.stripe);   // FIX-157: ten seco
 // closes it), checkout.session.completed.
 async function checkoutEvents(event, res) {
 
-    // PARITY-4 Part 2 · A CHECKOUT THAT EXPIRED UNPAID. The row was written
-    // when the session was made; this marks it. A session Steward made before
-    // rows existed is written now, from the metadata the form put on it. Only
-    // a gift: an auction payment, a ticket or a membership is not one.
+    // PARITY-4 Part 2 · A CHECKOUT THAT EXPIRED UNPAID (server/give/pageClosed.js, which says what it writes and when it doesn't).
     if (event.type === "checkout.session.expired") {
-      const session = event.data.object;
-      const md = session.metadata || {};
-      const email = String(md.donor_email || session.customer_email || session.customer_details?.email || "").trim();
+      const session = event.data.object, md = session.metadata || {};
       const orgRow = event.account ? await query("SELECT id FROM orgs WHERE stripe_account_id=?", [event.account]) : [];
-      const orgId = orgRow.length ? orgRow[0].id : null;
-      if (orgId && session.id && md.org_id === orgId) {
-        const marked = await run("UPDATE gift_starts SET expired_at=COALESCE(expired_at, NOW()) WHERE checkout_session_id=? AND org_id=?", [session.id, orgId]);
-        const isGift = !md.event_level_id && !md.membership_level_id && !md.auction_item_id && !md.auction_bid_id;
-        if (!marked.changes && isGift && email) {
-          const [first, ...rest] = String(md.donor_name || "").trim().split(/\s+/);
-          await run(`INSERT INTO gift_starts (id, org_id, checkout_session_id, giving_page_id, form_name, amount, frequency, email, first_name, last_name,
-                                              started_at, expired_at, created_by, created_by_name)
-                     VALUES (?,?,?,?,?,?,?,?,?,?,to_timestamp(?),NOW(),?,?)`,
-            [newId("gs"), orgId, session.id, md.giving_page_id || null, null,
-             session.amount_total != null ? session.amount_total / 100 : null, md.frequency || null, email,
-             first || null, rest.join(" ") || null, session.created || Math.floor(Date.now() / 1000), SYS_STRIPE.id, SYS_STRIPE.name]);
-        }
-      }
+      if (orgRow.length && session.id && md.org_id === orgRow[0].id) await DG.pageClosed(orgRow[0].id, session, SYS_STRIPE);
     }
     if (event.type === "payment_intent.payment_failed" || DG.closesDecline(event)) await DG.onEvent(event, { stripe });   // MONEY-3 item 1: a declined card leaves a record; a later success closes it. Sends nothing.
     if (event.type === "checkout.session.completed") {
@@ -148,13 +131,15 @@ async function checkoutEvents(event, res) {
               const lOk = await query("SELECT id FROM membership_levels WHERE id=$1 AND org_id=$2", [subMemLevel, orgId]);
               if (!lOk.length) subMemLevel = null;
             }
-            const insertedSub = await query(
+            // FIX-170: its fund may have been merged while the donor was paying, and none is merged while this is written
+            const KEPT = require("../../core/keptFund");
+            const insertedSub = await require("../../db/query").inOneStep(async () => { if (subFundId) { await KEPT.holdFor(query, orgId); subFundId = await KEPT.keptFund(query, orgId, subFundId); } return query(
               `INSERT INTO recurring_subscriptions (id, org_id, donor_id, stripe_subscription_id, stripe_customer_id, amount, interval, status, campaign_id, giving_page_id, cover_fee_amount, fund_id)
                VALUES ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,$11)
                ON CONFLICT (stripe_subscription_id) DO NOTHING
                RETURNING id`,
               [newId("rsub"), orgId, donorId, session.subscription, session.customer || null, recurAmount, subInterval, subCampaignId, subGivingPageId, subCoverFee, subFundId]
-            );
+            ); });
             // BUILD-57 — movement ledger: log 'created' only when the row was
             // genuinely reserved (a redelivered webhook logs nothing).
             // WIRE-1: starting a plan is a line on the person, once per
@@ -291,43 +276,38 @@ async function checkoutEvents(event, res) {
           const recOrgId = setupIntent.metadata?.org_id;
           const paymentMethodId = setupIntent.payment_method;
           if (subscriptionId && recOrgId && paymentMethodId) {
-            // Attach the new card as the subscription's default so future
-            // renewals use it, then try to pay the currently open invoice
-            // right away — this is what makes "update card" feel instant to
-            // the donor instead of waiting for Stripe's next scheduled retry.
-            await stripe.subscriptions.update(subscriptionId, { default_payment_method: paymentMethodId }, { stripeAccount: event.account });
-
-            const rsRows = await query("SELECT id, donor_id FROM recurring_subscriptions WHERE stripe_subscription_id=$1 AND org_id=$2", [subscriptionId, recOrgId]);
-            await logRecoveryEvent(recOrgId, rsRows[0]?.donor_id || null, subscriptionId, "card_updated", event.id, {});
-            // BUILD-57 — a card-update PROPOSAL completes when the setup
-            // session lands (by id if our metadata carried one, else any
-            // pending card_update proposal on this subscription).
-            if (setupIntent.metadata?.proposal_id) {
-              await run(
-                `UPDATE recurring_proposals SET status='completed', completed_at=NOW(), updated_at=NOW()
-                  WHERE id=$1 AND org_id=$2 AND status='pending'`,
-                [setupIntent.metadata.proposal_id, recOrgId]).catch(() => {});
-            } else if (rsRows[0]) {
-              await run(
-                `UPDATE recurring_proposals SET status='completed', completed_at=NOW(), updated_at=NOW()
-                  WHERE org_id=$1 AND subscription_id=$2 AND kind='card_update' AND status='pending'`,
-                [recOrgId, rsRows[0].id]).catch(() => {});
-            }
-
-            try {
-              const subObj = await stripe.subscriptions.retrieve(subscriptionId, {}, { stripeAccount: event.account });
-              if (subObj.latest_invoice) {
-                const invoice = await stripe.invoices.retrieve(subObj.latest_invoice, {}, { stripeAccount: event.account });
-                if (invoice.status === "open") {
-                  // The resulting invoice.payment_succeeded event (if this
-                  // succeeds) flows through the handler below and does the
-                  // recovered/thank-you bookkeeping — nothing else to do here.
-                  await stripe.invoices.pay(subObj.latest_invoice, {}, { stripeAccount: event.account });
+            let changed = null;
+            // FIX-235: the card is saved, and a late payment tried on it once, by giving's own code: under the plan's lock,
+            // and only for a gift that is running. What it takes is told in invoice.payment_succeeded, which does the rest.
+            await plans().newCard({ orgId: recOrgId, sub: subscriptionId, acct: event.account, paymentMethod: paymentMethodId, event,
+              seenBefore: () => recoveryEventAlreadyProcessed(event.id),
+              written: async (plan, tried) => {
+                await logRecoveryEvent(recOrgId, plan.donor_id, subscriptionId, "card_updated", event.id, { told: event.created, visit: session.id, tried });
+                changed = plan;
+                // BUILD-57 — a card-update PROPOSAL completes when the setup
+                // session lands (by id if our metadata carried one, else any
+                // pending card_update proposal on this subscription).
+                if (setupIntent.metadata?.proposal_id) {
+                  await run(
+                    `UPDATE recurring_proposals SET status='completed', completed_at=NOW(), updated_at=NOW()
+                      WHERE id=$1 AND org_id=$2 AND status='pending'`,
+                    [setupIntent.metadata.proposal_id, recOrgId]).catch(() => {});
+                } else {
+                  await run(
+                    `UPDATE recurring_proposals SET status='completed', completed_at=NOW(), updated_at=NOW()
+                      WHERE org_id=$1 AND subscription_id=$2 AND kind='card_update' AND status='pending'`,
+                    [recOrgId, plan.id]).catch(() => {});
                 }
-              }
-            } catch (e) { console.error("[recovery] invoice pay-now after card update failed:", e.message); }
+              } });
+            // FIX-199: changed by the donor on Your page. Its line on their profile, and the note to them. Once: a message told again never gets here.
+            if (changed && setupIntent.metadata?.your_page === changed.donor_id)
+              await plans().cardChanged({ orgId: recOrgId, plan: changed, paymentMethod: paymentMethodId, acct: event.account, eventId: event.id }).catch(e => console.error("[your-page] after a card change:", e.message));
           }
-        } catch (e) { console.error("[recovery] setup-mode checkout.session.completed error:", e.message); }
+        } catch (e) {
+          console.error("[recovery] setup-mode checkout.session.completed error:", e.message);
+          if (e.tellAgain) throw e;
+          if (plans().unsure(e)) throw plans().again("a changed card could not be handled");   // no answer, not a refusal
+        }
       }
     }
 }

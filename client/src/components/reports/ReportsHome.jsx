@@ -24,7 +24,6 @@ const HOME_CSS = `
 .r7-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .r7-tabs { position: relative; display: flex; gap: 24px; overflow-x: auto; border-bottom: 1px solid ${T.hair}; margin-bottom: 4px; scrollbar-width: none; }
 .r7-tabs::-webkit-scrollbar { display: none; }
-.r7-tab:focus-visible { outline: 2px solid ${T.mark}; outline-offset: 2px; }
 .r7-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 44px; }
 .r7-row:hover span span:first-child { text-decoration: underline; text-decoration-color: ${T.mark}; }
 @media (max-width: 900px) { .r7-cards { grid-template-columns: minmax(0, 1fr); } .r7-rows { grid-template-columns: minmax(0, 1fr); } }
@@ -81,7 +80,7 @@ function YourReports({ saved, answers, onPick }) {
     <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
       <h2 style={{ fontFamily: "var(--font-serif)", fontSize: 21, fontWeight: 500, color: T.ink, margin: 0 }}>Your reports</h2>
       {saved.length > CARDS && <button type="button" data-testid="your-reports-all" onClick={() => setAll(a => !a)}
-        style={{ all: "unset", cursor: "pointer", color: T.brassText, fontWeight: 700, fontSize: 14 }}>
+        data-ring="own" style={{ all: "unset", cursor: "pointer", color: T.brassText, fontWeight: 700, fontSize: 14 }}>
         {all ? "Fewer" : `All ${saved.length} saved`}
       </button>}
     </div>
@@ -139,7 +138,7 @@ export function ReportsHome({ tabs, tab, onTab, saved = [], onPick, onImportOld 
         <div role="tablist" aria-label="Kinds of report" className="r7-tabs" data-testid="reports-tabs" ref={tabRow}>
           {tabs.map(t => <button key={t.id} type="button" role="tab" data-tab={t.id} aria-selected={t.id === current.id ? "true" : "false"}
             onClick={() => onTab(t.id)} className="r7-tab"
-            style={{ all: "unset", cursor: "pointer", whiteSpace: "nowrap", padding: "10px 2px 9px", fontSize: 14.5,
+            data-ring="own" style={{ all: "unset", cursor: "pointer", whiteSpace: "nowrap", padding: "10px 2px 9px", fontSize: 14.5,
               color: t.id === current.id ? T.ink : T.ink3, fontWeight: t.id === current.id ? 700 : 500,
               borderBottom: `3px solid ${t.id === current.id ? T.mark : "transparent"}` }}>{t.label}</button>)}
         </div>

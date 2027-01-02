@@ -103,6 +103,8 @@ fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
 const fx = JSON.parse(fs.readFileSync(${JSON.stringify(fixture)}, "utf8"));
 const p = args.find(a => a.startsWith("repos/")) || "";
 const hit = fx.find(([re]) => new RegExp(re).test(p));
+const n = Number((/[?&]per_page=(\\d+)/.exec(p) || [])[1]);
+if (hit && hit[1].workflow_runs && n) hit[1].workflow_runs = hit[1].workflow_runs.slice(0, n);   // GitHub gives no more than it was asked for
 process.stdout.write(JSON.stringify(hit ? hit[1] : {}));   // no process.exit: it would cut a big answer short
 `, { mode: 0o755 });
   const env = extra => ({ ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: "acme/steward", GH_TOKEN: "x",
@@ -209,6 +211,12 @@ process.stdout.write(JSON.stringify(hit ? hit[1] : {}));   // no process.exit: i
   const morning = calls().filter(a => a.includes("POST") && a.some(x => /\/rerun$/.test(x)));
   ok("9:30 AM ET, CI finishing the 9 AM push: the 1 AM merge's deploy-staging (job 9012) is re-run, once",
     rr.code === 0 && morning.length === 1 && morning[0].includes("repos/acme/steward/actions/jobs/9012/rerun"), { morning, out: rr.out });
+  // HOLD-1: a main run that steps aside is cancelled, so many runs can sit between a held merge and the newest one.
+  const busyNight = Array.from({ length: 40 }, (_, i) => ({ id: 700 - i, run_number: 60 - i, status: "completed", conclusion: "cancelled", head_sha: SHA("f"), event: "push" }));
+  reset(morningFx.map(([re, body]) => (body.workflow_runs ? [re, { workflow_runs: [...busyNight, ...body.workflow_runs, { id: 400, run_number: 1, status: "completed", head_sha: SHA("a"), event: "push" }] }] : [re, body])));
+  rr = await release({ STAGING_RELEASE_NOW: "2026-11-12T14:30:00Z", GITHUB_EVENT_NAME: "workflow_run" });
+  ok("a held merge under 40 newer runs that stepped aside is still released", rr.code === 0 && calls().some(a => a.includes("repos/acme/steward/actions/jobs/9012/rerun")), rr.out);
+  ok("…and nothing older than staging's own run is read", !calls().some(a => a.some(x => /\/runs\/400\/jobs/.test(x))));
   srv.close();
 
   console.log("\n§6 · the release cron lands just after the window's end in EST and in EDT");
@@ -237,6 +245,8 @@ process.stdout.write(JSON.stringify(hit ? hit[1] : {}));   // no process.exit: i
   const iHold = steps.findIndex(s => /node scripts\/ci\/staging-hold\.js/.test(s));
   const iTurn = steps.findIndex(s => /deploy-turnstile\.js/.test(s));
   ok("the hold step runs after the turnstile (the moment it would deploy)", iHold > iTurn && iTurn >= 0, { iHold, iTurn });
+  const iShip = steps.findIndex(s => /node scripts\/ci\/ship-goes-first\.js/.test(s));
+  ok("FIX-263: a pressed Ship is waited for between the two, so a wait that crosses 1:00 AM is still held", iShip > iTurn && iShip < iHold && /if: steps\.turn\.outputs\.deploy == 'true'/.test(steps[iShip]), { iTurn, iShip, iHold });
   const after = steps.slice(iHold + 1).filter(s => !/^A failed staging deploy/.test(s));
   ok("every step after it runs only when the hold said deploy", after.length >= 5 && after.every(s => /if: steps\.hold\.outputs\.deploy == 'true'/.test(s)), after.map(s => s.split("\n")[0]));
   ok("the window comes from the repo variable STAGING_WALK_WINDOW", /STAGING_WALK_WINDOW: \$\{\{ vars\.STAGING_WALK_WINDOW \}\}/.test(steps[iHold] || ""));

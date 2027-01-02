@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, Fragment } from "react";
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { useChanged } from "../lib/changes";
 import { useLive, useLiveRev } from "../lib/liveRead";   // FEEL-1, FRESH-3: every Finance panel re-reads after a money write
 import { filteredEmptySentence } from "../../../shared/filteredEmpty.js";   // FLOWS-13 item 4
@@ -119,9 +120,9 @@ function FundModal({ fund, onSave, onClose }) {
           <input value={form.description} onChange={set("description")} placeholder="Purpose of this fund" style={inp}/>
         </div>
         <div>
-          <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Name donors see in a thank-you</div>
+          <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Name donors see</div>
           <input value={form.public_name} onChange={set("public_name")} placeholder="e.g. our new training boat" style={inp}/>
-          <div style={{ fontSize:11, color:T.ink3, marginTop:4, lineHeight:1.45 }}>Leave it blank to use the fund name. Gifts to your general fund say &ldquo;where it&rsquo;s needed most.&rdquo;</div>
+          <div style={{ fontSize:11, color:T.ink3, marginTop:4, lineHeight:1.45 }}>Donors only ever read this name. Leave it blank and their letters and pages won&rsquo;t name the fund. A thank-you for your general fund says &ldquo;where it&rsquo;s needed most.&rdquo;</div>
         </div>
         <label style={{ display:"flex", alignItems:"center", gap:8, fontSize:13, color:T.ink, cursor:"pointer" }}>
           <input type="checkbox" checked={form.restricted} onChange={e => setForm(p => ({ ...p, restricted: e.target.checked }))}/>
@@ -351,7 +352,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
                   {sugs.grants.map(g => (
                     <button key={g.id} style={sugBtn} onClick={() => pickGrant(g)}
                       onMouseDown={e => e.preventDefault()}>
-                      <b>{g.funder}</b>{g.program ? ` · ${g.program}` : ""} · {fmtFull(parseFloat(g.amount) || 0)} · {g.status}
+                      <b>{g.funder}</b>{g.program ? ` · ${g.program}` : ""} · {fmtFull(parseFloat(g.amount) || 0)} · {g.statusLabel || g.status}
                     </button>
                   ))}
                 </>
@@ -382,7 +383,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
             <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Fund</div>
             <select value={form.fundId} onChange={set("fundId")} style={{ ...inp, cursor:"pointer" }}>
               <option value="">Select</option>
-              {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
+              {fundsToOffer(funds, form.fundId).map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
             </select>
           </div>
         </div>
@@ -1606,7 +1607,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                                 onChange={e => handleBudgetFund(b, e.target.value)}
                                 style={{ ...inp, width:170, cursor:"pointer" }}>
                                 <option value="">Whole account</option>
-                                {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
+                                {fundsToOffer(funds, b.fundId).map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
                               </select>}
                         </td>
                         <td style={{ padding:"10px 12px", textAlign:"right" }}>
@@ -1752,7 +1753,7 @@ function SetFundModal({ item, onClose, onDone }) {
         : <select aria-label="Fund" value={fundId} onChange={e => setFundId(e.target.value)} disabled={!!prog}
             style={{ background:T.white, border:"1px solid "+T.bg3, borderRadius:8, padding:"8px 10px", fontSize:13, color:T.ink, width:"100%" }}>
             <option value="">Choose a fund</option>
-            {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
+            {fundsToOffer(funds, fundId).map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
           </select>}
       {prog && <div data-testid="set-fund-progress" style={{ fontSize:12.5, color:T.ink3, marginTop:10 }}>{prog.done} of {prog.total} done</div>}
       {err && <div role="alert" style={{ fontSize:13, color:T.terraText, marginTop:10 }}>{err}</div>}

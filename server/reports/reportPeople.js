@@ -20,6 +20,10 @@
 "use strict";
 const express = require("express");
 const { newId } = require("../shared/newId");
+const { withAmbientTransaction } = require("../../db");
+const WE = require("../effects/writeEffects");
+const { closedTo, mayAsks } = require("./asksReport");   // FIX-253
+const { MAJOR_GIFTS_ONLY } = require("../auth/roleRules");
 const { groupName, ownName, savedOnce } = require("./groupName");   // FIX-192
 const inWords = async day => (await import("../../shared/displayDate.js")).displayDate(day);
 const labelOf = (label, none) => String(label || "").trim().slice(0, 80) || none;
@@ -76,6 +80,7 @@ function mount(ctx) {
   async function peopleOf(orgId, spec, userId) {
     if (spec.kind === "tab") {
       if (!(reportHooks.handlerKeys || []).includes(spec.key)) return { ids: [], cannot: "That report is not one Steward knows." };
+      if (spec.key === "solicitations" && !(await mayAsks(userId, orgId))) return { ids: [], cannot: MAJOR_GIFTS_ONLY.message };   // FIX-253
       const d = await reportHooks.run(orgId, spec.key, spec.query);
       if (PEOPLE_TABS.has(spec.key)) {
         const ids = [...new Set((d.rows || []).map(r => r.id || r._pid || r.donorId).filter(Boolean))];
@@ -96,6 +101,7 @@ function mount(ctx) {
     if (!rep) return { ids: [], cannot: "That report is not one you can open." };
     const RB0 = await import("../../shared/reportBuilder.js");
     if (rep.def && RB0.usesWealth(rep.def) && !(await require("../wealth/access").maySee(userId, orgId))) return { ids: [], cannot: "This report reads Wealth Scores, which you cannot see." };
+    if (await closedTo(userId, orgId, rep.def)) return { ids: [], cannot: MAJOR_GIFTS_ONLY.message };   // FIX-253
     let out = await runSaved(orgId, rep, { all: true });
     if (out.errors) return { ids: [], cannot: out.errors.join(" ") };
     let rowsArePeople = true;
@@ -177,13 +183,27 @@ function mount(ctx) {
 
   // UNDO FOR "ADD TO CALLS": the steps POST /threads/plan just opened, while still open.
   app.post("/report-people/calls/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-    const ids = Array.isArray(req.body && req.body.threadIds) ? req.body.threadIds.map(String).slice(0, CALLS_MAX) : [];
-    if (!ids.length) return res.status(400).json({ error: "Nothing to undo." });
-    const open = await query(`SELECT id FROM threads WHERE org_id=? AND id = ANY(?::text[]) AND closed_at IS NULL AND created_at > NOW() - INTERVAL '1 day'`, [req.user.orgId, ids]);
-    const openIds = open.map(r => r.id);
-    if (openIds.length) await run(`DELETE FROM threads WHERE org_id=? AND id = ANY(?::text[]) AND closed_at IS NULL`, [req.user.orgId, openIds]);
-    res.json({ removed: openIds.length, kept: ids.length - openIds.length,
-      sentence: `Took back ${openIds.length} planned ${openIds.length === 1 ? "call" : "calls"}${ids.length - openIds.length ? `; ${ids.length - openIds.length} already done or changed stay` : ""}.` });
+    const b = req.body || {}, threadIds = Array.isArray(b.threadIds) ? b.threadIds.map(String).slice(0, CALLS_MAX) : [];
+    const batchId = b.batchId ? String(b.batchId).slice(0, 64) : null;
+    if (!threadIds.length && !batchId) return res.status(400).json({ error: "Nothing to undo." });
+    const orgId = req.user.orgId, v = require("../auth/portfolio").visibleSql(req, "d");   // somebody who sees only their own people takes back only theirs
+    // FIX-209: the steps and their line in Recent changes (tasks/planMany.js) go together. With the line, only a step that
+    // still says what the press said goes; a tab opened before FIX-209 sends the ids alone.
+    const r = await withAmbientTransaction(async () => {
+      const h = batchId ? await WE.savedOf({ query, run }, orgId, "calls", batchId, { lock: true, by: actor(req) }) : null;
+      if (batchId && !h) return { status: 404, body: { error: "not_found", sentence: "That plan is no longer in Recent changes." } };
+      if (h && h.undone) return { status: 409, body: { error: "already_undone", sentence: "Those were already taken back." } };
+      const said = h && h.saved, ids = said ? said.threadIds : threadIds;
+      const gone = await query(
+        `DELETE FROM threads t USING donors d WHERE t.org_id=? AND t.id = ANY(?::text[]) AND t.closed_at IS NULL AND t.created_at > NOW() - INTERVAL '${WE.UNDO_DAYS} days'
+            AND d.id = t.donor_id AND d.org_id = t.org_id${v.sql}${said ? " AND t.next_step_label = ? AND t.due_date = ?" : ""} RETURNING t.id`,
+        [orgId, ids, ...v.args, ...(said ? [said.label, said.due] : [])]);
+      if (h) await WE.finish({ query, run }, orgId, "calls", batchId, actor(req), "Undo");
+      const kept = ids.length - gone.length, noun = said && said.noun === "follow-up" ? "follow-up" : "call";
+      return { status: 200, body: { removed: gone.length, kept, stayed: kept,
+        sentence: `Took back ${gone.length} planned ${noun}${gone.length === 1 ? "" : "s"}${kept ? `; ${kept} already done or changed ${kept === 1 ? "stays" : "stay"}` : ""}.` } };
+    });
+    res.status(r.status).json(r.body);
   }));
 
   // START A MAILING DRAFT: a fixed group of these people, and a campaign draft whose audience is it. Never sent.
@@ -232,6 +252,14 @@ function mount(ctx) {
   }));
 }
 
+// FIX-253: whose eyes a kept-in-step group's report is read with is the server's to say: whoever saved this rule. One
+// saved again with the same report keeps who it had. `was` is the rule it replaces.
+function ruleSavedBy(rule, userId, was = null) {
+  const spec = api && api.readSpec(rule), old = was && api && api.readSpec(was);
+  if (!spec) return rule;   // nothing Steward can read: it finds nobody
+  const same = s => JSON.stringify({ ...s, by: null, label: null });
+  return JSON.stringify({ ...spec, by: old && same(old) === same(spec) ? old.by : userId });
+}
 // A kept-in-step group's members: the report as it reads now (groups.js memberSql).
 async function idsForRule(orgId, rule) {
   if (!api) return [];
@@ -241,4 +269,4 @@ async function idsForRule(orgId, rule) {
 }
 const ruleLabel = rule => { try { const s = typeof rule === "string" ? JSON.parse(rule) : rule; return s && s.label ? String(s.label) : "a report"; } catch { return "a report"; } };
 
-module.exports = { routers, mount, idsForRule, ruleLabel };
+module.exports = { routers, mount, idsForRule, ruleLabel, ruleSavedBy };

@@ -123,18 +123,23 @@ function reportYearLabel(y, p) {
   if (p.yearMode !== "fiscal") return String(y);
   return FP ? FP.fyLabelFromEnd(y, p.fiscalStartMonth || 7) : `FY${y}`;
 }
-function reportGiftWhere(p, orgId, params) {
+function reportGiftWhere(p, orgId, params, fund = "gf.fund_id") {
   // TRUTH-1: a report's rows are money, so a soft or matching credit row is
   // never in them (the same rule as the gifts source their figures open).
   let sql = ` g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}`;
   params.push(orgId, p.from, p.to);
-  if (p.fundId) { sql += " AND g.fund_id = ?"; params.push(p.fundId); }
+  // FIX-211: with a fund picked, the rows are the gift's parts by fund (REPORT_FROM), so a split gift is its part in that fund.
+  if (p.fundId === "none") sql += ` AND NOT EXISTS (SELECT 1 FROM fin_funds nf WHERE nf.id = ${fund} AND nf.org_id = g.org_id)`;
+  else if (p.fundId) { sql += ` AND ${fund} = ?`; params.push(p.fundId); }
   if (p.campaignId) { sql += " AND g.campaign_id = ?"; params.push(p.campaignId); }
   return sql;
 }
 // SCALE-1: the donor join carries the tenant rule, so the planner probes this
 // org's donors instead of hashing every org's (212 ms -> 58 ms at 150k gifts).
 const REPORT_GIFT_FROM = "FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE";
+const FUND_ROWS = p => (p.fundId ? `JOIN ${NUMBERS.fundLines.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id` : "");
+const REPORT_FROM = p => `FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id ${FUND_ROWS(p)} WHERE`;
+const REPORT_AMOUNT = p => (p.fundId ? "gf.amount" : "g.amount");
 
 // ── REPORTS-4 · A REPORT'S FIGURES, EACH THROUGH ITS SOURCE ──────────────
 // Every number a report puts on screen is computed here, by the source that
@@ -161,8 +166,8 @@ async function reportGivingSummary(orgId, p) {
     // TRUTH-4: a month's gifts are counted gifts (giftCount.js), so the months foot to the header.
     `SELECT LEFT(g.date, 7) AS month, COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gifts,
             COUNT(*) FILTER (WHERE g.amount = 0)::int AS zero,
-            COALESCE(SUM(g.amount),0) AS total, ${NUMBERS.money.GIVERS("g", "d")}::int AS donors
-     ${REPORT_GIFT_FROM} ${mWhere} GROUP BY 1 ORDER BY 1`, mParams);
+            COALESCE(SUM(${REPORT_AMOUNT(p)}),0) AS total, ${NUMBERS.money.GIVERS("g", "d")}::int AS donors
+     ${REPORT_FROM(p)} ${mWhere} GROUP BY 1 ORDER BY 1`, mParams);
 
   // FIX-3 E — THE COMPARISON: the same point last year, the Board's figure,
   // through the one function the Board reads (samePointLastYearSource). A
@@ -188,13 +193,18 @@ async function reportGivingSummary(orgId, p) {
   // REPORTS-5: when Steward has no gifts for the comparison's stretch, an old
   // system's report that covers exactly that stretch stands in, labelled; and
   // the period itself says what the old system said for it, beside Steward's.
-  if (comparison && !(comparison.value > 0)) {
+  // A fund or a campaign narrows Steward's gifts and can't narrow an old report, so there neither is said.
+  if (comparison && !(comparison.value > 0) && !p.fundId && !p.campaignId) {
     const h = await figureSources.historicalGiving(orgId, comparison.from, comparison.to, { baseline: true });
-    if (h) comparison = { ...comparison, value: h.value, cents: h.cents, source: h.source, imported: true, label: `${comparison.label}, from your old system`, definition: h.note };
+    // Only an old report that fills those days, and only when they are as many as the report's own (a leap day apart):
+    // the comparison for two years is the one year before them, and two are never set against one.
+    const last = p.to > p.today ? p.today : p.to;
+    const asLong = Math.abs(orgTime.daysBetween(comparison.from, comparison.to) - orgTime.daysBetween(p.from, last)) <= 1;
+    if (h && h.fills && asLong) comparison = { ...comparison, value: h.value, cents: h.cents, source: h.source, imported: true, label: `${comparison.label}, from your old system`, definition: h.note };
   }
   return comparison;
   })();
-  const pImported = figureSources.historicalGiving(orgId, p.from, p.to);
+  const pImported = p.fundId || p.campaignId ? null : figureSources.historicalGiving(orgId, p.from, p.to);
 
   // The whole period of equal length before this one. NOT the comparison the
   // screen states: kept for the low-volume default (Reports opens on last year
@@ -205,8 +215,8 @@ async function reportGivingSummary(orgId, p) {
   const pParams = [];
   const pWhere = reportGiftWhere(prior, orgId, pParams);
   const pPrior = query(
-    `SELECT COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count, COALESCE(SUM(g.amount),0) AS total
-     ${REPORT_GIFT_FROM} ${pWhere}`, pParams);
+    `SELECT COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count, COALESCE(SUM(${REPORT_AMOUNT(p)}),0) AS total
+     ${REPORT_FROM(p)} ${pWhere}`, pParams);
 
   // REPORTS-4: every figure on the summary, through the source that opens it.
   const F = { fund: p.fundId || undefined, campaign: p.campaignId || undefined };
@@ -282,12 +292,13 @@ async function reportByGroup(orgId, p) {
   };
   const cfg = JOINS[p.groupBy];
   const params = [];
-  const where = reportGiftWhere(p, orgId, params);
+  const byFunds = p.groupBy === "funds";
+  const where = reportGiftWhere(p, orgId, params, byFunds ? NUMBERS.fundLines.FUND_OF("g") : undefined);
   // SPEED-5: the rows and the two figures read the same gifts and neither needs the other, so they run side by side.
   const pRows = query(
-    `SELECT ${cfg.name} AS name, MIN(x.id) AS key_id, COUNT(DISTINCT x.id)::int AS key_ids, COALESCE(SUM(${cfg.amount || "g.amount"}),0) AS total,
+    `SELECT ${cfg.name} AS name, MIN(x.id) AS key_id, COUNT(DISTINCT x.id)::int AS key_ids, COALESCE(SUM(${cfg.amount || REPORT_AMOUNT(p)}),0) AS total,
             COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count, ${NUMBERS.money.GIVERS("g", "d")}::int AS unique_donors
-     FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id ${cfg.join}   -- FIX-96: this organization's people, not everybody's
+     FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id ${byFunds ? "" : FUND_ROWS(p)} ${cfg.join}   -- FIX-96: this organization's people, not everybody's
      WHERE ${where} GROUP BY 1 ORDER BY total DESC`, params);
   // REPORTS-4: a row opens its gifts when one id names it: a fund or a page
   // (or none of them), or a campaign by its id. A campaign known only by an
@@ -376,7 +387,7 @@ async function reportBuntList(orgId, p, kind) {
   }));
   return {
     figures,
-    year: p.year, yearMode: p.yearMode, currentPeriod: cur, priorPeriod: prior,
+    year: p.year, yearMode: p.yearMode, fiscalStartMonth: p.fiscalStartMonth, currentPeriod: cur, priorPeriod: prior,
     rows: people,
     // INTEGRITY-1: one line per household or gives-through link (server/reports/buntUnits.js)
     units: await require("./buntUnits").buntUnits(query, orgId, people),
@@ -442,42 +453,7 @@ async function reportTopDonors(orgId, p) {
       periodWords: "Lifetime: every gift each person has ever given, with any total an import stated. The same figure as the Directory and the profile.", rows: rows.map((r, i) => ({ rank: i + 1, id: r.id, name: r.name, total: Number(r.total), giftCount: Number(r.gift_count), lastGiftDate: r.last_gift_date,
       ...(p.credit === "soft" ? { softCredit: soft.get(r.id) || 0 } : {}) })) };
   }
-  const params = [];
-  const where = reportGiftWhere(p, orgId, params);
-  if (p.view === "household") {
-    // Household view: group the SAME gift rows by household (solo donors are
-    // their own group via COALESCE(household_id, donor_id)). This is a pure
-    // GROUP BY re-key — SUM over groups === SUM over individuals === org hard
-    // total, so grouping by household can NEVER inflate totals. That
-    // invariant is asserted in tests/households.test.js.
-    const rows = await query(
-      `SELECT COALESCE(d.household_id, d.id) AS group_id,
-              COALESCE(h.name, d.name) AS name,
-              (h.id IS NOT NULL) AS is_household,
-              COALESCE(SUM(g.amount),0) AS total, COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count,
-              MAX(g.date) AS last_gift_date, ${NUMBERS.money.GIVERS("g", "d")}::int AS member_count
-       FROM gifts g
-       JOIN donors d ON d.id = g.donor_id
-       LEFT JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
-       WHERE ${where} AND d.erased_at IS NULL
-       GROUP BY COALESCE(d.household_id, d.id), COALESCE(h.name, d.name), h.id
-       HAVING ${NUMBERS.money.GIVERS("g", "d")} > 0
-       ORDER BY total DESC LIMIT ?`, [...params, p.limit]);   // TRUTH-2: a top donor gave (a gift above $0) and is not erased
-    return { scope: "period", view: "household", from: p.from, to: p.to,
-      periodWords: `Given ${orgTime.formatCivil(p.from)} to ${orgTime.formatCivil(p.to)} only, by household. Lifetime giving is the Lifetime view.`,
-      rows: rows.map((r, i) => ({ rank: i + 1, id: r.group_id, name: r.name, isHousehold: !!r.is_household, memberCount: r.member_count, total: Number(r.total), giftCount: r.gift_count, lastGiftDate: r.last_gift_date })) };
-  }
-  const rows = await query(
-    `SELECT d.id, d.name, COALESCE(SUM(g.amount),0) AS total, COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count, MAX(g.date) AS last_gift_date
-     ${REPORT_GIFT_FROM} ${where} AND d.erased_at IS NULL GROUP BY d.id, d.name
-     HAVING ${NUMBERS.money.GIVERS("g", "d")} > 0
-     ORDER BY total DESC, d.id LIMIT ?`, [...params, p.limit]);   // TRUTH-2: as the givers figure counts them
-  const figures = await reportFigures(orgId, { topTotal: { key: "givers", params: { from: p.from, to: p.to, top: p.limit, measure: "sum",
-    ...(p.fundId ? { fund: p.fundId } : {}), ...(p.campaignId ? { campaign: p.campaignId } : {}) } } });
-  return { figures, scope: "period", view: "individual", from: p.from, to: p.to,
-    // TRUTH-3: a period's Top donors says its period, and that it is not lifetime.
-    periodWords: `Given ${orgTime.formatCivil(p.from)} to ${orgTime.formatCivil(p.to)} only. Lifetime giving (the Directory's figure) is the Lifetime view.`,
-    rows: rows.map((r, i) => ({ rank: i + 1, id: r.id, name: r.name, total: Number(r.total), giftCount: r.gift_count, lastGiftDate: r.last_gift_date })) };
+  return require("./topDonors").periodTopDonors(orgId, p, { query, reportFigures, formatCivil: orgTime.formatCivil });   // FIX-211
 }
 
 // ── BUILD-17 reporting-cadence reports ─────────────────────────────────────
@@ -817,7 +793,7 @@ async function reportBookkeeper(orgId, p) {
   });
   // MOPUP-2: a gift split across funds is one row per fund line (splitGiftRows.js).
   const split = splitGiftRows(giftRows,
-    await NUMBERS.fundLines.linesFor(query, orgId, giftRows.map(r => r.giftId)), bkDollars);
+    await NUMBERS.fundLines.partsFor(query, orgId, giftRows.map(r => r.giftId)), bkDollars);
   // MOPUP-3: filtered to a fund, only that fund's lines are the file.
   const out = fundId ? split.filter(r => r.fundId === fundId) : split;
   const giftCount = giftCountOf(out);
@@ -999,7 +975,7 @@ function reportToCsv(key, data, opts = {}) {
       };
     case "lybunt":
       return {
-        headers: ["Name", "Email", "Assigned to", "Last gift date", "Last gift amount", `Gave ${data.yearMode === "fiscal" ? "FY" + (data.year - 1) : data.year - 1}`, "Lifetime giving"],
+        headers: ["Name", "Email", "Assigned to", "Last gift date", "Last gift amount", `Gave ${reportYearLabel(data.year - 1, data)}`, "Lifetime giving"],
         rows: data.rows.map(r => [r.name, r.email, r.assignedTo, r.lastGiftDate, r.lastGiftAmount, r.priorYearTotal, r.lifetimeGiving]),
       };
     case "sybunt":   // LEDGER-1: the last year each person gave, and what they gave in it
@@ -1015,7 +991,7 @@ function reportToCsv(key, data, opts = {}) {
     case "top-donors":
       return {
         headers: ["Rank", "Name", "Total", "Gifts", "Last gift date"],
-        rows: data.rows.map(r => [r.rank, r.name, r.total, r.giftCount, r.lastGiftDate]),
+        rows: [...data.rows.map(r => [r.rank, r.name, r.total, r.giftCount, r.lastGiftDate]), ...require("./topDonors").closingCells(data)],   // FIX-211
       };
     case "year-over-year":   // HISTORY-1
       return {

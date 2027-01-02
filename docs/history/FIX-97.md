@@ -54,3 +54,14 @@ The owed line written without looking for the gift, 1 red (3): deleted in that m
 A gift logged with a conversation is saved before its conversation. A dispute won back whose server stops right after the
 gift returns doesn't finish the receipt and the totals. Recording a pledge payment again after a stop still answers that it's
 an extra gift: that is PR C.
+
+**Joined with main again (2027-01-02, after the giving rush and 200 other changes).** Three files were chosen by hand.
+`server/boot/helpers-1.js`: the one statement stays, and four newer rules run on top of it. A gift whose fund is merged at that
+moment follows it, with its books line, so the statement now says which fund the line went to, the default one included
+(FIX-170). On a bank slip a refused line stops the whole deposit, so there the gift is never saved without it (FIX-255).
+A gift typed for somebody erased is refused, once, and not tried again with less (FIX-283). The line that is tried once more
+uses the same writer as an import's stopped gift (FIX-163). `server/webhooks/stripe/disputes.js`: a dispute won back is still one
+statement, then the gift joins the merges that happened while it was gone. `server/boot/steps-4.js`: a list of names. Three checks were added for
+the join (38 now): with the deposit's rule taken out 2 are red, and with the default fund's line not followed 1 is. `tests/fix163-import-stop.test.js`
+stopped the worker at the timeline line to have a gift saved and none of its later steps; that line is saved with the gift now, so
+it stops at the next write, the one that makes the person a donor.

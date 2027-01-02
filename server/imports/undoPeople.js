@@ -27,9 +27,10 @@
 // Used here and by undo.js's list of the people it moves, so the confirm and the move agree.
 // NUMBERS-13 item 5: a gift delete's own line ("Gift deleted: …", "Thank-you cancelled: …", metadata via gift_delete)
 // is a gift's line too, so it is never activity: deleting an imported gift by hand must not keep its person on Undo.
+// FIX-212: nor is "Gift edited" from a file that put its day or amount right.
 // FIX-71: nor is the stage Steward set by itself. Until 20 Dec that line carried no author, so undoing an import of people
 // who last gave years ago kept up to 200 of them for "a line on their timeline" nobody wrote. A person's own move has her id.
-const NOT_STEWARDS_LINE = a => `COALESCE(${a}.metadata->>'via', '') <> 'gift_delete' AND NOT (${a}.type = 'stage_change' AND ${a}.created_by IS NULL)`;
+const NOT_STEWARDS_LINE = a => `COALESCE(${a}.metadata->>'via', '') <> 'gift_delete' AND ${a}.metadata->>'moved_by_import' IS NULL AND NOT (${a}.type = 'stage_change' AND ${a}.created_by IS NULL)`;
 const ACTIVITY_LINE_SQL = a => `(${a}.import_id IS DISTINCT FROM ? AND COALESCE(${a}.created_by, '') NOT LIKE 'system:%'
   AND (${a}.type IN ('note', 'call') OR (${a}.type NOT IN ('note', 'call', 'gift') AND ${a}.gift_id IS NULL AND ${NOT_STEWARDS_LINE(a)})))`;
 

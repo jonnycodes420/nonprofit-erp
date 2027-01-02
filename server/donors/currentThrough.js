@@ -19,12 +19,12 @@ const HOW = Object.freeze({ spouse: "household", partner: "household", owner: "g
 
 // `row` is donorStatus.statusSql's row for the person. Returns null, or
 // { name, how, sentence }.
-async function currentThrough(query, orgId, donorId, row, today) {
+async function currentThrough(query, orgId, donorId, row, today, viewer = null) {
   if (!row || row.lifecycle !== "current" || row.pledge_held) return null;
   const from = lapseRule.bounds(today).lapsingFrom;
   if (row.last_date && String(row.last_date).slice(0, 10) >= from) return null;   // they gave themselves
   const [l] = await query(
-    `SELECT lk.name, lr.relationship_type AS type,
+    `SELECT lk.id, lk.name, lr.relationship_type AS type,
             GREATEST(NULLIF(LEFT(lk.last_gift_date, 10), ''), NULLIF(LEFT(lk.imported_last_gift_date, 10), '')) AS last
        FROM donor_relationships lr
        JOIN donors lk ON lk.org_id = lr.org_id AND lk.deleted_at IS NULL
@@ -32,6 +32,8 @@ async function currentThrough(query, orgId, donorId, row, today) {
       WHERE lr.org_id = ? AND (lr.donor_id_a = ? OR lr.donor_id_b = ?) AND lr.relationship_type = ANY(?::text[])
       ORDER BY 3 DESC NULLS LAST, lk.name LIMIT 1`, [donorId, orgId, donorId, donorId, [...L.UNIT_LINK_TYPES]]);
   if (!l || !l.last || String(l.last) < from) return null;
+  if (viewer && (await require("../auth/portfolio").hiddenOf(viewer, orgId, [l.id])).length)
+    return { name: null, how: null, sentence: "Current means a gift in the last 12 months, from them or from somebody they give with." };
   const how = HOW[l.type] || "linked";
   // POLISH-7: the tooltip says why the tag applies, the gift that keeps them
   // Current: "Current: household gift by Marlowe Quennell, Nov 5."

@@ -58,11 +58,14 @@ async function main() {
     }
     return ahead.get(sha);
   };
+  // Back to the run staging's own commit came from, not a fixed few: on 29 Dec a held merge had 24 newer runs, most of them
+  // stepped aside, and the 15 read here did not reach it.
   const runs = [];
-  for (const r of ghJson(`repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=15`).workflow_runs || []) {
+  for (const r of ghJson(`repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100`).workflow_runs || []) {
     const jobs = ghJson(`repos/${REPO}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`).jobs || [];
     const j = jobs.find(x => x.name === "deploy-staging");
     runs.push({ runNumber: r.run_number, runId: r.id, runStatus: r.status, sha: r.head_sha, job: j ? { id: j.id, status: j.status, conclusion: j.conclusion } : null });
+    if (live && r.head_sha === live) break;
   }
   const p = W.pickRelease({ runs, newerThanLive });
   say(`Staging serves ${live ? live.slice(0, 7) : "an unknown commit"}. ${p.line}`);

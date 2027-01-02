@@ -207,10 +207,10 @@ app.post("/surveys/:id/drafts", requireAuth, checkWriteAccess, wrap(async (req, 
     const body = `${(await import("../shared/greeting.js")).greetingLine(p)}\n\nWe would like to know what you think. It is a short survey and takes a few minutes:\n\n${link}\n\n`
       + (r.mode === "anonymous" ? "It is anonymous: we will see your answers but not who gave them.\n\n" : "Your answers come straight to us, with your name, so we can follow up.\n\n")
       + `Thank you,\n${o.name}`;
-    await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-               VALUES (?,?,?,?,?,?, 'pending_review', 'survey', ?, ?)`,
+    const [m] = await query(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,created_by,created_by_name)
+               VALUES (?,?,?,?,?,?, 'pending_review',1, 'survey', ?, ?) RETURNING status`,
       [newId("md"), orgId, p.id, key, r.title, body, who.id, who.name]);
-    made++;
+    if (m.status === "pending_review") made++;   // FIX-283: one for somebody erased since is stored closed and empty
   }
   req.audit.label(`${made} survey drafts for "${r.title}"`);
   res.status(201).json({ drafts: made, skipped: people.length - made,
@@ -311,7 +311,7 @@ app.post("/survey/:orgSlug/:slug", donateLimiter, express.urlencoded({ extended:
   if (!anonymous) {
     donorId = SL.readToken(r.id, body.t);
     if (donorId) {
-      const [d] = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, r.org_id]);
+      const [d] = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [donorId, r.org_id]);
       if (!d) donorId = null;
     }
     if (!donorId) {

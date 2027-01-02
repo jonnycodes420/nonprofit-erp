@@ -201,6 +201,30 @@ const { testNow } = require("./clock");
   ok("100 failed sustainers on the recovery list", rc.recovery.length === 100, rc.recovery.length);
   ok("60 'Active' rows with stale charges flagged — the pattern will win", rc.stale.length === 60, rc.stale.length);
 
+  // FIX-292 item 4: found by email or a full name only one person has; a name two people share marks nobody and is said by its row.
+  // Red on main: a row with no ID was dropped without a word, so none of the 16 were marked.
+  {
+    const folk = ["Ana", "Ben", "Cora", "Dev", "Elle", "Finn", "Gia", "Hal", "Ivy", "Jon", "Kay", "Lou", "Mia", "Ned", "Ola", "Pam"].map((f, i) => ({ name: `${f} Alder${i}`, email: `${f.toLowerCase()}@example.org`, externalDonorId: "D" + (100 + i) }));
+    const twins = [{ name: "Sam Reed", email: "sam1@example.org", externalDonorId: "D201" }, { name: "Sam Reed", email: "sam2@example.org", externalDonorId: "D202" }];
+    const sheet = (headers, rows) => ({ name: "Recurring", headers, rows: rows.map(r => Object.fromEntries(headers.map((h, i) => [h, r[i]]))) });
+    const match = (headers, rows) => IS.matchWorkbookRecurring(IS.extractWorkbookRecurring(sheet(headers, rows), { anchorDate: "2026-09-06" }), [...folk, ...twins]);
+    const byName = match(["Donor Name", "Frequency", "Amount", "Last Charge", "Status"], [...folk.map(p => [p.name, "Monthly", 25, "2026-09-01", "Active"]), ["Sam Reed", "Monthly", 25, "2026-09-01", "Active"], ["Cal Ruiz", "Monthly", 25, "2026-09-01", "Active"]]);
+    ok("16 rows with only a name mark their 16 people", byName.matched.length === 16 && byName.matched.every((m, i) => m.donor === folk[i]), byName.matched.length);
+    ok("a name two people share, and a name nobody has, mark nobody and are listed with their rows", byName.listed.length === 2 && byName.listed[0].line === 18 && /2 people in this file have this name/.test(byName.listed[0].sentence) && byName.listed[1].line === 19, byName.listed);
+    const byMail = match(["Email", "Name", "Frequency", "Amount"], [["sam2@example.org", "Sam Reed", "Monthly", 25], ["ana@example.org", "Somebody Else", "Monthly", 25], ["", "Ben Alder1", "Quarterly", 25]]);
+    ok("an email tells the two apart; an email on another name marks nobody; quarterly is said", byMail.matched.length === 1 && byMail.matched[0].donor === twins[1] && byMail.listed.length === 2 && /"Quarterly", not monthly/.test(byMail.listed[1].sentence), byMail.listed);
+    // the money review: red at c276043b, where the first person with the ID, any Sam Lee, and one $1,000 gift won
+    const two = (donors, headers, row) => IS.matchWorkbookRecurring(IS.extractWorkbookRecurring(sheet(headers, [row]), { anchorDate: "2026-09-06" }), donors);
+    const oneId = [{ name: "Ann Lee", email: "a@example.org", externalDonorId: "D1" }, { name: "Bob Ray", email: "b@example.org", externalDonorId: "D1" }], H = ["Donor ID", "Name", "Frequency", "Amount"];
+    const bob = two(oneId, H, ["D1", "Bob Ray", "Monthly", 25]), nobody = two(oneId, H, ["D1", "", "Monthly", 25]);
+    ok("two people share an ID: the name chooses, and with no name the row is listed", bob.matched[0].donor === oneId[1] && !nobody.matched.length && /2 people in this file share the ID D1/.test(nobody.listed[0].sentence), [bob, nobody]);
+    ok("Sam B. Lee is not Sam A. Lee, and Mr. Sam Lee is not Mrs. Sam Lee", [["Sam A. Lee", "Sam B. Lee"], ["Mrs. Sam Lee", "Mr. Sam Lee"]].every(([a, b]) => { const r = two([{ name: a, email: "s@example.org", externalDonorId: "D1" }], ["Name", "Frequency", "Amount"], [b, "Monthly", 25]); return !r.matched.length && r.listed.length === 1; }));
+    const book = (gifts, amount) => { const tab = (name, role, headers, rows) => ({ ...sheet(headers, rows), name, role, typedRows: [], rowLines: rows.map((_, i) => i + 2), rowCount: rows.length });
+      return IS.buildWorkbookSubmission([tab("People", "donors", ["Donor ID", "Name", "Email"], [["D1", "Sam Lee", "s@example.org"]]), tab("Recurring", "recurring", ["Donor ID", "Frequency", "Amount", "Last Charge"], [["D1", "Monthly", amount, "2026-09-01"]]), tab("Gifts", "gifts", ["Donor ID", "Gift Date", "Amount"], gifts)], { anchorDate: "2026-09-06" }).donors[0]; };
+    const big = book([["D1", "2026-03-02", 1000]], 25), none = book([["D1", "2026-03-02", 1000]], 0);
+    ok("$25 a month beside one gift of $1,000 is $25 a month, last charged Sep 1; $0 a month marks nobody", big.importedSustainer && Number(big.importedSustainerAmount) === 25 && big.importedSustainerLastGift === "2026-09-01" && !none.importedSustainer, [big, none]);
+  }
+
   // ── Part 6 — the two-axis invariant, per sheet and for the workbook ──────
   const rec = IS.reconcileWorkbook(builds.map(b => b.report));
   ok("per-sheet invariant balanced", rec.perSheet.every(s => s.balanced), rec.perSheet);

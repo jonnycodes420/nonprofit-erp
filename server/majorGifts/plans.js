@@ -27,6 +27,7 @@ const {
   uuid, wrap,
 } = ctx;
 let app = routers.r1;
+require("../shared/outbox").configure(require("./journeySince"));   // FIX-242: outreach/meetingNote.js asks it
 
 // FIX-77 item 2: the people with a planned gift on file, their expectancies and stages, for Atlas's planned-giving briefing.
 app.get("/planned-giving/people", requireAuth, wrap(async (req, res) => {
@@ -143,11 +144,13 @@ function proposalRow(r, funds) {
 // written — never trusted off a payload (the recordGift rule, same reason).
 async function checkProposalFund(orgId, fundId) {
   if (!fundId) return { ok: true, fundId: null };
-  const rows = await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
+  const rows = await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [await require("../core/keptFund").keptFund(query, orgId, fundId), orgId]);   // FIX-170
   if (!rows.length) return { ok: false };
   return { ok: true, fundId: rows[0].id, fundName: rows[0].name };
 }
 
+// Each person's move is read as whoever is asking reads the person (server/auth/portfolio.js).
+const asRead = req => ids => require("../auth/portfolio").apart(req.user, req.user.orgId, ids);
 // GET /donors/:id/proposals — the proposals on one person, newest ask first with
 // the open ones on top. The profile panel sits ABOVE giving history.
 app.get("/donors/:id/proposals", requireAuth, wrap(async (req, res) => {
@@ -158,7 +161,7 @@ app.get("/donors/:id/proposals", requireAuth, wrap(async (req, res) => {
     `SELECT *, to_char(expected_close,'YYYY-MM-DD') AS expected_close_civil FROM opportunities WHERE org_id=? AND donor_id=?
       ORDER BY (proposal_stage = ANY(?::text[])) DESC, expected_close NULLS LAST, created_at DESC`,
     [req.user.orgId, req.params.id, P.OPEN_STAGE_KEYS]));
-  const proposals = await require("./proposalMoves").withMoves(query, req.user.orgId, rows.map(r => proposalRow(r, funds)), P.OPEN_STAGE_KEYS);   // FIX-66 item 4
+  const proposals = await require("./proposalMoves").withMoves(query, req.user.orgId, rows.map(r => proposalRow(r, funds)), P.OPEN_STAGE_KEYS, asRead(req));   // FIX-66 item 4
   const w = P.weightedTotal(proposals);
   res.json({
     proposals,
@@ -167,7 +170,7 @@ app.get("/donors/:id/proposals", requireAuth, wrap(async (req, res) => {
     stages: P.PROPOSAL_STAGES, probabilities: P.PROBABILITIES, declineReasons: P.DECLINE_REASONS,
     // The profile's own form needs the pickers too, or it can only ever offer
     // "no fund" and "the relationship owner" — found by the walk.
-    funds: [...funds.entries()].map(([id, name]) => ({ id, name })),
+    funds: [...funds.entries()].map(([id, name]) => ({ id, name, retired_at: funds.putAway.get(id) || null })),
     officers: (await query("SELECT id, name FROM users WHERE org_id=? ORDER BY name", [req.user.orgId]).catch(() => []))
       .map(o => ({ id: o.id, name: o.name })),
   });
@@ -211,7 +214,7 @@ app.post("/donors/:id/proposals", requireAuth, requireCrm, checkWriteAccess, wra
   if (!officerId) { officerId = req.user.userId; officerName = (await query("SELECT name FROM users WHERE id=?", [req.user.userId]))[0]?.name || ""; }
 
   if (P.isOpenStage(stage)) {
-    const clash = await openProposalConflict(orgId, donor.id, fund.fundId, null);
+    const clash = await openProposalConflict(orgId, donor.id, fund.fundId, null, req.user);
     if (clash) return res.status(409).json(clash);
   }
 
@@ -238,7 +241,7 @@ app.post("/donors/:id/proposals", requireAuth, requireCrm, checkWriteAccess, wra
      actor(req).id, actor(req).name,
      orgId, donor.id, fund.fundId || "", P.isOpenStage(stage) ? P.OPEN_STAGE_KEYS : []]);
   if (!ins.length) {
-    const clash = await openProposalConflict(orgId, donor.id, fund.fundId, null);
+    const clash = await openProposalConflict(orgId, donor.id, fund.fundId, null, req.user);
     return res.status(409).json(clash || { code: "proposal_already_open", error: "There is already an open proposal for that fund." });
   }
   await logProposalLine(orgId, donor.id, req, `Proposal opened: ${P.sanitizePurpose(req.body.purpose !== undefined ? req.body.purpose : req.body.name)} · ${money.formatCentsPlain(askCents)}, ${P.stageLabel(stage)}`);
@@ -319,7 +322,7 @@ app.put("/proposals/:id", requireAuth, requireCrm, checkWriteAccess, wrap(async 
   // one-open-per-fund rule. Staying put does not — that would refuse a row
   // because of itself.
   if (P.isOpenStage(toStage)) {
-    const clash = await openProposalConflict(orgId, existing.donor_id, fundId, existing.id);
+    const clash = await openProposalConflict(orgId, existing.donor_id, fundId, existing.id, req.user);
     if (clash) return res.status(409).json(clash);
   }
 
@@ -453,7 +456,7 @@ app.get("/proposals", requireAuth, wrap(async (req, res) => {
   const funds = await orgFundNames(orgId);
   const all = rows.map(r => proposalRow(r, funds));
   const sort = ["expected", "amount", "stage"].includes(String(req.query.sort)) ? String(req.query.sort) : "expected";
-  const proposals = await require("./proposalMoves").withMoves(query, orgId, P.sortProposals(all, sort), P.OPEN_STAGE_KEYS);   // FIX-66 item 4
+  const proposals = await require("./proposalMoves").withMoves(query, orgId, P.sortProposals(all, sort), P.OPEN_STAGE_KEYS, asRead(req));   // FIX-66 item 4
   const byStage = P.pipelineByStage(all).map(r => ({
     ...r, amount: toDollars(r.askCents), sentence: P.stageTileSentence(r, money.formatCentsPlain),
   }));
@@ -468,7 +471,7 @@ app.get("/proposals", requireAuth, wrap(async (req, res) => {
                sentence: w.openCount === 0 ? "No open proposals yet."
                  : `${money.formatCentsPlain(w.askCents)} asked for across ${w.openCount} open ${w.openCount === 1 ? "proposal" : "proposals"}, the ask amounts, not what anybody expects to land.` },
     stages: P.PROPOSAL_STAGES, probabilities: P.PROBABILITIES, declineReasons: P.DECLINE_REASONS,
-    funds: [...funds.entries()].map(([id, name]) => ({ id, name })),
+    funds: [...funds.entries()].map(([id, name]) => ({ id, name, retired_at: funds.putAway.get(id) || null })),
     officers: officers.map(o => ({ id: o.id, name: o.name })),
   });
 }));
@@ -661,7 +664,11 @@ app.post("/plan-steps/:id/done", requireAuth, requireCrm, checkWriteAccess, wrap
   // SENDS-3 item 6: a write with an Undo. What it is about to close is recorded first (planStepUndo.js).
   const SU = require("./planStepUndo");
   const intId = newId("int");
-  await require("../effects/planEffects").oneMove(orgId, s.donor_id, async () => {   // FIX-62: the close and what it moved, one turn
+  // FIX-62: the close and what it moved, one turn. FIX-258: one save, answered after it. Somebody may have finished it meanwhile.
+  const saved = await require("../effects/planEffects").oneSave(orgId, s.donor_id, async () => {
+  const [now] = await query("SELECT status, thread_id FROM cultivation_plan_steps WHERE id=? AND org_id=?", [s.id, orgId]);
+  if (!now || now.status === "done" || now.status === "skipped") return false;
+  Object.assign(s, now);
   const parent = await SU.beginDone({ query, run }, orgId, s, actor(req));
 
   // THE INTERACTION IS WRITTEN FIRST, AND THE THREAD CLOSES ONTO IT.
@@ -693,7 +700,9 @@ app.post("/plan-steps/:id/done", requireAuth, requireCrm, checkWriteAccess, wrap
 
   // AND SCHEDULES THE NEXT. Same call the rest of the plan machinery makes, every change recorded.
   await SU.advance(advanceCultivationPlan, parent, s, { actorId: actor(req).id, actorName: actor(req).name, today });
+  return true;
   });
+  if (!saved) return res.status(409).json({ error: "That step is already closed." });
   // `listed`: Recent changes lists this from the server, so the toast keeps no second copy.
   res.json({ plan: await readPlan(orgId, s.plan_id), done: req.params.id, note, interactionId: intId, listed: true });
 }));
@@ -720,7 +729,11 @@ app.post("/plan-steps/:id/skip", requireAuth, requireCrm, checkWriteAccess, wrap
   if (!s) return res.status(404).json({ error: "Step not found" });
   if (s.status === "done" || s.status === "skipped") return res.status(409).json({ error: "That step is already closed." });
   const why = String((req.body && req.body.reason) || "").replace(/\s+/g, " ").trim().slice(0, 200) || null;
-  await require("../effects/planEffects").oneMove(orgId, s.donor_id, async () => {   // FIX-62: one turn
+  // FIX-62: one turn. FIX-258: one save, answered after it.
+  const saved = await require("../effects/planEffects").oneSave(orgId, s.donor_id, async () => {
+  const [now] = await query("SELECT status, thread_id FROM cultivation_plan_steps WHERE id=? AND org_id=?", [s.id, orgId]);
+  if (!now || now.status === "done" || now.status === "skipped") return false;
+  Object.assign(s, now);
   // Skipping the OPEN step dismisses its thread with a reason — a thread may
   // not close without one (the BUILD-81 CHECK constraint), and "we decided not
   // to" is exactly the kind of reason that rule exists to preserve.
@@ -739,11 +752,12 @@ app.post("/plan-steps/:id/skip", requireAuth, requireCrm, checkWriteAccess, wrap
       `INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by,logged_by_name)
        VALUES (?,?,?,'note',?,?,?,?)`,
       [newId("int"), orgId, s.donor_id, orgToday(await orgTz(orgId)),  // ORG_TZ_SEAM_OK
-       `Skipped "${s.label}": ${why}`, actor(req).id, actor(req).name])
-      .catch(e => console.error("[journey] skip note:", e.message));
+       `Skipped "${s.label}": ${why}`, actor(req).id, actor(req).name]);
   }
   await advanceCultivationPlan(orgId, s.donor_id, { actorId: actor(req).id, actorName: actor(req).name });
+  return true;
   });
+  if (!saved) return res.status(409).json({ error: "That step is already closed." });
   const out = await readPlan(orgId, s.plan_id);
   res.json({ plan: out, skipped: req.params.id, reason: why });
 }));

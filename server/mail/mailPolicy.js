@@ -30,10 +30,12 @@
 //   2. staff and donor: refused until the org has ONBOARDED (its first real
 //      donor file is in, or a super-admin marked it by hand), and after that
 //      through the existing org switch, suppressions and per-kind rules.
-//   3. account and jonathan: always on, onboarded or not.
+//   3. account and jonathan: always on, onboarded or not (a demo org: rule 5).
 //   4. billing: on before onboarding too, so nobody is charged by surprise.
 //      Jonathan can turn that exception off with MAIL_BILLING_BEFORE_ONBOARDING=0.
-//   5. a demo org sends nothing but account mail to its own logins (as before).
+//   5. a demo org sends nothing outside itself: only password resets, two-factor codes and the super-admin's mail
+//      test, whose words nobody there can change. Any other account mail, and any kind added later, goes only to
+//      Steward's own people (server/core/demoMail.js, FIX-252).
 //   5a. an org whose kind is set to demo, internal_test or fixture (ADMIN-CLEAN,
 //       orgKind.js) gets no billing mail: nobody there is being charged.
 //   6. an UNKNOWN kind on an org's send is treated as donor mail: it waits for
@@ -48,13 +50,14 @@
 // migration (orgDemoMigration.js) set Kind for every org that one of them used to catch.
 const ORG_KIND = require("../orgs/orgKind");
 const isDemoOrg = ORG_KIND.isDemoOrg;
+const { demoHolds, recipientsOf } = require("../core/demoMail");   // FIX-252: rule 5
 
 // FIX-45 (Muse, 19 Oct): THE SAME RULE, AT THE SOURCE. A sweep that chooses
 // donor mail to send reads this in its WHERE clause, so a demo org (and a
 // sample person, which the sweep filters itself) never becomes a send to
 // refuse. `o` is the alias of the orgs row; it must be joined.
 function orgSendsSql(o = "o") {
-  return `NOT ${ORG_KIND.demoOrgSql(o)}`;
+  return `(NOT ${ORG_KIND.demoOrgSql(o)} AND ${o}.archived_at IS NULL)`;   // FIX-190: an archived organization is passed over, and its places wait
 }
 
 const CATEGORY = {
@@ -113,11 +116,15 @@ const billingBeforeOnboarding = () => process.env.MAIL_BILLING_BEFORE_ONBOARDING
 // both off, so every "Send me a test" there was refused and showed as a 502.
 // A demo org still never sends, and onboarding still comes first.
 const STAFF_ON_REQUEST = new Set(["campaign_test"]);
-function orgMailDecision(org, category, kind = null) {
+// `kind` is null only when a screen asks about the family as a whole (super-admin's Email panel): a send always has one.
+function orgMailDecision(org, category, kind = null, to = undefined) {
   if (category === CATEGORY.ONBOARDING) return { send: false, reason: "onboarding_sequence_off" };
   if (category === CATEGORY.JONATHAN) return { send: true, reason: null };
   if (!org) return { send: false, reason: "org_not_found" };
-  if (category === CATEGORY.ACCOUNT) return { send: true, reason: null };
+  if (category === CATEGORY.ACCOUNT) {
+    if (kind && demoHolds(org, kind, to)) return { send: false, reason: "demo_org" };
+    return { send: true, reason: null };
+  }
   if (isDemoOrg(org)) return { send: false, reason: "demo_org" };
   if (category === CATEGORY.BILLING) {
     if (org.billing_mail_enabled === false) return { send: false, reason: "billing_mail_off" };
@@ -164,5 +171,5 @@ function switchSince(org) {
 // The one sentence a person reads for each refusal. No raw flags reach a screen.
 const { REASON_SENTENCE } = require("../core/whyNotSent");   // FIX-90: the sentences live where every product can read them
 
-module.exports = { CATEGORY, KIND_CATEGORY, categoryOf, orgMailDecision, mailSwitches, switchSince, TURN_ON_SENTENCE, STAFF_ON_REQUEST, waitsForOnboarding, isDemoOrg, orgSendsSql,
+module.exports = { CATEGORY, KIND_CATEGORY, categoryOf, orgMailDecision, recipientsOf, mailSwitches, switchSince, TURN_ON_SENTENCE, STAFF_ON_REQUEST, waitsForOnboarding, isDemoOrg, orgSendsSql,
   billingBeforeOnboarding, REASON_SENTENCE, NOT_BILLED_KINDS };

@@ -1,5 +1,5 @@
-// LANDING-2 — the marketing site's guard. Pure source: no server, no DB, no
-// browser. Run: node tests/landing2-marketing.test.js
+// LANDING-2 — the marketing site's guard. No server, no DB, no browser; the last
+// section (FIX-177) draws the public policy pages with Vite and reads their words. Run: node tests/landing2-marketing.test.js
 //
 // The browser half (no sideways scroll at 390 on any route, every rendered
 // link resolves, every STATS figure renders beside its source link, no quote
@@ -188,18 +188,22 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const conn = fs.readFileSync(path.join(ROOT, "client", "src", "components", "Connections.jsx"), "utf8");
     ok("/developers is a page, and every link that means the API opens it (FIX-122)", ROUTES.some(r => r.path === "/developers" && r.page === "developers") && feats.OPEN_API_HREF === "/developers"
       && /See <A href="\/developers">the developer page<\/A>\./.test(SRC_TEXT["client/src/marketing/pages/product.jsx"])
-      && /href="\/developers"[^>]*>How the API works</.test(conn) && /href="\/developers"[^>]*>About API keys</.test(conn) && !/href="\/connections#api"/.test(conn));
+      && /href="\/developers"[^>]*>How the API works</.test(conn) && /href="\/developers"[^>]*>About API keys and webhooks</.test(conn) && !/href="\/connections#api"/.test(conn));
     ok("…and a saved /connections#api still lands on the Open API row", /id=\{c\.key === "api" \? "api" : undefined\}/.test(SRC_TEXT["client/src/marketing/pages/product.jsx"]));
     // The page's words live in shared/apiDocs.js, outside the marketing folder, so the copy rules read it here: no photo, no closing banner, no price, no Zapier.
     const dev = SRC_TEXT["client/src/marketing/pages/developers.jsx"] || "FinalCta", docs = await import(path.join(ROOT, "shared", "apiDocs.js"));
     const devWords = JSON.stringify([docs.HERO, docs.SECTIONS]);
-    ok("the developer page has no photo, no closing banner, no price and no promise it can't keep yet", !/FinalCta|<Photo|photo=/.test(dev) && !/\$\d|zapier|webhook|\u2014/i.test(devWords), devWords.match(/\$\d|zapier|webhook|\u2014/i));
+    // FIX-109: webhooks are said once a key can really add and remove one. Without both routes the word is still refused.
+    const api = fs.readFileSync(path.join(ROOT, "server", "org", "integrations.js"), "utf8");
+    const hooks = api.includes('app.post("/api/v1/webhooks"') && api.includes('app.delete("/api/v1/webhooks/:id"');
+    const promise = hooks ? /\$\d|zapier|\u2014/i : /\$\d|zapier|webhook|\u2014/i;
+    ok("the developer page has no photo, no closing banner, no price and no promise it can't keep yet", !/FinalCta|<Photo|photo=/.test(dev) && !promise.test(devWords), devWords.match(promise));
     ok("no hash route survives from the reference", !/["'`]#\//.test(ALL));
     const pageKeys = SRC_TEXT["client/src/marketing/pages/index.js"];
     ok("every route's page has a component", ROUTES.every(r => new RegExp("\\b" + r.page + ":").test(pageKeys)), ROUTES.filter(r => !new RegExp("\\b" + r.page + ":").test(pageKeys)).map(r => r.page));
     ok("route paths are unique, and every route has a title and a description",
       new Set(ROUTES.map(r => r.path)).size === ROUTES.length && ROUTES.every(r => r.title && r.description && r.description.length > 30));
-    const brief = ["/", "/platform", "/crm", "/volunteer", "/agent", "/connections", "/onboarding", "/features", "/why", "/leadership", "/move", "/move/spreadsheet", "/move/crm", "/for", "/security", "/about", "/partners", "/contact", "/book", "/resources", "/guides", "/templates", "/articles", "/articles/state-of-retention", "/glossary", "/faq", "/help", "/whats-new", "/tools", "/tools/retention", "/tools/lapsed-cost", "/tools/thermometer", "/tools/lost-and-found", "/privacy", "/legal/accessibility"];
+    const brief = ["/", "/crm", "/volunteer", "/connections", "/onboarding", "/features", "/why", "/leadership", "/move", "/move/spreadsheet", "/move/crm", "/for", "/security", "/about", "/partners", "/contact", "/book", "/resources", "/guides", "/templates", "/articles", "/articles/state-of-retention", "/glossary", "/faq", "/help", "/whats-new", "/tools", "/tools/retention", "/tools/lapsed-cost", "/tools/thermometer", "/tools/lost-and-found", "/privacy", "/legal/accessibility"];
     ok("every page the brief names is routed", brief.every(p => known.has(p)), brief.filter(p => !known.has(p)));
     // HONEST-1 item 6: the draft at /legal/privacy lacked the Google Limited Use
     // disclosure, so Google verification read the wrong page. Every Privacy link is
@@ -215,6 +219,9 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const termsLinks = [...ALL.matchAll(/(?:href|to)=\{?["'`]([^"'`]*)["'`]\}?[^>]*>\s*Terms(?: of Service)?\s*</g)].map(m => m[1]);
     ok("every Terms link in the marketing source goes to /terms (" + termsLinks.length + " found)",
       termsLinks.length > 0 && termsLinks.every(h => h === "/terms"), termsLinks);
+    // SEARCH-1: the two old pages beside /crm are gone, and their addresses move for good to the page that says Steward CRM.
+    ok("/platform and /agent are not pages, and redirect to /crm for good, at the edge and in the app", ["/platform", "/agent"].every(p => !ROUTES.some(r => r.path === p)
+      && vjR.some(r => r.source === p && r.destination === "/crm" && r.permanent) && new RegExp(`path="${p}"\\s+element=\\{<Navigate to="/crm"`).test(fs.readFileSync(path.join(ROOT, "client", "src", "main.jsx"), "utf8"))));
     ok("/legal/terms is not a marketing page and redirects to /terms (edge and app)",
       !ROUTES.some(r => r.path === "/legal/terms") && vjR.some(r => r.source === "/legal/terms" && r.destination === "/terms" && r.permanent)
       && /path="\/legal\/terms"\s+element=\{<Navigate to="\/terms"/.test(fs.readFileSync(path.join(ROOT, "client", "src", "main.jsx"), "utf8")));
@@ -257,10 +264,10 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const seo = await import(path.join(MK, "seo.js"));
     const sm = seo.sitemapXml(ROUTES);
     const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
-    const want = ROUTES.map(r => "https://www.stewardapp.dev" + r.path);
+    const want = ROUTES.map(r => "https://www.stewardgives.com" + r.path);
     ok("sitemap.xml lists exactly the marketing routes", JSON.stringify([...locs].sort()) === JSON.stringify([...want].sort()), { missing: want.filter(w => !locs.includes(w)), extra: locs.filter(l => !want.includes(l)) });
     const robots = seo.ROBOTS;
-    ok("robots.txt points at the sitemap", /Sitemap: https:\/\/www\.stewardapp\.dev\/sitemap\.xml/.test(robots));
+    ok("robots.txt points at the sitemap", /Sitemap: https:\/\/www\.stewardgives\.com\/sitemap\.xml/.test(robots));
     const lib = SRC_TEXT["client/src/marketing/lib.jsx"];
     ok("each page sets its title, description, canonical and Open Graph tags", ["document.title", '"description"', 'rel", "canonical"', '"og:title"', '"og:description"', '"og:url"'].every(s => lib.includes(s)));
   }
@@ -610,6 +617,9 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     ok("the lapsed donor tool asks what last year's lapsed donors give", lapT.some(t => /What did last year's lapsed donors give\?/.test(t)));
     const th = thermometerMath || (() => ({}));
     ok("the goal bar refuses a number under zero, and still reads a real one", !!th(50000, -50).problem && !!th(-1, 5).problem && th(50000, 25000).pct === 50 && !th(50000, 25000).problem, [th(50000, -50), th(-1, 5)]);
+    // SEARCH-1: RED ON MAIN, whose h1 never named the product and which told Google nothing about the software.
+    const crm = seo.assemblePage(base, ROUTES.find(r => r.path === "/crm"), render("/crm"), {});
+    ok("/crm says Steward CRM in its title, its h1 and its page data, in the front door's look", /<title>Steward CRM/.test(crm) && /^Steward CRM/.test(seo.h1s(crm)[0]) && /"@type":"SoftwareApplication"[^}]*"name":"Steward CRM"/.test(crm) && /<main id="top"><div class="fd">/.test(crm), seo.h1s(crm));
     ok("every marketing route prerenders exactly one h1", bad.h1.length === 0, bad.h1);
     ok("every page's head has one title, a description of 40 characters or more and its own canonical", bad.head.length === 0, bad.head);
     ok("every prerendered page carries its h1 text in the HTML, no JavaScript needed", bad.body.length === 0, bad.body);
@@ -696,7 +706,34 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const dis = seo.ROBOTS.split("\n").filter(l => l.startsWith("Disallow: ")).map(l => l.slice(10));
     const { FILE_LINK_TARGETS } = await import(path.join(MK, "routes.js"));
     ok("every file a page links to exists (the feed is written by the prerender)", FILE_LINK_TARGETS.every(p => p === "/rss.xml" ? /prerender[^]*rss\.xml/.test(fs.readFileSync(path.join(CLIENT, "scripts", "prerender.mjs"), "utf8")) : fs.existsSync(path.join(CLIENT, "public", p))), FILE_LINK_TARGETS);
-    ok("robots.txt points at the sitemap and keeps the app out", /Sitemap: https:\/\/www\.stewardapp\.dev\/sitemap\.xml/.test(seo.ROBOTS)
+    // DOMAIN-1. HOW IT GOES RED: send a donor's page, an embed, the API or a file on to the new address (a POST or a script on a
+    // customer's site breaks), leave the app or a connected app's way back behind, or let an old setting put the old address in a link.
+    {
+      const rule = require(path.join(ROOT, "vercel.json")).redirects.find(r => (r.has || []).some(h => h.value === "www.stewardapp.dev"));
+      const moves = p => new RegExp("^/" + rule.source.slice("/:path".length) + "$").test(p);
+      const go = ["/", "/login", "/crm", "/dashboard", "/oauth/intuit/callback", "/reset-password", "/start/tok", "/volunteer", "/events"];
+      const stay = ["/embed.js", "/embed/f1", "/give/harbor/spring", "/api/v1/people", "/portal-api/me", "/portal/harbor", "/unsubscribe", "/recurring/update-card", "/billing/cancel/t", "/v/t", "/e/x", "/you/t", "/volunteer/harbor", "/assets/a.js", "/inbound-email", "/sitemap.xml",
+        // Every address vercel.json serves by name, so one added later is held too: a company's POST of a gift to /in/<token> may not follow a redirect.
+        ...require(path.join(ROOT, "vercel.json")).rewrites.map(r => r.source).filter(p => !p.includes("(")).map(p => p.replace(/:\w+\*?/g, "x"))];
+      ok("the old address hands on the site, the app and a connection's way back", go.every(moves), go.filter(p => !moves(p)));
+      ok("…and keeps serving donors' pages, embeds, the API, files and every rewrite itself", stay.includes("/in/x") && !stay.some(moves), stay.filter(moves));
+      const { resolvePublicAppUrl } = require(path.join(ROOT, "server", "shared", "publicUrl.js"));
+      ok("a setting that still names the old address gives links the new one", ["https://www.stewardapp.dev", "stewardapp.dev"].every(v => resolvePublicAppUrl({ FRONTEND_URL: v }).url === "https://www.stewardgives.com")
+        && resolvePublicAppUrl({ FRONTEND_URL: "https://staging.stewardapp.dev" }).url === "https://staging.stewardapp.dev");
+      const { cleanBack } = require(path.join(ROOT, "server", "memberships", "embed.js"));
+      ok("neither of Steward's own addresses is a page to go back to", !cleanBack("https://www.stewardapp.dev/x") && !cleanBack("https://www.stewardgives.com/x") && !!cleanBack("https://harbor.example.org/join"));
+      // HOW IT GOES RED: name only the old address in the door (usage goes unmeasured) or in the draft check (a video link written
+      // before the move is no longer checked against the person it was recorded for).
+      const { ON_HOSTS } = await import(path.join(CLIENT, "src", "lib", "analytics.js"));
+      const doorRe = new RegExp((fs.readFileSync(path.join(CLIENT, "src", "lib", "analyticsDoor.js"), "utf8").match(/!\/(\^.*?\$)\/\.test\(location\.hostname\)/) || [, "$^"])[1]);
+      ok("usage is measured at both addresses, by the door as by the module", ON_HOSTS.every(h => doorRe.test(h)) && !doorRe.test("staging.stewardapp.dev"), ON_HOSTS.filter(h => !doorRe.test(h)));
+      const { ownHosts } = require(path.join(ROOT, "server", "drafts", "linkCheck.js"));
+      const was = process.env.FRONTEND_URL; process.env.FRONTEND_URL = "https://www.stewardapp.dev";
+      const mine = ownHosts(); process.env.FRONTEND_URL = "https://staging.stewardapp.dev"; const stg = ownHosts();
+      if (was === undefined) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = was;
+      ok("a video link at either address is checked against its donor, and staging owns neither", ["www.stewardgives.com", "www.stewardapp.dev"].every(h => mine.has(h) && !stg.has(h)), [...mine]);
+    }
+    ok("robots.txt points at the sitemap and keeps the app out", /Sitemap: https:\/\/www\.stewardgives\.com\/sitemap\.xml/.test(seo.ROBOTS)
       && ["/dashboard", "/donors", "/app/", "/login", "/signup", "/admin"].every(p => dis.includes(p))
       && ROUTES.every(r => !dis.some(d => r.path === d || r.path.startsWith(d.endsWith("/") ? d : d + "/"))), dis);
     const vj = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
@@ -764,7 +801,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     ok("…and an event that still names a donor's page is dropped before it leaves",
       A.scrubEvent({ properties: { $current_url: "https://www.stewardapp.dev/give/harbor" } }) === null && !!A.scrubEvent({ properties: { $current_url: "https://www.stewardapp.dev/dashboard" } }));
     ok("…nor under a test browser on production", !A.analyticsAllowed({ hostname: "www.stewardapp.dev", pathname: "/dashboard", webdriver: true }));
-    ok("…and does load on the production app and site", A.analyticsAllowed({ hostname: "www.stewardapp.dev", pathname: "/dashboard" }) && A.analyticsAllowed({ hostname: "stewardapp.dev", pathname: "/book" }));
+    ok("…and does load on the production app and site", A.analyticsAllowed({ hostname: "www.stewardapp.dev", pathname: "/dashboard" }) && A.analyticsAllowed({ hostname: "stewardapp.dev", pathname: "/book" }) && A.analyticsAllowed({ hostname: "www.stewardgives.com", pathname: "/dashboard" }));
     const dirty = { donor_name: "Ada Lovelace", donorName: "Ada Lovelace", email: "ada@example.org", contact: "ada@example.org", giftAmount: 250, amount: 250,
       question: "who stopped giving", label: "Ada Lovelace", note: "call her", rowsImported: 12, via: "dialog", on_profile: true };
     const kept = A.clean(dirty);
@@ -811,7 +848,98 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const csp = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8")).headers.map(h => h.headers.find(x => x.key === "Content-Security-Policy")).filter(Boolean).map(h => h.value).join(" ");
     const dir = n => ((new RegExp("(?:^|;)\\s*" + n + " ([^;]*)")).exec(csp) || [])[1] || "";
     ok("the CSP lets the app reach PostHog (script-src and connect-src)", ["script-src", "connect-src"].every(d => [A.POSTHOG_HOST, A.POSTHOG_ASSETS].every(h => dir(d).split(/\s+/).includes(h))), [dir("script-src"), dir("connect-src")]);
-    ok("the privacy policy names PostHog among its service providers", /<strong>PostHog<\/strong>/.test(fs.readFileSync(path.join(CS, "pages", "PrivacyPage.jsx"), "utf8")));
+    ok("the provider list, which the privacy policy prints whole (FIX-177, below), names PostHog", (await import(path.join(ROOT, "shared", "subprocessors.js"))).SUBPROCESSORS.some(s => s.name === "PostHog" && s.when === "always"));
+  }
+
+
+  // FIX-177 · EVERY PUBLIC PAGE NAMES THE SAME PROVIDERS AND MAKES THE SAME PROMISES. The pages are DRAWN here
+  // (Vite's own server renderer, no browser), so this reads what a visitor reads, not what a file says.
+  console.log("\n— FIX-177 · one provider list, one breach promise, no page out of effect —");
+  {
+    const SUB = await import(path.join(ROOT, "shared", "subprocessors.js"));
+    const { dpaSections } = await import(path.join(ROOT, "shared", "dpa.js"));
+    const P = await import(path.join(ROOT, "shared", "promises.js")).catch(() => ({}));   // absent before FIX-177: the checks go red, the file doesn't stop
+    const { createRequire } = require("module");
+    const creq = createRequire(path.join(ROOT, "client", "package.json"));
+    const vite = await (await import(require("url").pathToFileURL(path.join(ROOT, "client", "node_modules", "vite", "dist", "node", "index.js")).href))
+      .createServer({ root: path.join(ROOT, "client"), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, esbuild: { jsx: "automatic" } });
+    const React = creq("react"), { renderToString } = creq("react-dom/server"), { MemoryRouter } = creq("react-router-dom");
+    const words = html => html.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+    const draw = async (file, name = "default") => { const m = await vite.ssrLoadModule("/src/" + file); return m[name] ? words(renderToString(React.createElement(MemoryRouter, null, React.createElement(m[name])))) : ""; };
+    const page = { "/privacy": await draw("pages/PrivacyPage.jsx"), "/terms": await draw("pages/TermsPage.jsx"), "/subprocessors": await draw("marketing/pages/trust.jsx", "Subprocessors"),
+      "/security": await draw("marketing/pages/why.jsx", "Security"), "/legal/accessibility": await draw("marketing/pages/resources.jsx", "LegalAccessibility") };
+    const prev = fs.existsSync(path.join(ROOT, "client", "src", "pages", "PreviousPolicies.jsx"))
+      ? { "/privacy/previous": await draw("pages/PreviousPolicies.jsx", "PreviousPrivacy"), "/terms/previous": await draw("pages/PreviousPolicies.jsx", "PreviousTerms") } : {};
+    await vite.close();
+    const dpa = dpaSections().map(s => [s.h, ...(s.p || []), ...(s.list || [])].join(" ")).join(" ");
+    const flat = s => String(s).replace(/\s+/g, " ");
+
+    // One list, whole, in its own words, everywhere it is printed; and the Terms print none.
+    const missingFrom = text => SUB.SUBPROCESSORS.filter(s => !text.includes(s.name) || !text.includes(flat(s.what)) || !text.includes(flat(s.why)) || !text.includes(SUB.WHEN_WORDS[s.when] + ".")).map(s => s.name);
+    for (const [where, text] of [["/privacy", page["/privacy"]], ["/subprocessors", page["/subprocessors"]], ["the DPA", dpa]])
+      ok(`${where} prints every provider on the one list, word for word (${SUB.SUBPROCESSORS.length})`, missingFrom(text).length === 0, missingFrom(text));
+    const sec5 = (/5\. Third-Party Services([\s\S]*?)6\. /.exec(page["/privacy"]) || [])[1] || "";
+    ok("…and the privacy policy's list is drawn from it, with no provider typed beside it",
+      /SUBPROCESSORS\.map\(/.test(fs.readFileSync(path.join(ROOT, "client", "src", "pages", "PrivacyPage.jsx"), "utf8")) && !/<strong>(Supabase|Railway|Vercel|Stripe|Resend|Anthropic|PostHog)/.test(fs.readFileSync(path.join(ROOT, "client", "src", "pages", "PrivacyPage.jsx"), "utf8")) && sec5.length > 0);
+    const sec16 = (/16\. Service Providers \(Subprocessors\)([\s\S]*?)17\. /.exec(page["/terms"]) || [])[1] || "";
+    ok("the Terms point to /subprocessors and keep no list of their own", /stewardapp\.dev\/subprocessors/.test(sec16) && !/<table/.test(fs.readFileSync(path.join(ROOT, "client", "src", "pages", "TermsPage.jsx"), "utf8"))
+      && !SUB.SUBPROCESSORS.some(s => sec16.includes(s.name)), sec16.slice(0, 200));
+
+    // Every outside address the code names is a provider on the list, or here with the reason it is not one.
+    // HOW IT GOES RED: take PostHog off the list, or call a new company's API without adding a row.
+    const HOSTS = { "Resend": /(^|\.)resend\.com$/, "Sentry": /(^|\.)sentry\.io$/, "Stripe": /^api\.stripe\.com$/, "PostHog": /(^|\.)posthog\.com$/, "OpenAI": /^api\.openai\.com$/,
+      "Google": /^(accounts\.google\.com|(oauth2|gmail|www)\.googleapis\.com)$/, "Google Fonts": /^fonts\.(googleapis|gstatic)\.com$/, "Microsoft": /^(graph\.microsoft\.com|login\.microsoftonline\.com)$/,
+      "Railway": /\.up\.railway\.app$/, "Vercel": /\.vercel\.app$/, "Mailchimp, Constant Contact": /(^|\.)(mailchimp\.com|constantcontact\.com|cc\.email)$/, "QuickBooks Online, Xero": /(^|\.)(intuit\.com|xero\.com)$/,
+      "PayPal, Square, Zeffy, Givebutter": /(^|\.)(paypal\.com|squareup\.com|zeffy\.com|givebutter\.com)$/, "Geocodio": /^api\.geocod\.io$/, "OpenStreetMap": /\.tile\.openstreetmap\.org$/,
+      "YouTube and Vimeo": /^((www\.)?youtube(-nocookie)?\.com|img\.youtube\.com|youtu\.be|(player\.)?vimeo\.com)$/, "Calendly": /(^|\.)calendly\.com$/, "HubSpot": /^api\.hubapi\.com$/ };
+    const NOT_A_PROVIDER = [
+      [/(^|\.)(stewardapp\.dev|stewardgives\.com)$/, "Steward itself"],
+      [/^(api\.)?github\.com$/, "Steward's own build and ship status, read by /ops; no customer data is sent"],
+      [/^projects\.propublica\.org$/, "a public list of nonprofits /ops searches by place and kind; no customer data is sent"],
+      [/^www\.irs\.gov$/, "a page a person downloads a public file from"],
+      [/^(twitter\.com|x\.com|www\.facebook\.com|www\.linkedin\.com|wa\.me|maps\.google\.com|www\.google\.com|calendar\.google\.com|mail\.google\.com|outlook\.office\.com|dashboard\.stripe\.com)$/, "a link a person presses; Steward sends nothing by itself"],
+      [/^(stripe\.com|www\.anthropic\.com|developers\.google\.com|www\.openstreetmap\.org|unsplash\.com)$/, "a policy, license or credit a page links to"],
+      [/^(afpglobal\.org|bigduck\.com|clairification\.com|momentivesoftware\.com|thenonprofittimes\.com|www\.sage\.com)$/, "a research source the site links to"],
+      [/^(docs\.every\.org|fundraiseup\.com|developers\.raisely\.com|prosupport\.gofundme\.com|help\.anedot\.com|funraise\.org|docs\.chuffed\.org|www\.idonate\.com)$/, "a giving company's own help page, kept beside its name as proof (shared/givingNames.js); Steward never opens it or sends it anything"],
+      [/^(schema\.org|schemas\.openxmlformats\.org|www\.w3\.org|www\.sitemaps\.org|scripts\.sil\.org)$/, "a name inside a file format, never opened"],
+      [/^(your-?org\.org|harborlight\.org|www\.harbor\.org|your-steward-host\.example\.org|steward\.example\.org|example\.org|steward\.local)$/, "an example address in a hint"],
+    ];
+    const listed = new Set(SUB.SUBPROCESSORS.map(s => s.name));
+    const codeFiles = [];
+    const collect = p => { const st = fs.statSync(p); if (st.isDirectory()) { for (const f of fs.readdirSync(p)) if (f !== "node_modules") collect(path.join(p, f)); } else if (/\.(jsx?|cjs|mjs|html)$/.test(p)) codeFiles.push(p); };
+    for (const d of ["server", "routes", "shared", "middleware", "sources", "support", "client/src", "client/index.html", "client/public/sw.js", "client/public/embed.js", "server.js", "worker.js", "db.js"]) { const p = path.join(ROOT, d); if (fs.existsSync(p)) collect(p); }
+    const seenHosts = new Map();
+    const hostsIn = (text, where) => { for (const line of text.split("\n")) { if (/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)) continue;
+      for (const m of line.matchAll(/(?:https?:)\/\/((?:\{s\}\.|\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?=[^a-z0-9.-]|$)/gi)) { const h = m[1].toLowerCase(); if (!seenHosts.has(h)) seenHosts.set(h, where); } } };
+    for (const f of codeFiles) hostsIn(fs.readFileSync(f, "utf8"), rel(f));
+    hostsIn(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8").replace(/ /g, "\n"), "vercel.json");
+    const unnamed = (hosts, names) => [...hosts].filter(([h]) => !NOT_A_PROVIDER.some(([re]) => re.test(h)) && !Object.entries(HOSTS).some(([n, re]) => names.has(n) && re.test(h))).map(([h, f]) => `${h} (${f})`);
+    ok(`every outside address in the code (${seenHosts.size}) belongs to a provider on the list, or is here with a reason`, seenHosts.size > 40 && unnamed(seenHosts, listed).length === 0, unnamed(seenHosts, listed));
+    // The packages that call home on their own carry no address in our code.
+    const deps = { ...JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).dependencies, ...JSON.parse(fs.readFileSync(path.join(ROOT, "client", "package.json"), "utf8")).dependencies };
+    const SDK = { "@anthropic-ai/sdk": "Anthropic", "@sentry/node": "Sentry", "@sentry/react": "Sentry", "@vercel/analytics": "Vercel", "@vercel/speed-insights": "Vercel", googleapis: "Google", pg: "Supabase", "posthog-js": "PostHog", resend: "Resend", stripe: "Stripe", "web-push": "Apple, Google, Mozilla and Microsoft, for alerts" };
+    ok("…and so does every package that sends on its own", Object.entries(SDK).every(([d, n]) => !deps[d] || listed.has(n)), Object.entries(SDK).filter(([d, n]) => deps[d] && !listed.has(n)));
+    ok("proven able to fail: with PostHog off the list, its addresses are found", unnamed(seenHosts, new Set([...listed].filter(n => n !== "PostHog"))).some(x => /posthog/.test(x)));
+
+    // One breach promise. The DPA says the same sentence with its own two names.
+    const said = Object.entries({ "/security": page["/security"], "/terms": page["/terms"], "/privacy": page["/privacy"] }).filter(([, t]) => !P.BREACH_PROMISE || !t.includes(P.BREACH_PROMISE)).map(([w]) => w);
+    ok("/security, /terms and /privacy make one breach promise, in the same words", said.length === 0 && /within 72 hours/.test(P.BREACH_PROMISE), said);
+    const asDpa = String(P.BREACH_PROMISE).replace("your organization's data", "the Customer's data").replace("we will tell your account's admins", "Steward will tell the Customer's admins").replace("what we have done", "what Steward has done").replace("If we don't know everything by then, we will say so", "If Steward doesn't know everything by then, it will say so");
+    ok("…and the DPA makes it too, with the Customer and Steward named", dpa.includes(asDpa) && flat(fs.readFileSync(path.join(ROOT, "docs", "security", "dpa-draft.md"), "utf8")).includes(asDpa));
+    ok("no public page still leaves a breach to the law alone", !Object.values(page).some(t => /notify you as required by applicable law|without undue delay/.test(t)));
+
+    // Nothing public says it is not in effect, and nothing names a company Steward does not use.
+    const drawn = Object.entries(page).concat([["the marketing pages", ALL.replace(/^\s*\/\/.*$/gm, "").replace(/\{draft && <p className="draft">[^\n]*/, "")]]);
+    ok("no public page says it is not in effect, or names Intercom", !drawn.some(([, t]) => /not yet in effect|intercom/i.test(t)), drawn.filter(([, t]) => /not yet in effect|intercom/i.test(t)).map(([w]) => w));
+    ok("the privacy policy says Steward does not send from a connected account, and covers Google, Microsoft and calendars",
+      /Steward does not send email from a connected account\./.test(page["/privacy"]) && /6\. Connected Email and Calendars/.test(page["/privacy"]) && /Google or Microsoft account/.test(page["/privacy"]) && !/read and send Gmail|on your behalf from within/.test(page["/privacy"]));
+    ok("the import pages say rows that are plainly the same person come in as one", /come in as one, each with its own Undo/.test(SRC_TEXT["client/src/marketing/data/features.js"]) && !/duplicates wait for your decision|Possible duplicates are suggested, never merged/.test(ALL));
+
+    // The 14 days both pages promise: the date it takes effect, and the version that applies until then.
+    const terms = JSON.parse(fs.readFileSync(path.join(ROOT, "shared", "terms.json"), "utf8")), day = 864e5;
+    const eff = { "/privacy": [/Last updated: (\w+ \d+, \d{4}) ?Takes effect: (\w+ \d+, \d{4})/.exec(page["/privacy"])], "/terms": [/Last updated: (\w+ \d+, \d{4}) ?Takes effect: (\w+ \d+, \d{4})/.exec(page["/terms"])] };
+    ok("/privacy and /terms print the day they take effect, at least 14 days after they changed", Object.values(eff).every(([m]) => m && Date.parse(m[2]) - Date.parse(m[1]) >= 14 * day) && terms.version === new Date(terms.lastUpdated + " UTC").toISOString().slice(0, 10), Object.values(eff).map(([m]) => m && m[0]));
+    ok("…and the version in effect until then is one link away, saying so", Object.keys(prev).length === 2 && Object.values(prev).every(t => /This is the earlier version\. It applies until/.test(t)) && /<strong>Resend<\/strong>/.test(fs.readFileSync(path.join(ROOT, "client", "src", "pages", "PreviousPolicies.jsx"), "utf8")));
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

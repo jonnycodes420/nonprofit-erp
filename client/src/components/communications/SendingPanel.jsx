@@ -11,8 +11,8 @@ import { useLiveRead } from "../../lib/liveRead";
 import { errorMessage } from "../../lib/domainError";
 import { tabHref } from "../../lib/appUrls";
 import { displayOrgDate } from "../../lib/orgDay";
-import { displayDateTime } from "../../../../shared/displayDate.js";
-import { sentCount, sentWord, wentOutToNobody, NOBODY_SENTENCE, openRateWord, statusWord, CAMPAIGN_FILTERS, filterCampaigns } from "../../../../shared/campaignKind.js";
+import { orgWhen } from "../../lib/orgClock";
+import { sentCount, sentWord, wentOutToNobody, NOBODY_SENTENCE, openRateWord, statusWord, CAMPAIGN_FILTERS, filterCampaigns, isStopped } from "../../../../shared/campaignKind.js";
 import { countLabel } from "../../../../shared/countWords.js";
 import { T, alpha, Spin, fmtFull, StartHere, interactive, Modal } from "../shared";
 import { RecordLink, DonorLink } from "../RecordLink";
@@ -24,6 +24,8 @@ import AmountInput, { amountsOk } from "../inputs/AmountInput";
 import { EmailPicture } from "../publicPages/PagePicture";
 import { DISPLAY, h2, pillStyle, PillDot } from "../publicPages/ppParts";
 import { segLabel } from "./SegmentPicker";
+import { askConfirm } from "../ConfirmDialog";
+import { endQuestion } from "./whoGetsIt";
 
 // ── Campaign Briefing panel (rendered inside expanded row) ──────────────────
 function CampaignBriefing({ campaign }) {
@@ -130,16 +132,23 @@ function StatusBadge({ status, campaign, onFailed }) {
   const bad = partial || notSent || wentOutToNobody(campaign) || status === "failed";
   // POLISH-7: a campaign that reached nobody is never "Sent".
   const nobody = !partial && wentOutToNobody(campaign);
-  const label = nobody ? NOBODY_SENTENCE : d && d.sentence && status !== "sending" ? d.sentence : statusWord(status);
+  const label = nobody ? NOBODY_SENTENCE : d && d.sentence ? d.sentence : statusWord(status);
   const clickable = (partial || notSent || status === "failed") && onFailed;
   return (
     <span data-testid="camp-status" data-status={partial ? "partial" : notSent ? "failed" : status} role={clickable ? "button" : undefined} tabIndex={clickable ? 0 : undefined}
       title={d && d.why ? "Why: " + d.why : clickable ? ((d && d.reasons && d.reasons.length ? "Why: " + d.reasons.map(r => `${r.n.toLocaleString("en-US")} ${r.reason.toLowerCase()}`).join(", ") + ". " : "") + "Show the ones that did not go") : undefined}
       onClick={clickable ? e => { e.stopPropagation(); onFailed(); } : undefined}
-      style={{ ...pillStyle(partial ? "sent" : bad ? "draft" : PILL_OF[status] || "draft"), cursor: clickable ? "pointer" : "default", borderRadius: label.length > 22 ? 12 : 99, maxWidth: "100%" }}>
+      style={{ ...pillStyle(partial ? "sent" : bad || isStopped(campaign) ? "draft" : PILL_OF[status] || "draft"), cursor: clickable ? "pointer" : "default", borderRadius: label.length > 22 ? 12 : 99, maxWidth: "100%" }}>
       <PillDot />{label}
     </span>
   );
+}
+
+// ── FIX-201 · ONE THAT STOPPED PARTWAY ────────────────────────────────────────
+// Why it waits, and who hasn't had it: the number opens them.
+function StoppedWords({ c, mayYes }) {
+  const { stoppedWhy, left } = c.delivery;
+  return <span data-testid="camp-stopped">{stoppedWhy}{left > 0 && <> <b style={{ fontWeight: 700 }}><Figure variant="inline" whole value={left} label={`Who hasn't had ${c.name}`} source={{ key: "campaign-waiting", params: { campaign: c.id } }} figureKey="camp.waiting" why={false} /> {left === 1 ? "person hasn't" : "people haven't"} had it.</b></>}{!mayYes && " An admin can send the rest."}</span>;
 }
 
 // ── Campaign donation link copy button ────────────────────────────────────────
@@ -171,8 +180,16 @@ function CampaignLinkBtn({ campaignId, campaignName }) {
 }
 
 export default function SendingPanel({ x, results }) {
-  const { S, isReadOnly, isAdmin, loading, cstats, statRows, setStatRows, sendResult, setSendResult, emailCampaigns, shownCampaigns, campFilter, setCampFilter, sentById, expandedId, setExpandedId,
+  const { S, isReadOnly, isAdmin, mayYes, approvalFirst, loading, cstats, statRows, setStatRows, sendResult, setSendResult, emailCampaigns, shownCampaigns, campFilter, setCampFilter, sentById, expandedId, setExpandedId,
     failedOnly, setFailedOnly, moreFor, setMoreFor, loadCampaigns, renderPreview, setAsSent, duplicateCampaign, deleteCampaign, approveCampaign, sendNow, sending, openBuilder, setNav } = x;
+  // Whoever may send an email may send the rest of it, or end it.
+  const mayFinish = c => mayYes && !isReadOnly && isStopped(c);
+  const sendRest = async c => { await sendNow(c.id); loadCampaigns(); };
+  const endSend = async c => {
+    if ((await askConfirm(endQuestion(c.delivery))) !== true) return;
+    try { await apiFetch(`/campaigns/${c.id}/end-send`, { method: "POST" }); } catch (e) { alert(errorMessage(e)); }
+    loadCampaigns();
+  };
   return (
           <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "6px 14px", flexWrap: "wrap" }}>
@@ -193,7 +210,7 @@ export default function SendingPanel({ x, results }) {
                       <div style={{ fontSize: 13.5, fontWeight: 600, color: T.ink }}>{c.name}</div>
                       <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>
                         {sentWord(c)}{sentCount(c) > 0 ? ` · ${openRateWord(c)} opened` : ""}
-                        {c.sent_at ? ` · ${displayOrgDate(c.sent_at)}` : c.scheduled_at ? ` · scheduled ${displayDateTime(new Date(c.scheduled_at))}` : ""}
+                        {c.sent_at ? ` · ${displayOrgDate(c.sent_at)}` : c.scheduled_at ? ` · scheduled ${orgWhen(c.scheduled_at)}` : ""}
                       </div>
                     </div>
                   ))}
@@ -305,7 +322,7 @@ export default function SendingPanel({ x, results }) {
                   return (
                     <div key={c.id} data-testid="camp-row" data-status={c.status} style={{ borderTop: "1px solid " + T.hair }}>
                       <div {...interactive(() => setExpandedId(isOpen ? null : c.id), { row: true, className: "fx39-row", href: tabHref("communications", { subtab: "campaigns", campaignId: c.id }) })} aria-expanded={isOpen}>
-                        <div className="fx39-cell fx39-pic"><EmailPicture path={`/communications/picture/campaign/${encodeURIComponent(c.id)}`} ratio="4 / 3" label={`${c.name}, as it arrives`} /></div>
+                        <div className="fx39-cell fx39-pic"><EmailPicture path={`/communications/picture/campaign/${encodeURIComponent(c.id)}${c.version ? `?v=${encodeURIComponent(c.version)}` : ""}`} ratio="4 / 3" label={`${c.name}, as it arrives`} /></div>
                         <div className="fx39-cell fx39-name">
                           <RecordLink to={tabHref("communications", { subtab: "campaigns", campaignId: c.id })} data-record-link="email-campaign"
                             onOpen={() => setExpandedId(isOpen ? null : c.id)}
@@ -325,18 +342,19 @@ export default function SendingPanel({ x, results }) {
                             : <span style={gone ? undefined : { fontFamily: "var(--font-sans)", fontSize: 13.5, color: T.ink3 }}>{gone ? "0" : "Not yet"}</span>}
                         </div>
                         <div className="fx39-cell" data-label="When" data-testid="camp-row-date" style={{ color: T.ink }}>
-                          {c.sent_at ? displayOrgDate(c.sent_at) : c.scheduled_at ? displayDateTime(new Date(c.scheduled_at)) : "No date yet"}
+                          {c.status === "sending" && c.delivery && c.delivery.startedAt ? `Started ${displayOrgDate(c.delivery.startedAt)}` : c.sent_at ? displayOrgDate(c.sent_at) : c.scheduled_at ? orgWhen(c.scheduled_at) : "No date yet"}
                         </div>
                         <div className="fx39-cell fx39-what" data-label="What happened" data-testid="camp-row-rate" style={{ lineHeight: 1.45 }}>
-                          {gone && sentCt > 0 ? <span style={{ color: T.greenText, fontWeight: 700 }}>
+                          {isStopped(c) ? <StoppedWords c={c} mayYes={mayYes} /> : gone && sentCt > 0 && c.status !== "sending" ? <span style={{ color: T.greenText, fontWeight: 700 }}>
                               <button type="button" data-testid="camp-rate-open" onClick={() => setAsSent(`/campaigns/${c.id}/as-sent`)} className="figure-inline" aria-label={`${c.name}: ${openRate}% opened. Opens the campaign.`}
                                 style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", cursor: "pointer" }}>{`${openRate}% opened`}</button>
                               {res.gave && res.gave.value > 0 && <> &middot; <Figure variant="inline" whole value={res.gave.value} label={`Who gave to ${c.name}`} source={res.gave.source} figureKey="camp.gave" why={false} /> gave</>}
                               {res.raised && res.raised.value > 0 && <> &middot; <Figure variant="inline" kind="money" whole value={res.raised.value} label={`Given to ${c.name}`} source={res.raised.source} figureKey="camp.raised" why={false} /></>}
                             </span>
-                            : c.status === "awaiting_approval" ? "Waiting for an admin to approve it." : c.status === "scheduled" ? "It goes then. You can change it until it does." : c.status === "sending" ? "Going out now." : gone ? "It reached nobody." : "Still a draft. It goes when you press Send."}
+                            : c.status === "awaiting_approval" ? (approvalFirst ? "Waiting for an admin to approve it." : "Waiting to be sent. Open it to send or schedule it.") : c.status === "scheduled" ? "It goes then. You can change it until it does." : c.status === "sending" ? "Going out now." : gone ? "It reached nobody." : c.missedTime || "Still a draft. It goes when you press Send."}
                         </div>
                         <div className="fx39-cell fx39-actions" style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap", position: "relative" }}>
+                          {mayFinish(c) && <button type="button" data-testid="camp-send-rest" disabled={sending} onClick={() => sendRest(c)} style={{ ...S.btn("send"), padding: "5px 10px", fontSize: 12.5 }}>Send the rest</button>}
                           {gone
                             ? <button type="button" data-testid="camp-view" onClick={() => openBuilder(c)} style={{ ...S.btn("ghost"), padding: "5px 10px", fontSize: 12.5 }}>View</button>
                             : <button type="button" data-testid="edit-in-editor" disabled={isReadOnly} title={isReadOnly ? "Reactivate your subscription to make changes." : undefined} onClick={() => openBuilder(c)} style={{ ...S.btn("ghost"), padding: "5px 10px", fontSize: 12.5 }}>Edit in editor</button>}
@@ -347,7 +365,8 @@ export default function SendingPanel({ x, results }) {
                             <div role="menu" data-testid="camp-more-menu"
                               style={{ position: "absolute", right: 0, top: "100%", marginTop: 4, zIndex: 20, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, boxShadow: "0 8px 24px rgba(var(--t-shade,15,26,18),0.12)", padding: 4, minWidth: 150, display: "flex", flexDirection: "column" }}>
                               <button type="button" role="menuitem" disabled={isReadOnly} title={isReadOnly ? "Reactivate your subscription to make changes." : undefined} onClick={() => { setMoreFor(null); duplicateCampaign(c); }} style={menuItem}>Duplicate</button>
-                              {(isAdmin ? c.status !== "sending" : (c.status === "draft" && !isReadOnly)) && (   /* HONEST-10: a draft is anyone's to delete */
+                              {mayFinish(c) && <button type="button" role="menuitem" data-testid="camp-end" onClick={() => { setMoreFor(null); endSend(c); }} style={menuItem}>Don't send the rest</button>}
+                              {(isAdmin ? c.status !== "sending" : !isReadOnly && (c.status === "draft" || (mayYes && ["scheduled", "awaiting_approval"].includes(c.status)))) && (   /* HONEST-10: a draft is anyone's to delete */
                                 <button type="button" role="menuitem" data-testid="camp-delete" onClick={() => { setMoreFor(null); deleteCampaign(c); }} style={menuItem}>Delete</button>
                               )}
                             </div>
@@ -374,18 +393,22 @@ export default function SendingPanel({ x, results }) {
                           {/* Draft/scheduled/sent actions */}
                           <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
                             {c.status !== "sent" && c.status !== "failed" && c.status !== "sending" && <button type="button" data-testid="edit-in-editor" onClick={() => openBuilder(c)} style={S.btn("subtle")}>Edit in editor</button>}
-                            {c.status === "awaiting_approval" && (isAdmin
+                            {c.status === "awaiting_approval" && approvalFirst && (mayYes
                               ? <button onClick={() => approveCampaign(c)} data-testid="campaign-approve" style={S.btn("send")}>Approve</button>
                               : <span style={{ fontSize: 12.5, color: T.ink2, alignSelf: "center" }}>Waiting for an admin to approve it.</span>)}
                             {c.approved_by_name && c.status !== "awaiting_approval" && (
                               <span style={{ fontSize: 12.5, color: T.ink3, alignSelf: "center" }}>Approved by {c.approved_by_name}</span>
                             )}
-                            {isAdmin && c.status !== "sending" && c.status !== "sent" && c.status !== "failed" && c.status !== "awaiting_approval" && (
+                            {mayYes && c.status !== "sending" && c.status !== "sent" && c.status !== "failed" && (c.status !== "awaiting_approval" || !approvalFirst) && (
                               <button onClick={() => sendNow(c.id)} disabled={sending}
                                 style={{ ...S.btn("primary"), opacity: sending ? 0.6 : 1 }}>
                                 {sending ? <><Spin /> Sending…</> : "↑ Send Now"}
                               </button>
                             )}
+                            {mayFinish(c) && <>
+                              <button type="button" data-testid="camp-send-rest-open" disabled={sending} onClick={() => sendRest(c)} style={S.btn("send")}>Send the rest</button>
+                              <button type="button" data-testid="camp-end-open" onClick={() => endSend(c)} style={S.btn("ghost")}>Don't send the rest</button>
+                            </>}
                             <CampaignLinkBtn campaignId={c.id} campaignName={c.name} />
                           </div>
                           {/* Recipient list */}

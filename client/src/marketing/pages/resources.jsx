@@ -307,15 +307,15 @@ export function WhatsNew() {
   </>;
 }
 
-// ── LEGAL (drafts) ─────────────────────────────────────────────────────────
-// They ship with the "Draft for attorney review" badge, exactly as the
-// reference shows. The live, in-effect documents stay at /privacy and /terms.
-function Legal({ t, children }) {
+// ── LEGAL ─────────────────────────────────────────────────────────
+// The two unrouted drafts carry the "Draft for attorney review" badge. Accessibility is
+// open to the public and in effect, so it does not (FIX-177). The live, in-effect documents stay at /privacy and /terms.
+function Legal({ t, draft = true, children }) {
   return <>
     <Crumbs list={[["Company"], [t]]} />
     <section className="hero phero" style={{ paddingBottom: 30 }}><div className="wrap">
       <div className="eyebrow">Legal</div><h1 className="mix h-l">{t}</h1>
-      <p className="draft">Draft for attorney review. Not yet in effect.</p>
+      {draft && <p className="draft">Draft for attorney review. Not yet in effect.</p>}
     </div></section>
     <section style={{ paddingTop: 0 }}><div className="wrap prose narrow">{children}</div></section>
   </>;
@@ -346,8 +346,8 @@ export function LegalTerms() {
 }
 
 export function LegalAccessibility() {
-  return <Legal t="Accessibility">
-    <p>We want everyone who works at a nonprofit, and everyone who gives to one, to be able to use Steward. We design to the Web Content Accessibility Guidelines 2.1 at level AA, test with keyboards and screen readers, and fix what we find.</p>
+  return <Legal t="Accessibility" draft={false}>
+    <p>We want everyone who works at a nonprofit, and everyone who gives to one, to be able to use Steward. We aim to meet the Web Content Accessibility Guidelines 2.1 at level AA. We check text contrast and keyboard use as we build, and we fix the problems people report.</p>
     <p>If anything in Steward or on this site is hard to use, email jonathan@stewardapp.dev and we will respond within two business days.</p>
   </Legal>;
 }

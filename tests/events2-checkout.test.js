@@ -269,6 +269,251 @@ async function events4FreeNoStripe() {
   await reset4();
 }
 
+// FIX-325. A code's printed day used to refuse it from 7 PM ET on the event's first day. The guest's own row
+// decides now. Every code here carries yesterday's day, as a real one does by then. Red if the date check returns.
+async function fix325GoodForTheWholeEvent(PASS, secret) {
+  console.log("\nFIX-325 a ticket is good for as long as its event is on");
+  const O = require("./fleet/lib/org");
+  const org = "org_fleet_fix325", tok = await O.freshOrg(org, "Harbor Friends");
+  const mk = async (name, date, endDate) => (await api("POST", "/events", tok, { name, date, endDate, eventType: "gala" })).body.id;
+  const ev = await mk("Two Day Fair", civilPlusDays(-1), civilPlusDays(1)), other = await mk("Last Night Gala", civilPlusDays(-1));
+  const guest = async (event, name) => {
+    const d = await O.person(tok, name);
+    await api("POST", `/events/${event}/attendees`, tok, { donorId: d, name });
+    return { d, a: (await q(`SELECT id FROM event_attendees WHERE event_id=$1 AND donor_id=$2`, [event, d]))[0].id };
+  };
+  const code = (id, orgId = org) => PASS.makePassCode({ kind: "ticket", orgId, id, expiresOn: civilPlusDays(-1), secret });
+  const scan = async c => (await api("POST", `/events/${ev}/scan`, tok, { code: c })).body;
+  const picture = async c => (await fetch(BASE + "/ticket/" + encodeURIComponent(c) + ".png")).status;
+  const inAt = async id => (await q(`SELECT checked_in_at FROM event_attendees WHERE id=$1`, [id]))[0].checked_in_at;
+  const ada = await guest(ev, "Ada Lane"), ben = await guest(ev, "Ben Moss"), cleo = await guest(ev, "Cleo Hart"),
+    dot = await guest(other, "Dot Reed");
+
+  // The hour, pinned: a code for Jan 14, read at 7:01 PM ET and 4:01 PM Pacific that day.
+  const day = PASS.makePassCode({ kind: "ticket", orgId: org, id: ada.a, expiresOn: "2027-01-14", secret });
+  for (const at of ["2027-01-14T19:01:00-05:00", "2027-01-14T16:01:00-08:00", "2027-01-16T12:00:00-05:00"]) {
+    ok(`FIX-325 a ticket still reads at ${at}`, PASS.readPassCode(day, { secret, orgId: org, now: Date.parse(at) }).ok === true);
+  }
+
+  const good = code(ada.a);
+  const one = await scan(good);
+  ok("FIX-325 on day two, a good ticket is in", one.ok === true && one.sentence === "Ada Lane is in.", one);
+  const two = await scan(good);
+  ok("FIX-325 …and a second scan says already scanned", two.reason === "already_in" && /^Already scanned\. Ada Lane came in at /.test(two.sentence), two);
+  ok("FIX-325 the ticket's picture in the email still shows", (await picture(good)) === 200);
+
+  await q(`UPDATE event_attendees SET status='cancelled' WHERE id=$1`, [ben.a]);
+  const off = await scan(code(ben.a));
+  ok("FIX-325 a canceled place says canceled", off.ok === false && off.sentence === "Ben Moss's place was canceled. If they are coming after all, add them at the door.", off);
+
+  // Controls: what refused a bad code still does.
+  const c = code(cleo.a), swapped = c.split("."); swapped[3] = ada.a;
+  const edited = c.slice(0, -1) + (c.endsWith("A") ? "B" : "A");
+  for (const [what, bad] of [["a changed letter", edited], ["somebody else's id", swapped.join(".")], ["another organization's code", code(cleo.a, "org_else")]]) {
+    const r = await scan(bad);
+    ok(`FIX-325 ${what} does not check out, and names nobody`, r.ok === false && r.reason === "tampered" && !/Cleo|Ada/.test(r.sentence), r);
+  }
+  const wrong = await scan(code(dot.a));
+  ok("FIX-325 another event's ticket is not this one's", wrong.ok === false && wrong.sentence === "That ticket is Dot Reed's, for Last Night Gala. Not this one.", wrong);
+  ok("FIX-325 an edited code still draws no picture", (await picture(edited)) === 404);
+  ok("FIX-325 no refused code checked anybody in", !(await inAt(cleo.a)) && !(await inAt(dot.a)) && !(await inAt(ben.a)));
+  await fix325MoneyBack(PASS, secret, O, org, tok);
+}
+
+// FIX-325. Money given back, bought and refunded as a person does it: POST /events/:id/register, then Steward's refund or
+// Stripe's signed charge.refunded (which deletes the gift). Places are counted: a place still paid for, or free, gets in.
+async function fix325MoneyBack(PASS, secret, O, org, tok) {
+  const acct = "acct_fix325";
+  await q(`UPDATE orgs SET stripe_account_id=$1 WHERE id=$2`, [acct, org]);
+  const ev = (await api("POST", "/events", tok, { name: "Harbor Gala", date: civilPlusDays(0), eventType: "gala" })).body.id;
+  const level = async (path, body) => { const r = await api("POST", path, tok, body); return r.body.id || r.body.level.id; };
+  const paid = await level(`/events/${ev}/levels`, { name: "Seat", kind: "ticket", price: 80, fmv: 0, capacity: 100 });
+  const free = await level(`/events/${ev}/levels`, { name: "Member seat", kind: "ticket", price: 0, fmv: 0, capacity: 100 });
+  const friend = await level("/membership-levels", { name: "Friend", price: "50", fmv: "0", term: "12_months" });
+  const member = async name => { const d = await O.person(tok, name); await api("POST", `/donors/${d}/memberships`, tok, { levelId: friend, joinedOn: civilPlusDays(0) }); return d; };
+  const reg = async (d, levelId, quantity = 1) => (await api("POST", `/events/${ev}/register`, tok, { donorId: d, levelId, quantity, paid: true })).body.giftId;
+  const back = async (gift, amount = 80) => (await api("POST", `/gifts/${gift}/refund`, tok, { amount, reason: "Requested by donor" })).status;
+  const atDoor = async (d, kind) => {
+    const [a] = await q(`SELECT a.id, m.id AS mid FROM event_attendees a JOIN memberships m ON m.org_id=a.org_id AND m.donor_id=a.donor_id WHERE a.event_id=$1 AND a.donor_id=$2`, [ev, d]);
+    const r = (await api("POST", `/events/${ev}/scan`, tok, { code: PASS.makePassCode({ kind, orgId: org, id: kind === "ticket" ? a.id : a.mid, expiresOn: civilPlusDays(-1), secret }) })).body;
+    await q(`UPDATE event_attendees SET checked_in_at=NULL, status=CASE WHEN status='attended' THEN 'registered' ELSE status END WHERE id=$1`, [a.id]);
+    return r;
+  };
+  const both = async (what, d, name, gets) => {
+    for (const kind of ["ticket", "membership"]) {
+      const r = await atDoor(d, kind);
+      ok(`FIX-325 ${what}, on the ${kind === "ticket" ? "ticket" : "member card"}: ${gets ? "in" : "refunded"}`,
+        gets ? r.ok === true : r.ok === false && r.sentence === `${name}'s ticket was refunded. If they are coming after all, check them in by name.`, r);
+    }
+  };
+  let d, g;
+  d = await member("Ann One"); await back(await reg(d, paid)); await both("one ticket refunded", d, "Ann One", false);
+  d = await member("Bea Two"); await reg(d, paid); await back(await reg(d, paid)); await both("bought twice, the second refunded", d, "Bea Two", true);
+  d = await member("Cal Three"); g = await reg(d, paid); await reg(d, paid); await back(g); await both("bought twice, the first refunded", d, "Cal Three", true);
+  d = await member("Dee Four"); await reg(d, free); await back(await reg(d, paid)); await both("a free seat, then a paid one refunded", d, "Dee Four", true);
+  d = await member("Eve Five"); await back(await reg(d, paid)); await reg(d, free); await both("refunded, then a free seat", d, "Eve Five", true);
+  d = await member("Fin Six"); await back(await reg(d, paid)); await reg(d, paid); await both("refunded, then bought again", d, "Fin Six", true);
+  d = await member("Gil Seven"); await back(await reg(d, paid, 2), 160); await both("two places on one payment, refunded", d, "Gil Seven", false);
+  // Taken off the list after a refund, then given a free seat: a fresh place.
+  d = await member("Hana Eight"); await back(await reg(d, paid));
+  await q(`UPDATE event_attendees SET status='cancelled' WHERE event_id=$1 AND donor_id=$2`, [ev, d]);
+  await reg(d, free); await both("refunded, canceled, then a free seat", d, "Hana Eight", true);
+  d = await member("Gus Nine"); g = await reg(d, paid);
+  await q(`UPDATE gifts SET stripe_payment_id='pi_fix325' WHERE id=$1`, [g]);
+  const payload = JSON.stringify({ id: "evt_fix325" + Math.random().toString(36).slice(2), type: "charge.refunded", account: acct,
+    data: { object: { id: "ch_fix325", payment_intent: "pi_fix325", amount: 8000, amount_refunded: 8000 } } });
+  await fetch(BASE + "/stripe/webhook", { method: "POST", headers: { "Content-Type": "application/json",
+    "stripe-signature": stripeLib.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET }) }, body: payload });
+  await waitFor(async () => !(await q(`SELECT 1 FROM gifts WHERE id=$1`, [g])).length);
+  await both("refunded in full in Stripe", d, "Gus Nine", false);
+}
+
+// ── FIX-192 item 1 · AN ARCHIVED EVENT TAKES NOBODY ───────────────────────
+// Archiving only took an event off the staff list: its page went on selling, registering and taking gifts. Every door
+// asks server/events/pageOpen.js now. HOW IT GOES RED: drop that question from any one door, the direct /donate route
+// (the tickets page at /give/<org>?event=) included, or make the webhook ask it (somebody already paying would lose
+// their place). The live event first and last is the control: without it a door that refuses everybody passes.
+async function fix192ArchivedTakesNobody(tok) {
+  const CLOSED = "Tickets and registration are closed.", HAPPENED = "This event has happened. Thank you to everybody who came.";
+  await q(`UPDATE event_seat_holds SET released_at=NOW() WHERE org_id=$1 AND confirmed_at IS NULL`, [ORG]);
+  await q(`UPDATE event_levels SET capacity=50 WHERE id=$1`, [LEVEL]);
+  const FREE = "evl_ev2_free", SPON = "evl_ev2_spon";
+  await q(`INSERT INTO event_levels (id,org_id,event_id,kind,name,price,fmv,capacity,position,created_by,created_by_name) VALUES
+             ('${FREE}',$1,$2,'ticket','Free entry',0,0,NULL,1,'u_ev2','Ev2 Admin'),
+             ('${SPON}',$1,$2,'sponsor','Lead sponsor',500,0,NULL,2,'u_ev2','Ev2 Admin')`, [ORG, EVENT]);
+  const post = (path, body) => fetch(`${BASE}/e/${SLUG}/${path}`, { method: "POST", redirect: "manual",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() });
+  let n = 0;
+  const who = () => { n++; return { name: "Visitor Number" + n, email: `visitor${n}@ev2.test` }; };
+  const problem = r => { const l = r.headers.get("location") || ""; return r.status === 303 && l.includes("problem=") ? new URL(l, BASE).searchParams.get("problem") : null; };
+  const guestsN = async () => (await q(`SELECT COUNT(*)::int n FROM event_attendees WHERE org_id=$1`, [ORG]))[0].n;
+  const peopleN = async () => (await q(`SELECT COUNT(*)::int n FROM donors WHERE org_id=$1`, [ORG]))[0].n;
+  const waitingN = async () => (await q(`SELECT COUNT(*)::int n FROM event_waitlist WHERE org_id=$1`, [ORG]))[0].n;
+  const page = async () => { const r = await fetch(`${BASE}/e/${SLUG}`); return { status: r.status, html: await r.text() }; };
+  // What every door says, and what it left behind. `asked` is how many times Stripe was asked for a checkout.
+  const doors = async () => {
+    const was = [await guestsN(), await peopleN(), await waitingN()];
+    const out = {};
+    const reg = await post("register", { levelId: FREE, ...who() }); const said = await reg.text(); out.register = { status: reg.status, said: said.includes(CLOSED) ? CLOSED : said.includes(HAPPENED) ? HAPPENED : /You are registered for Shore Run/.test(said) ? "registered" : "something else" };
+    const wl = await post("waitlist", { levelId: LEVEL, ...who() }); out.waitlist = { loc: wl.headers.get("location"), problem: problem(wl) };
+    seen.length = 0; const buy = await post("checkout", { levelId: LEVEL, quantity: "1", ...who() }); out.buy = { loc: buy.headers.get("location"), problem: problem(buy), asked: seen.length };
+    seen.length = 0; const give = await post("give", { amount: "25", ...who() }); out.give = { loc: give.headers.get("location"), problem: problem(give), asked: seen.length };
+    seen.length = 0; const v = who(); const direct = await fetch(`${BASE}/donate/ev2-shore`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ firstName: "Visitor", lastName: "Direct", email: v.email, eventLevelId: LEVEL, quantity: 1, frequency: "once" }) });
+    out.direct = { status: direct.status, body: await direct.json().catch(() => ({})), asked: seen.length };
+    out.tickets = (await fetch(`${BASE}/org/ev2-shore/event/${EVENT}/public`)).status;
+    out.listed = ((await (await fetch(`${BASE}/org/ev2-shore/public`)).json()).org?.ways || []).some(w => w.kind === "event");
+    out.added = [await guestsN() - was[0], await peopleN() - was[1], await waitingN() - was[2]];
+    return out;
+  };
+  const stripe = x => /checkout\.stripe\.test/.test(x.loc || "") && x.asked === 1;
+  const allOpen = d => d.register.status === 200 && d.register.said === "registered" && /waitlisted=1/.test(d.waitlist.loc || "")
+    && stripe(d.buy) && stripe(d.give) && d.direct.status === 200 && d.direct.asked === 1 && d.tickets === 200 && d.listed && d.added.join() === "1,1,1";
+  const card = async () => ((await api("GET", `/public-pages/cards?kind=events&id=${EVENT}`, tok)).body?.cards || [])[0];
+
+  const live = await page(), liveDoors = await doors();
+  ok("§FIX-192 the control: a live event's page sells, and every door takes somebody", live.status === 200 && /action="[^"]*\/(checkout|register)"/.test(live.html) && /href="\/give\//.test(live.html) && allOpen(liveDoors), liveDoors);
+
+  // Somebody is on Stripe's page when the event is archived.
+  seen.length = 0;
+  await form({ levelId: LEVEL, name: "Ivy Saltmarsh", email: "ivy@ev2.test", quantity: "1" });
+  const underWay = seen[0];
+  const arch = await api("POST", `/events/${EVENT}/archive`, tok, {});
+  ok("§FIX-192 the event is archived", arch.status === 200 && !!arch.body?.archivedAt && !!underWay, arch);
+
+  for (const look of [null, "morning"]) {
+    await q(`UPDATE events SET look=$2 WHERE id=$1`, [EVENT, look]);
+    const p = await page();
+    ok(`§FIX-192 an archived event's page still opens (${look || "no look chosen"}), says it is closed, and offers no ticket, sponsorship, gift or calendar`,
+      p.status === 200 && /Shore Run/.test(p.html) && p.html.includes(CLOSED) && !/<form/.test(p.html) && !/Lead sponsor|Adult entry|calendar\.ics|\/give\/|Your card is taken|Registering here/.test(p.html),
+      { status: p.status, closed: p.html.includes(CLOSED), left: p.html.match(/<form[^>]*>|Lead sponsor|Adult entry|calendar\.ics|\/give\/|Your card is taken|Registering here/g) });
+  }
+  await q(`UPDATE events SET look=NULL WHERE id=$1`, [EVENT]);
+  const d = await doors();
+  ok("§FIX-192 archived: registering is refused, in words", d.register.status === 409 && d.register.said === CLOSED, d.register.status);
+  ok("§FIX-192 archived: the waiting list is refused", d.waitlist.problem === CLOSED, d.waitlist);
+  ok("§FIX-192 archived: buying is refused before Stripe is asked for anything", d.buy.problem === CLOSED && d.buy.asked === 0, d.buy);
+  ok("§FIX-192 archived: giving is refused before Stripe is asked for anything", d.give.problem === CLOSED && d.give.asked === 0, d.give);
+  ok("§FIX-192 archived: the tickets page and a direct post are refused too", d.tickets === 404 && d.direct.status === 409 && d.direct.body.error === CLOSED && d.direct.asked === 0, { tickets: d.tickets, direct: d.direct });
+  ok("§FIX-192 archived: the event is off the ways to give", d.listed === false);
+  ok("§FIX-192 archived: nobody became a guest, a person or a name on the waiting list", d.added.join() === "0,0,0", d.added);
+  const c = await card();
+  ok("§FIX-192 archived: Public pages says Ended and why, with no button on its picture", c && c.status === "ended" && c.why === "The event is archived, so nobody can buy or register." && !c.picture.cta, c);
+  const [w] = await q(`SELECT id FROM event_waitlist WHERE org_id=$1 AND event_id=$2 LIMIT 1`, [ORG, EVENT]);
+  const sentBefore = sunk.length;
+  const offer = await api("POST", `/events/${EVENT}/waitlist/${w && w.id}/offer`, tok, {});
+  ok("§FIX-192 archived: a place can't be offered on a page that refuses it, and no email goes", offer.status === 409 && /archived/.test(offer.body?.error || "") && sunk.length === sentBefore, offer);
+
+  // NEVER LOSE A PAYMENT.
+  const giftsBefore = (await gifts()).length;
+  await fire({ id: "evt_ev2_192", type: "payment_intent.succeeded", account: ACCT,
+    data: { object: { id: "pi_ev2_192", object: "payment_intent", amount: 4000, amount_received: 4000, currency: "usd", metadata: { ...(underWay && underWay.metadata), org_id: ORG } } } });
+  const ivyMail = await fromOf("ivy@ev2.test");
+  await settle();
+  const [ivy] = await q(`SELECT status, quantity, registration_gift_id FROM event_attendees WHERE org_id=$1 AND LOWER(email)='ivy@ev2.test'`, [ORG]);
+  const [ivyGift] = ivy ? await q(`SELECT amount::float AS amount, event_id FROM gifts WHERE id=$1`, [ivy.registration_gift_id]) : [];
+  ok("§FIX-192 a payment under way when the event was archived is kept: the gift, the place and the email",
+    (await gifts()).length === giftsBefore + 1 && ivyGift && ivyGift.amount === 40 && ivyGift.event_id === EVENT && ivy.status !== "cancelled" && Number(ivy.quantity) === 1 && !!ivyMail, { ivy, ivyGift, mail: !!ivyMail });
+
+  // Jarvis, 29 Dec: the page was taken down while somebody was paying, and Stripe sent them back to a bare "Not found".
+  // Red: look the event up by its address only.
+  await q(`UPDATE event_seat_holds SET stripe_session_id='cs_ev2_192' WHERE org_id=$1 AND LOWER(email)='ivy@ev2.test'`, [ORG]);
+  // The review of PR 1127: the page checks the payment, and finds one for a ticket with no limit.
+  const OPEN = "evl_ev2_open", OTHER = "ev_ev2_other";
+  await q(`UPDATE events SET archived_at=NULL WHERE id=$1`, [EVENT]);
+  await q(`INSERT INTO event_levels (id,org_id,event_id,kind,name,price,fmv,capacity,position,created_by,created_by_name) VALUES ('${OPEN}',$1,$2,'ticket','Open entry',40,10,NULL,3,'u_ev2','Ev2 Admin')`, [ORG, EVENT]);
+  seen.length = 0;
+  await form({ levelId: OPEN, name: "Ola Fenwick", email: "ola@ev2.test", quantity: "1" });
+  const [open] = seen;
+  await fire({ id: "evt_ev2_192b", type: "payment_intent.succeeded", account: ACCT,
+    data: { object: { id: "pi_ev2_192b", object: "payment_intent", amount: 4000, amount_received: 4000, currency: "usd", metadata: { ...(open && open.metadata), org_id: ORG } } } });
+  await waitFor(async () => (await q(`SELECT 1 FROM event_attendees WHERE org_id=$1 AND LOWER(email)='ola@ev2.test'`, [ORG]))[0], { timeout: 8000 }); await settle();
+  const see = async id => { const r = await fetch(`${BASE}/e/${SLUG}/thanks?s=${id}`); return { status: r.status, html: await r.text() }; };
+  const confirmed = v => q(`UPDATE event_seat_holds SET confirmed_at=${v ? "NOW()" : "NULL"} WHERE org_id=$1 AND stripe_session_id='cs_ev2_192'`, [ORG]);
+  const waits = r => /If you finished paying, we are putting you on the list now/.test(r.html) && !/Ivy|You are coming|Your payment went through/.test(r.html);
+  await confirmed(false); const waitUp = await see("cs_ev2_192"), openUp = await see(open && open.id);
+  await q(`UPDATE events SET public_slug=NULL, previous_slug=NULL WHERE id=$1`, [EVENT]);
+  const waitDown = await see("cs_ev2_192"), openDown = await see(open && open.id); await confirmed(true);
+  ok("§FIX-192 the ticket page checks the payment, page up or down", waits(waitUp) && waits(waitDown), { up: waitUp.html.slice(-600), down: waitDown.html.slice(-600) });
+  ok("§FIX-192 a ticket type with no limit: its buyer comes back to the ticket, page up or down",
+    /You are coming, Ola/.test(openUp.html) && openDown.status === 200 && /You are coming, Ola/.test(openDown.html), { up: openUp.status, down: openDown.status });
+  await q(`INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name) VALUES ('${OTHER}',$1,'Other Gala','other',CURRENT_DATE+30,'upcoming',$2,'u_ev2','Ev2 Admin')`, [ORG, SLUG]);
+  const taken = await see("cs_ev2_192");
+  ok("§FIX-192 another event has the address now: the payer still comes back to the event they paid for", /You are coming, Ivy/.test(taken.html) && /Shore Run/.test(taken.html) && !/Other Gala/.test(taken.html), taken.html.slice(0, 300));
+  await q(`DELETE FROM events WHERE id='${OTHER}' AND org_id=$1`, [ORG]);
+  await q(`UPDATE events SET archived_at=NOW() WHERE id=$1`, [EVENT]);
+  const back = async path => { const r = await fetch(`${BASE}/e/${SLUG}${path}`); return { status: r.status, html: await r.text() }; };
+  const paidBack = await back("/thanks?s=cs_ev2_192"), stranger = await back("/thanks?s=cs_nobody"), gaveBack = await back("?gave=1"), plainBack = await back("");
+  ok("§FIX-192 paid while the page was being taken down: they come back to their ticket, with no link to the address that is gone",
+    paidBack.status === 200 && /You are coming, Ivy/.test(paidBack.html) && !/\/e\/null|calendar\.ics/.test(paidBack.html), { status: paidBack.status, html: paidBack.html.slice(-400) });
+  ok("§FIX-192 ...a payment Steward can't match shows nothing about the event, and says only what is sure", stranger.status === 404 && !/Shore Run|Ivy/.test(stranger.html) && /If you finished paying, your payment went through/.test(stranger.html), stranger.status);
+  ok("§FIX-192 ...and somebody who gave is thanked, and told about their receipt", /If you finished paying, your gift went through/.test(gaveBack.html) && /That page is not here/.test(plainBack.html), gaveBack.status);
+  await q(`UPDATE events SET status='cancelled' WHERE id=$1`, [EVENT]);
+  const cancelledBack = await back("/thanks?s=cs_ev2_192");
+  ok("§FIX-192 ...and if the event was cancelled it says so, never \"You are coming\"", cancelledBack.status === 200 && /This event has been cancelled/.test(cancelledBack.html) && !/You are coming/.test(cancelledBack.html), cancelledBack.status);
+  await q(`UPDATE events SET status='upcoming', public_slug=$2 WHERE id=$1`, [EVENT, SLUG]);
+
+  const backAgain = await api("POST", `/events/${EVENT}/unarchive`, tok, {});
+  const again = await page(), againDoors = await doors();
+  ok("§FIX-192 brought back, everything opens again", backAgain.status === 200 && !again.html.includes(CLOSED) && /action="[^"]*\/(checkout|register)"/.test(again.html) && allOpen(againDoors), againDoors);
+
+  // An event that has happened: its page already hid the tickets, but a page left open could still get in.
+  const day = async (d1, d2) => q(`UPDATE events SET date=$2::date, end_date=$3::date WHERE id=$1`, [EVENT, civilPlusDays(d1), d2 == null ? null : civilPlusDays(d2)]);
+  await day(-2, 1);
+  const mid = await doors();
+  ok("§FIX-192 an event over several days is open until its last day is over", mid.register.status === 200 && /waitlisted=1/.test(mid.waitlist.loc || "") && stripe(mid.buy) && mid.direct.status === 200, mid);
+  await day(-4, -2);
+  const past = await doors();
+  ok("§FIX-192 an event that has happened takes no registration, name for the waiting list or ticket",
+    past.register.status === 409 && past.register.said === HAPPENED && past.waitlist.problem === HAPPENED && past.buy.problem === HAPPENED && past.buy.asked === 0
+    && past.direct.status === 409 && past.direct.asked === 0 && past.added.join() === "0,0,0", past);
+  const tp = await fetch(`${BASE}/org/ev2-shore/event/${EVENT}/public`), told = await tp.json().catch(() => ({}));
+  ok("§FIX-192 ...and its tickets page still says which event and which day, that it has happened, and sells nothing",
+    tp.status === 200 && told.event?.name === "Shore Run" && told.event?.date === civilPlusDays(-4) && told.closed === HAPPENED && (told.levels || []).length === 0, told);
+  ok("§FIX-192 ...and a gift from its page still goes through, as it always has", stripe(past.give), past.give);
+  await day(30, null);
+}
+
 (async () => {
   console.log("EVENTS-2 — a seat is confirmed by the payment, and the server sets the price\n");
   mock = await startStripeMock();
@@ -409,6 +654,8 @@ async function events4FreeNoStripe() {
   const scan3 = await api("POST", `/events/${EVENT}/scan`, tok, { code: other, forShiftDate: true });
   ok("a code signed for another org is refused here", scan3.body?.ok === false, scan3.body);
 
+  await fix325GoodForTheWholeEvent(PASS, secret);
+  await fix192ArchivedTakesNobody(tok);
   await events4FreeNoStripe();
 
   // Tidy up.

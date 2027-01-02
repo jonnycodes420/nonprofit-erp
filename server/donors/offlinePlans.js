@@ -112,7 +112,8 @@ function mount(ctx) {
 
   // POST /donors/:id/offline-plans: { amount, frequency, startDate, endDate?, fundId?, method?, notes? }
   app.post("/donors/:id/offline-plans", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-    const b = req.body || {};
+    const b = { ...req.body };
+    b.fundId = await require("../core/keptFund").keptFund(query, req.user.orgId, b.fundId);   // FIX-170
     if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" });
     let amount;
     try { amount = toDollars(parseMoneyOrThrow(b.amount, "amount")); } catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }

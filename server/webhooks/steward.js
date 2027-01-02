@@ -13,6 +13,9 @@ const STRIPE_DATES = require("../billing/stripeDates");   // BILL-1: the period 
 const CLOSE = require("../billing/closeDone");   // BILL-1: the one door to close links, HubSpot and the receipt
 const FOOTER = require("../../shared/billing/invoiceFooter");   // PAYCHECK-1: the check line on her invoices
 const { CHECK_LINE } = require("../../shared/billing/payByCheck");
+const ORG = require("../orgs/billingOrg");
+const { newsFor, attaching, kept, OWES, PAID_UP } = require("../billing/subscriptionNews");   // FIX-175
+const { withTransaction, queryTx, runTx } = require("../db/query");
 const ORG_KIND = require("../orgs/orgKind");   // ADMIN-CLEAN: real subscription amounts
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -23,11 +26,14 @@ const routers = {
 function mount(ctx) {
 const {
   bcrypt, BILLING_PLAN_VALUES, billingCustomerColumn, billingStripe, closePlan, computeTrialEnd,
-  crypto, displayNameCase, ensureOrgLedger, firstChargeSentence, inviteeDisplayName, orgTzName,
+  crypto, displayNameCase, ensureOrgLedger, firstChargeSentence, inviteeDisplayName, opsAlert, orgTzName,
   planAmountUsd, planFromSubscription, provisionNewOrgWorkflows, publicAppUrl, query, resend, run,
   Sentry,
 } = ctx;
 let app = routers.r0;
+const newsDeps = { query, stripe: billingStripe, opsAlert };
+// FIX-175: the org, only while the subscription on file is still the one the event was compared with.
+const HELD = "id=? AND stripe_subscription_id IS NOT DISTINCT FROM ?";
 
 // Idempotency: reserve the Stripe event id BEFORE mutating anything. Returns// Idempotency: reserve the Stripe event id BEFORE mutating anything. Returns
 // true if this event was already processed (redelivery/retry) → caller no-ops.
@@ -78,7 +84,7 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
   ]);
   if (!HANDLED.has(event.type)) return res.json({ received: true, ignored: event.type });
 
-  const obj = event.data.object;
+  let obj = event.data.object;
   // PAYCHECK-1: a card invoice paid says so with payment_succeeded, as it always has; invoice.paid is only for one
   // paid by check (sent, not charged), which can be marked paid with no payment behind it.
   if (event.type === "invoice.paid" && obj.collection_method !== "send_invoice") return res.json({ received: true, ignored: event.type });
@@ -109,10 +115,13 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
         // she was promised on the very screen she was promised it.
         let status = "active";
         let trialEnd = null;
-        let subMrrCents = null;
-        if (obj.subscription) {
+        let subMrrCents = null, cancelDay = null;
+        // FIX-175: told again after that subscription ended, or while a different one runs, this Checkout starts nothing.
+        const door = await attaching(newsDeps, orgId, STRIPE_DATES.idOf(obj.subscription)), sub = door.sub;
+        if (sub) {
           try {
-            const sub = await billingStripe.subscriptions.retrieve(obj.subscription);
+            status = ORG.standing(sub);
+            cancelDay = STRIPE_DATES.cancelDayOf(sub);
             subMrrCents = ORG_KIND.monthlyCentsFromSubscription(sub);
             periodEnd = STRIPE_DATES.periodEndOf(sub);
             if (sub.status === "trialing") {
@@ -121,17 +130,18 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
             }
           } catch {}
         }
-        await run(
+        if (door.attach) kept(await run(
           `UPDATE orgs SET plan=?, subscription_status=?, stripe_subscription_id=?, current_period_end=?,
-                  trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL, billing_cancel_at=NULL WHERE id=?`,
-          [plan, status, obj.subscription || null, periodEnd, trialEnd, orgId]
-        );
-        if (subMrrCents != null) await recordBillingMrr(orgId, subMrrCents);
+                  trial_ends_at=COALESCE(?, trial_ends_at),
+                  ${status === "past_due" ? OWES : PAID_UP}, billing_cancel_at=? WHERE ${HELD}`,
+          [plan, status, STRIPE_DATES.idOf(obj.subscription), periodEnd, trialEnd, cancelDay, orgId, door.held]
+        ), orgId);
+        if (subMrrCents != null && door.attach) await recordBillingMrr(orgId, subMrrCents);
         // BILL-1: a close link for an org that already exists carries its orgId, so it lands here, and its row used to
         // stay "Waiting" after she signed. The row and the card are brought up to date; no email is added.
-        if (obj.metadata?.closeLinkId) {
+        if (obj.metadata?.closeLinkId && (door.attach || door.why === "over")) {
           await CLOSE.markSigned({ run, billingCustomerColumn }, obj, orgId);
-          if (obj.subscription) await refreshBillingCard(orgId, STRIPE_DATES.idOf(obj.subscription));
+          if (obj.subscription && door.attach) await refreshBillingCard(orgId, STRIPE_DATES.idOf(obj.subscription));
         }
       }
       // PRICING-1 · THE SETUP FEE, ONCE. Checkout charged it on the first
@@ -166,32 +176,44 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
       if (orgId && obj.billing_reason === "subscription_create") {
         if (Number(obj.amount_paid) > 0) await recordPlatformPayment(orgId, obj);
       } else if (orgId) {
-        const periodEnd = STRIPE_DATES.invoicePeriod(obj).end;
-        await run(
-          `UPDATE orgs SET subscription_status='active', current_period_end=COALESCE(?, current_period_end), grace_until=NULL,
-                  billing_failed_cents=NULL, billing_failed_at=NULL, billing_next_attempt_at=NULL WHERE id=?`,
-          [periodEnd, orgId]
+        // FIX-175: a payment that was made is always recorded. It makes the org active only when it is for the
+        // subscription she has now, and that one is running.
+        const news = await newsFor(newsDeps, orgId, event);
+        if (news.untold) await markSubscriptionEnded(orgId, news.held);
+        const status = news.live ? news.live.status : "active";
+        const periodEnd = news.live ? STRIPE_DATES.periodEndOf(news.live) : STRIPE_DATES.invoicePeriod(obj).end;
+        if (news.about === "hers" && ["active", "trialing"].includes(status)) await run(
+          `UPDATE orgs SET subscription_status=?, current_period_end=COALESCE(?, current_period_end), grace_until=NULL,
+                  billing_failed_cents=NULL, billing_failed_at=NULL, billing_next_attempt_at=NULL WHERE ${HELD}`,
+          [status, periodEnd, orgId, news.held]
         );
         await recordPlatformPayment(orgId, obj);
-        await CLOSE.sendReceipt({ query, run, resend, publicAppUrl }, orgId, obj.id);   // BILL-1: off until Jonathan turns it on
+        if (news.about !== "another" || !STRIPE_DATES.invoiceSubscription(obj)) await CLOSE.sendReceipt({ query, run, resend, publicAppUrl }, orgId, obj.id);   // BILL-1: off until Jonathan turns it on
       }
     } else if (event.type === "invoice.payment_failed") {
-      if (orgId) {
+      const news = orgId ? await newsFor(newsDeps, orgId, event) : null;
+      if (news && news.untold) await markSubscriptionEnded(orgId, news.held);
+      if (news && news.about === "hers" && !(news.live && ["active", "trialing"].includes(news.live.status))) {
         // BILL-1: what is owed and when Stripe tries again, so Billing can say what happens next.
         await run(
           `UPDATE orgs SET subscription_status='past_due', grace_until=NOW() + INTERVAL '7 days',
-                  billing_failed_cents=?, billing_failed_at=COALESCE(billing_failed_at, ?, NOW()), billing_next_attempt_at=? WHERE id=?`,
-          [Number.isInteger(obj.amount_remaining) ? obj.amount_remaining : obj.amount_due ?? null, STRIPE_DATES.iso(event.created), STRIPE_DATES.iso(obj.next_payment_attempt), orgId]
+                  billing_failed_cents=?, billing_failed_at=COALESCE(billing_failed_at, ?, NOW()), billing_next_attempt_at=? WHERE ${HELD}`,
+          [Number.isInteger(obj.amount_remaining) ? obj.amount_remaining : obj.amount_due ?? null, STRIPE_DATES.iso(event.created), STRIPE_DATES.iso(obj.next_payment_attempt), orgId, news.held]
         );
       }
     } else if (event.type === "customer.subscription.updated") {
       // Sync plan (metadata) + status on plan changes / cancel-at-period-end.
       // Stripe statuses we care about: active/trialing (→ active), past_due,
       // canceled/unpaid (→ downgrade + re-lock, mirrors .deleted).
-      if (orgId) {
+      const news = orgId ? await newsFor(newsDeps, orgId, event) : null;
+      if (news && news.untold) await markSubscriptionEnded(orgId, news.held);
+      // FIX-214: news of one Steward isn't holding. When another runs beside it, Jonathan is told; nothing is changed.
+      if (news && news.about === "another" && ORG.charging([obj]).length && !ORG.OVER.includes(obj.status)) require("../billing/secondPlan").check(newsDeps, orgId);
+      if (news && news.about === "hers") {
+        if (news.live) obj = news.live;   // FIX-175: news is read as Stripe has it now
         const s = obj.status;
         const periodEnd = STRIPE_DATES.periodEndOf(obj);
-        await run("UPDATE orgs SET billing_cancel_at=? WHERE id=?", [obj.cancel_at_period_end ? STRIPE_DATES.iso(obj.cancel_at) || periodEnd : STRIPE_DATES.iso(obj.cancel_at), orgId]);   // BILL-1
+        await run(`UPDATE orgs SET billing_cancel_at=? WHERE ${HELD}`, [STRIPE_DATES.cancelDayOf(obj), orgId, news.held]);   // BILL-1
         if (s === "active" || s === "trialing") {
           // Derive from the live price so a Customer-Portal plan switch
           // (Core ↔ Team) flips the tier even though metadata.plan is stale.
@@ -208,23 +230,27 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
           if (obj.id) await refreshBillingCard(orgId, obj.id).catch(() => {});
           await recordBillingMrr(orgId, ORG_KIND.monthlyCentsFromSubscription(obj));
           if (plan) {
-            await run("UPDATE orgs SET plan=?, subscription_status=?, current_period_end=COALESCE(?, current_period_end), trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL WHERE id=?", [plan, status, periodEnd, trialEnd, orgId]);
+            await run(`UPDATE orgs SET plan=?, subscription_status=?, current_period_end=COALESCE(?, current_period_end), trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL WHERE ${HELD}`, [plan, status, periodEnd, trialEnd, orgId, news.held]);
           } else {
-            await run("UPDATE orgs SET subscription_status=?, current_period_end=COALESCE(?, current_period_end), trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL WHERE id=?", [status, periodEnd, trialEnd, orgId]);
+            await run(`UPDATE orgs SET subscription_status=?, current_period_end=COALESCE(?, current_period_end), trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL WHERE ${HELD}`, [status, periodEnd, trialEnd, orgId, news.held]);
           }
         } else if (s === "past_due") {
-          await run("UPDATE orgs SET subscription_status='past_due', grace_until=NOW() + INTERVAL '7 days' WHERE id=?", [orgId]);
+          await run(`UPDATE orgs SET subscription_status='past_due', grace_until=NOW() + INTERVAL '7 days' WHERE ${HELD}`, [orgId, news.held]);
         } else if (s === "canceled" || s === "unpaid") {
-          await markSubscriptionEnded(orgId);
+          await markSubscriptionEnded(orgId, news.held);
         }
       }
     } else if (event.type === "customer.subscription.deleted") {
-      if (orgId) await markSubscriptionEnded(orgId);
+      const news = orgId ? await newsFor(newsDeps, orgId, event) : null;
+      if (news && news.about === "hers") await markSubscriptionEnded(orgId, news.held);
     }
     // PAYCHECK-1: a customer Checkout made, or one from before this build, carries the check line from here on.
     if (["checkout.session.completed", "invoice.payment_succeeded"].includes(event.type)) await FOOTER.ensure(billingStripe, obj.customer);
   } catch (err) {
+    // FIX-175: not saved, so not "received": Stripe tells it again for up to three days.
     console.error("Billing webhook error:", err);
+    await CLOSE.letGo(run, event.id);
+    return res.status(500).json({ error: "not_saved" });
   }
 
   res.json({ received: true });
@@ -303,7 +329,7 @@ async function sendCloseWelcomeEmail({ userId, email, orgName, plan, trialEndsAt
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0ede6;padding:40px 16px;">
     <tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
       <tr><td style="padding-bottom:24px;text-align:center;">
-        <span style="font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</span>
+        ${require("../shared/stewardLogo").mailLogo()}
       </td></tr>
       <tr><td style="background:#ffffff;border-radius:16px;padding:40px 40px 36px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">
         <h1 style="font-family:'Besley',Georgia,serif;margin:0 0 12px;font-size:26px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;line-height:1.2;">${displayNameCase(orgName)} is set up</h1>
@@ -315,7 +341,7 @@ async function sendCloseWelcomeEmail({ userId, email, orgName, plan, trialEndsAt
         <p style="margin:0 0 8px;font-size:14px;color:#0f1a12;line-height:1.6;">${CHECK_LINE}</p>
         <p style="margin:0;font-size:12px;color:#8a857f;">Or copy this link: <span style="color:#0f1a12;word-break:break-all;">${link}</span></p>
       </td></tr>
-      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardapp.dev</td></tr>
+      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardgives.com</td></tr>
     </table></td></tr>
   </table>
 </body></html>`,
@@ -352,7 +378,7 @@ async function sendExistingOrgCloseEmail({ email, orgName, plan, trialEndsAt, tz
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0ede6;padding:40px 16px;">
     <tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
       <tr><td style="padding-bottom:24px;text-align:center;">
-        <span style="font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</span>
+        ${require("../shared/stewardLogo").mailLogo()}
       </td></tr>
       <tr><td style="background:#ffffff;border-radius:16px;padding:40px 40px 36px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">
         <h1 style="font-family:'Besley',Georgia,serif;margin:0 0 12px;font-size:26px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;line-height:1.2;">${displayNameCase(orgName)} is on ${plan.tierName || plan.name}</h1>\n        ${plan.band ? `<p style="margin:0 0 12px;font-size:14px;color:#5A554F;">${plan.band}</p>` : ""}
@@ -361,7 +387,7 @@ async function sendExistingOrgCloseEmail({ email, orgName, plan, trialEndsAt, tz
         <p style="margin:0 0 8px;font-size:14px;color:#0f1a12;line-height:1.6;">${CHECK_LINE}</p>
         <p style="margin:0;font-size:12px;color:#8a857f;">Billing lives in <span style="color:#0f1a12;word-break:break-all;">${settings}</span></p>
       </td></tr>
-      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardapp.dev</td></tr>
+      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardgives.com</td></tr>
     </table></td></tr>
   </table>
 </body></html>`,
@@ -401,15 +427,15 @@ async function recordPlatformPayment(orgId, inv) {
      "system:billing-webhook", "Stripe billing"]);
 }
 
-async function markSubscriptionEnded(orgId) {
+async function markSubscriptionEnded(orgId, held) {
   const [org] = await query("SELECT trial_ends_at FROM orgs WHERE id=?", [orgId]);
   const trialEnd = org && org.trial_ends_at ? new Date(org.trial_ends_at) : null;
   if (trialEnd && trialEnd.getTime() > Date.now()) {
-    await run("UPDATE orgs SET subscription_status='canceled', grace_until=? WHERE id=?",
-      [trialEnd.toISOString(), orgId]);
+    await run(`UPDATE orgs SET subscription_status='canceled', grace_until=? WHERE ${HELD}`,
+      [trialEnd.toISOString(), orgId, held]);
     return;
   }
-  await run("UPDATE orgs SET subscription_status='canceled', grace_until=NOW() + INTERVAL '3 days' WHERE id=?", [orgId]);
+  await run(`UPDATE orgs SET subscription_status='canceled', grace_until=NOW() + INTERVAL '3 days' WHERE ${HELD}`, [orgId, held]);
 }
 
 // Turn a COMPLETED Checkout session into an organisation. Called only from the
@@ -438,18 +464,25 @@ async function provisionOrgFromCloseLink(session) {
   // and creates nothing. The clash check below is skipped for it on purpose:
   // the contact email is that org's own admin, so of course it has an account,
   // and that is the whole reason this path exists.
-  const attachToOrgId = link.target_org_id || null;
+  let attachToOrgId = link.target_org_id || null, late = false;
 
   // A pre-existing account with this address means a NEW-org close link is
   // pointed at somebody who already has one. Do NOT half-provision and do NOT
   // move a user between organisations: leave the link OPEN and say so loudly,
   // so it is resolved by a human rather than by a guess.
   if (!attachToOrgId) {
-    const clash = await query("SELECT id, org_id FROM users WHERE lower(email) = lower(btrim(?))", [email]);
+    // FIX-214: her account was made after the page was opened. What she bought is that organization's, so it lands there by
+    // the same path as a link written for one, and the page's key never signs anybody in to it.
+    const hers = await ORG.orgByContact(query, email);
+    if (hers) { attachToOrgId = hers.id; late = true; await CLOSE.letNobodyIn(run, closeLinkId); }
+    const clash = hers ? [] : await query("SELECT id, org_id FROM users WHERE lower(email) = lower(btrim(?))", [email]);
     if (clash.length) {
       console.error(`[close-link] CRITICAL: ${closeLinkId} completed but ${email} already belongs to org ${clash[0].org_id}. ` +
         `No org created. Cancel the Stripe subscription or repoint the link by hand.`);
       if (process.env.SENTRY_DSN) Sentry.captureMessage(`close-link ${closeLinkId}: contact email already has an account`, "error");
+      const gone = await ORG.removedContact(query, email);
+      opsAlert(`close_link_nobody:${closeLinkId}`, `A Steward subscription that belongs to nobody${gone ? ` (${gone.name})` : ""}`, `Somebody finished a close link whose email address belongs to a removed user${gone ? ` of ${gone.name}` : ""}. Stripe is running subscription ${STRIPE_DATES.idOf(session.subscription)} and no organization in Steward has it. Nothing was changed. Cancel it in Stripe, or restore the user and raise the link again.`)
+        .catch(e => console.error("[close-link] the alert wasn't sent:", e.message));
       return null;
     }
   }
@@ -458,11 +491,13 @@ async function provisionOrgFromCloseLink(session) {
   // than recomputing it, so Stripe and Steward cannot disagree about the one
   // date the contract names; trialEnd.js defines the same arithmetic and
   // tests/trial-end.test.js pins it.
-  let sub = null;
-  if (session.subscription && billingStripe) {
-    const subId = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
-    try { sub = await billingStripe.subscriptions.retrieve(subId); }
-    catch (e) { console.error("[close-link] could not retrieve subscription:", e.message); }
+  // FIX-175: one that ended before this was saved starts nothing, and never takes the place of one that runs.
+  const door = await attaching(newsDeps, attachToOrgId, STRIPE_DATES.idOf(session.subscription)), sub = door.sub;
+  if (!door.attach) {
+    // Another plan runs there, and attaching() has told Jonathan by name. The link's row says whose this one is, so Next
+    // charges lists it under that organization and Cancel there stops it too.
+    if (late && door.why === "other") await CLOSE.markStray(run, session, attachToOrgId);
+    return null;
   }
   const signedAt = sub?.trial_start ? new Date(sub.trial_start * 1000) : new Date();
   const trialEndsAt = sub?.trial_end ? new Date(sub.trial_end * 1000) : computeTrialEnd(signedAt);
@@ -483,17 +518,19 @@ async function provisionOrgFromCloseLink(session) {
       if (process.env.SENTRY_DSN) Sentry.captureMessage(`close-link ${closeLinkId}: target org vanished`, "error");
       return null;
     }
-    await run(
-      `UPDATE orgs SET plan=?, subscription_status='trialing', signed_at=?, trial_ends_at=?,
+    const standing = sub ? ORG.standing(sub) : "trialing";
+    kept(await run(
+      `UPDATE orgs SET plan=?, subscription_status=?, signed_at=?, trial_ends_at=?, ${standing === "past_due" ? OWES : PAID_UP}, billing_cancel_at=?,
                        stripe_subscription_id=?, close_link_id=?, ${billingCustomerColumn()}=?
-        WHERE id=?`,
-      [plan.id, signedAt.toISOString(), trialEndsAt.toISOString(), subId, closeLinkId, customerId, attachToOrgId]
-    );
+        WHERE ${HELD}`,
+      [plan.id, standing, signedAt.toISOString(), trialEndsAt.toISOString(), STRIPE_DATES.cancelDayOf(sub), subId, closeLinkId, customerId, attachToOrgId, door.held]
+    ), attachToOrgId);
     await run(
-      `UPDATE close_links SET status='completed', org_id=?, stripe_customer_id=?, stripe_subscription_id=?, completed_at=NOW() WHERE id=?`,
-      [attachToOrgId, customerId, subId, closeLinkId]
+      `UPDATE close_links SET status='completed', org_id=?, target_org_id=COALESCE(target_org_id, ?), stripe_customer_id=?, stripe_subscription_id=?, completed_at=NOW() WHERE id=?`,
+      [attachToOrgId, attachToOrgId, customerId, subId, closeLinkId]
     );
     await refreshBillingCard(attachToOrgId, subId).catch(() => {});
+    if (late) require("../billing/secondPlan").check(newsDeps, attachToOrgId);   // one running that Steward wasn't holding
 
     const tzExisting = await orgTzName(attachToOrgId);
     const mailExisting = await sendExistingOrgCloseEmail({
@@ -508,28 +545,36 @@ async function provisionOrgFromCloseLink(session) {
   const userId = newId("user");
   const orgSlug = String(link.org_name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + orgId.slice(4, 10);
 
-  await run(
-    `INSERT INTO orgs (id, name, onboarding_complete, org_slug, plan, subscription_status,
-                       signed_at, trial_ends_at, stripe_subscription_id, close_link_id, ${billingCustomerColumn()}, emails_enabled, staff_mail_enabled)
-     VALUES (?,?,0,?,?,'trialing',?,?,?,?,?,false,false)`,
-    [orgId, link.org_name, orgSlug, plan.id, signedAt.toISOString(), trialEndsAt.toISOString(), subId, closeLinkId, customerId]
-  );
-  await ensureOrgLedger(orgId).catch(e => console.error("[close-link] ledger provisioning:", e.message));
-
   // The first admin. The password is random and never disclosed — she sets her
   // own through the link in the welcome email.
   const hash = bcrypt.hashSync(crypto.randomBytes(24).toString("hex"), 12);
-  await run(
-    "INSERT INTO users (id, org_id, email, password_hash, name, role) VALUES (?,?,?,?,?,?)",
-    [userId, orgId, email, hash, inviteeDisplayName(email), "admin"]
-  );
-  await require("../connections/alertReach").newOrgAlertDefaults(run, userId);   // HONEST-3 item 2
+  // FIX-175: the org, its admin and the link's row are saved together or not at all. Stripe tells an event that failed
+  // again, and half an org would have become a second one, or an account nobody could finish.
+  const already = await withTransaction(async client => {
+    const run = (sql, args) => runTx(client, sql, args);
+    const made = await CLOSE.orgMadeBy((sql, args) => queryTx(client, sql, args), closeLinkId);
+    if (made) return made;
+    await run(
+      `INSERT INTO orgs (id, name, onboarding_complete, org_slug, plan, subscription_status,
+                         signed_at, trial_ends_at, stripe_subscription_id, close_link_id, ${billingCustomerColumn()}, emails_enabled, staff_mail_enabled)
+       VALUES (?,?,0,?,?,'trialing',?,?,?,?,?,false,false)`,
+      [orgId, link.org_name, orgSlug, plan.id, signedAt.toISOString(), trialEndsAt.toISOString(), subId, closeLinkId, customerId]
+    );
+    await run(
+      "INSERT INTO users (id, org_id, email, password_hash, name, role) VALUES (?,?,?,?,?,?)",
+      [userId, orgId, email, hash, inviteeDisplayName(email), "admin"]
+    );
+    await require("../connections/alertReach").newOrgAlertDefaults(run, userId);   // HONEST-3 item 2
+    await run(
+      `UPDATE close_links SET status='completed', org_id=?, stripe_customer_id=?, stripe_subscription_id=?, completed_at=NOW() WHERE id=?`,
+      [orgId, customerId, subId, closeLinkId]
+    );
+    return null;
+  });
+  if (already) return already;
+  await ensureOrgLedger(orgId).catch(e => console.error("[close-link] ledger provisioning:", e.message));
   await provisionNewOrgWorkflows(orgId).catch(e => console.error("[close-link] provision workflows:", e.message));
 
-  await run(
-    `UPDATE close_links SET status='completed', org_id=?, stripe_customer_id=?, stripe_subscription_id=?, completed_at=NOW() WHERE id=?`,
-    [orgId, customerId, subId, closeLinkId]
-  );
   // GTM-1a 5 — the acceptance was recorded at signup, before this org
   // existed. Now it does, so the row learns which organisation it belongs to.
   // A close link Jonathan minted in the room has no acceptance row and this

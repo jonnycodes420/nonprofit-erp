@@ -11,6 +11,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/finance.js") (scripts/lib/readSource.js).
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { budgetYearName } = require("./budgetYear");
 const NUM = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 
 const routers = {
@@ -316,7 +317,8 @@ app.get("/finance/transactions", requireAuth, wrap(async (req, res) => {
 }));
 
 app.post("/finance/transactions", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { date, description, vendorDonor, amount, type, accountId, fundId, notes, donorId } = req.body;
+  const { date, description, vendorDonor, amount, type, accountId, notes, donorId } = req.body;
+  const fundId = await require("../core/keptFund").keptFund(query, req.user.orgId, req.body.fundId);   // FIX-170
   if (!date || !description || !amount || !type) {
     return res.status(400).json({ error: "date, description, amount, and type required" });
   }
@@ -384,11 +386,6 @@ function budgetBasis(asked, org) {
   if (asked !== "fiscal") return "calendar";
   return orgTime.orgFiscalStartMonth(org || {}) === 1 ? "calendar" : "fiscal";
 }
-async function budgetYearName(year, basis, org) {
-  if (basis !== "fiscal") return String(year);
-  const FPm = await import("../../shared/fiscalPeriod.js");
-  return FPm.fyLabelFromEnd(year, orgTime.orgFiscalStartMonth(org || {}));
-}
 
 app.get("/finance/budgets", requireAuth, wrap(async (req, res) => {
   const _bTz = await orgTz(req.user.orgId);                       // ORG_TZ_SEAM_OK
@@ -411,14 +408,15 @@ app.get("/finance/budgets", requireAuth, wrap(async (req, res) => {
   // A.3 — actuals are grouped BY FUND too, so a per-fund budget is compared
   // against the money that actually landed in that fund rather than against
   // the account's whole column.
+  // FIX-227: by the same cut as every fund's balance, so a split gift counts on each of its funds; an account's total is the same.
   // HONEST-7 item 4 (fleet: Expense "Actual YTD is $0 ... while the ledger holds a real $12.50 lamp oil expense"): the ledger
   // read by TYPE; a line on no account of its kind is its own row, never dropped or added to the other column.
   const actuals = await query(
-    `SELECT fin_transactions.account_id, fin_transactions.fund_id, fin_transactions.type AS line_type, acc.type AS account_type, SUM(fin_transactions.amount) as total
-     FROM fin_transactions LEFT JOIN accounts acc ON acc.id = fin_transactions.account_id AND acc.org_id = fin_transactions.org_id
-     WHERE fin_transactions.org_id = ? AND fin_transactions.date >= ? AND fin_transactions.date <= ? AND ${NUM.money.LEDGER_LIVE("fin_transactions")}
+    `SELECT ft.account_id, ft.fund_id, ft.type AS line_type, acc.type AS account_type, SUM(ft.amount) as total
+     FROM ${NUM.fundLines.LEDGER_FUND_ROWS()} ft LEFT JOIN accounts acc ON acc.id = ft.account_id AND acc.org_id = ft.org_id
+     WHERE ft.date >= ? AND ft.date <= ?
      GROUP BY 1, 2, 3, 4`,
-    [req.user.orgId, bounds.start, bounds.end]
+    [req.user.orgId, req.user.orgId, bounds.start, bounds.end]
   );
   const actualByAccount = {}, actualByAccountFund = {}, unplaced = { revenue: 0, expense: 0 };
   for (const a of actuals) {
@@ -487,7 +485,7 @@ app.post("/finance/budgets", requireAuth, requireAdmin, checkWriteAccess, wrap(a
   // account code/name into this org's audit log).
   if (!(await orgOwns("accounts", accountId, req.user.orgId))) return res.status(404).json({ error: "Account not found" });
   // BUILD-88a A.3 — AND A FUND. Same tenant guard, same reason.
-  const fundId = req.body.fundId || null;
+  const fundId = await require("../core/keptFund").keptFund(query, req.user.orgId, req.body.fundId || null);   // FIX-170
   if (fundId && !(await orgOwns("fin_funds", fundId, req.user.orgId))) return res.status(404).json({ error: "Fund not found" });
   let cents;
   try { cents = parseMoneyOrThrow(amount == null || amount === "" ? 0 : amount, "amount"); }
@@ -803,7 +801,7 @@ app.get("/finance/payout-lines", requireAuth, wrap(async (req, res) => {
     for (;;) {
       const page = await stripe.balanceTransactions.list(
         { payout: payoutId, limit: 100, expand: ["data.source"], ...(starting_after ? { starting_after } : {}) },
-        { stripeAccount: acct });
+        { stripeAccount: acct, timeout: 30000 });
       const data = page.data || [];
       txns.push(...data);
       if (!page.has_more || !data.length) break;

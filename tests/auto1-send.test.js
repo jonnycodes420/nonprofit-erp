@@ -13,6 +13,9 @@
 //   §4 Skip, and Pause all, stop the send
 //   §5 the daily cap holds, and the owner hears once
 //   §6 a demo org sends nothing
+//   §7 to §14 (tests/auto1/wholeStep.js, FIX-258): a journey's step opens, finishes
+//      and moves on in one save, wherever the server stops, and nobody whose step
+//      a person already finished or skipped is emailed
 //
 // Against main it fails at §1: the switch route does not exist. Planted
 // defects that turned it red: the words-saved check removed (§1), the window
@@ -215,6 +218,8 @@ function nextWeekdayAfter(day) { let d = addDays(day, 1); while ([0, 6].includes
   ok("§3 an empty merge field is held for that person, with a task, and not sent",
     held && held.status === "held" && /last_gift_amount/.test(held.reason) && heldTask.length === 1 && sentTo("nogift@auto1.example") === 0, { held, heldTask });
 
+  await require("./lib/fix277One").journey({ ok, api, q, captured, tok, org: ORG, sys, sendDay, at: nyInstant(sendDay, 10, 20), addDays });
+
   // ── §6 a demo org ─────────────────────────────────────────────────────────
   console.log("\n§6 a demo org");
   await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES ('d_a1_demo',$1,'Dee Demo','demo@auto1.example','active','["donor"]'::jsonb,${sys})`, [DEMO]);
@@ -224,6 +229,15 @@ function nextWeekdayAfter(day) { let d = addDays(day, 1); while ([0, 6].includes
   const demoRun = await api("POST", "/journey-sends/run", tokDemo, { now: nyInstant(sendDay, 9, 30) });
   ok("§6 a demo org sends nothing, even inside the window", captured.length === before && demoRun.body.sent === 0
     && (await q(`SELECT status FROM journey_sends WHERE id='js_a1_demo'`))[0].status === "scheduled", demoRun.body);
+
+  // ── §7 to §14 cut off partway, on servers of its own (FIX-258) ────────────
+  await new Promise((done, no) => {
+    const child = require("child_process").fork(require("path").join(__dirname, "auto1", "wholeStep.js"), [], { env: process.env });
+    let seen = 0;
+    child.on("message", m => { seen++; ok(m.name, m.cond, m.extra); });
+    child.once("error", no);
+    child.once("exit", code => (code === 0 && seen > 1 ? done() : no(new Error(`wholeStep.js stopped with ${code} after ${seen} checks`))));
+  });
 
   sink.close();
   await reset();

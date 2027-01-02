@@ -11,28 +11,29 @@
          page loads the same SPA bundle, so routing/behavior is identical. -->
     <title>Your Giving · Steward</title>
     <meta name="description" content="A free account for donors: your giving history, tax receipts, and recurring gifts across every organization you support, in one place. Each nonprofit sees only its own relationship with you." />
-    <link rel="canonical" href="https://www.stewardapp.dev/giving" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" href="/favicon.ico" sizes="48x48" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="canonical" href="https://www.stewardgives.com/giving" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=forest" />
+    <link rel="icon" href="/favicon.ico?v=forest" sizes="48x48" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=forest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=forest" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png?v=forest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=forest">
     <link rel="manifest" href="/site.webmanifest">
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <meta name="theme-color" content="#0f1a12">
     <meta property="og:title" content="Your Giving · Steward" />
     <meta property="og:description" content="Your giving history, tax receipts, and recurring gifts across every organization you support, in one place. We never share your giving at one organization with another." />
-    <meta property="og:image" content="https://stewardapp.dev/og-image.png" />
-    <meta property="og:url" content="https://www.stewardapp.dev/giving" />
+    <meta property="og:image" content="https://www.stewardgives.com/og-image.png?v=52f" />
+    <meta property="og:url" content="https://www.stewardgives.com/giving" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Your Giving · Steward" />
     <meta name="twitter:description" content="All of your giving. One quiet place. History, receipts, and recurring gifts across every organization you support." />
-    <meta name="twitter:image" content="https://stewardapp.dev/og-image.png" />
+    <meta name="twitter:image" content="https://www.stewardgives.com/og-image.png?v=52f" />
     <style>* { box-sizing: border-box; margin: 0; padding: 0; }</style>
     <!-- The focus ring: src/lib/focusRing.js -->
-    <style>:where(:focus-visible){outline:2px solid #C9A84C;outline-offset:2px}html[data-pointer] :focus-visible:where(:not(input,textarea,select,[contenteditable])){outline:none}</style>
+    <style>:where(:focus-visible){outline:2px solid var(--focus-out,#0F1A12);outline-offset:2px;box-shadow:0 0 0 2px var(--focus-in,#C9A84C)}html[data-pointer] :focus-visible:where(:not(input,textarea,select,[contenteditable])){outline:none;--focus-in:transparent}</style>
   </head>
   <body style="background:#f0ede6">
     <div id="root"></div>

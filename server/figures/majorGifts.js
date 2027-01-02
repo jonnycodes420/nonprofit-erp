@@ -12,6 +12,7 @@ module.exports = [
 // SPLIT-2 figureSources.js piece 33
   "pipeline-stage": {
     label: "Prospects in this stage",
+    majorGifts: true,   // FIX-253: the board's own people (./majorGiftsRule.js)
     measure: () => "count",
     params: { stage: "word:required" },
     // LEDGER-1 item 2: shared/numbers/pipeline.js's rule, the one Home's card and the board count by.

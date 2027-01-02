@@ -32,13 +32,15 @@ const fmtDay = (d, org) => new Date(d).toLocaleDateString("en-US", { month: "lon
 // The person, if they are in this org and theirs to see (ACCESS-2); else the same 404 as nobody.
 async function personOf(req) {
   const vis = require("../auth/portfolio").visibleSql(req, "d");
-  const [d] = await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND d.id = ? AND d.deleted_at IS NULL${vis.sql}`, [req.user.orgId, String(req.params.id), ...vis.args]);
+  const [d] = await query(`SELECT d.id, d.erased_at FROM donors d WHERE d.org_id = ? AND d.id = ? AND d.deleted_at IS NULL${vis.sql}`, [req.user.orgId, String(req.params.id), ...vis.args]);
   return d || null;
 }
 
 app.get("/donors/:id/merged-from", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  if (!(await personOf(req))) return res.status(404).json({ error: "Not found" });
+  const d = await personOf(req);
+  if (!d) return res.status(404).json({ error: "Not found" });
+  if (d.erased_at) return res.json({ merge: null });   // FIX-241: they were erased together
   const [m] = await query(
     `SELECT id, merged_name, kept_name, created_at FROM donor_merges
       WHERE org_id = ? AND kept_id = ? AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1`, [orgId, String(req.params.id)]);
@@ -89,6 +91,7 @@ app.post("/donors/:id/split-to-household", requireAuth, checkWriteAccess, wrap(a
     if (e instanceof DH().MergeRefused) return res.status(e.status || 409).json({ error: "split_refused", sentence: e.sentence });
     throw e;
   }
+  await require("../groups/groups").settle(orgId, [out.keptId, out.mergedId]).catch(e => console.error("[split] groups:", e.message));   // FIX-265: two people again, as they were: no journey starts
   // WIRE-1: joining a household is a line on the person (as POST /households writes it).
   const who = await staffWho(req);
   for (const donorId of out.joined)
@@ -96,7 +99,7 @@ app.post("/donors/:id/split-to-household", requireAuth, checkWriteAccess, wrap(a
       metadata: { via: "household", household_id: out.householdId, change: "joined" } });
   if (out.said && req.audit && req.audit.summary) req.audit.summary(`Split a merged record back into two people. ${out.said}`);   // FIX-137: the marks the Undo kept
   req.audit = { ...(req.audit || {}), record: { donor_id: out.keptId, merged_id: out.mergedId, merge_id: mergeId, household_id: out.householdId } };
-  require("../../routes/dataHealth").recheckSoon && require("../../routes/dataHealth").recheckSoon(orgId, "merge_undo");
+  await require("../../routes/dataHealth").recheckSoon(orgId, "merge_undo");
   res.json({ ...out, sentence: `${out.keptName} and ${out.mergedName} are two people again, in ${out.householdName}. Each has their own email, phone, photo and gifts.` });
 }));
 }

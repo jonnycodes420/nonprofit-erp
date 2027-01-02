@@ -14,6 +14,7 @@
 //      changes nothing.
 //   §2b MONEY-2 item 7: a refund that went back through Stripe never offers Undo ("Refunded through Stripe on <date>",
 //      and record a new gift to correct it); a cash refund keeps its Undo; the route refuses in the same words.
+//   §2c FIX-205: a refund is written down once, however often it is pressed and whoever hears of it first.
 //   §3 W-1107-Finance-24: Recurring giving lists offline plans with a Source,
 //      and MRR includes them ($250 monthly + $60 weekly = $510, by hand).
 //   §4 W-1109-Fundraising-35X: the footer's EIN is orgs.ein; the editor's copy
@@ -84,9 +85,11 @@ const requiredShown = (page, testid) => page.waitForTimeout(400).then(() => page
 
 // The Stripe mock: every request recorded, a refund answered as made.
 const stripeCalls = [];
+let st205 = null;   // FIX-205's own stand-in, while §2c runs
 function stripeMock() {
   return new Promise(res => {
     const srv = http.createServer((req, r) => { let b = ""; req.on("data", d => b += d); req.on("end", () => {
+      if (st205) return st205.answer(req, r, b);
       stripeCalls.push({ url: req.url, body: b, account: req.headers["stripe-account"] || "" });
       r.setHeader("content-type", "application/json");
       r.end(JSON.stringify(req.url.startsWith("/v1/refunds") ? { id: "re_money4", object: "refund", status: "succeeded" } : { ok: true }));
@@ -237,6 +240,14 @@ async function fire(evt) {
     const oldGuess = (r, all) => { const o = (all || []).find(x => x.id === r.refund_of); return !(o && o.stripe_payment_id); };
     const profileRows = rowsNow.map(({ stripe_payment_id, ...rest }) => rest);   // what main's reader kept
     ok("§2b proven able to fail: main's guess, on the rows its reader kept, offers Undo on the card refund", oldGuess(cardRf, profileRows) === true);
+  }
+
+  // ── §2c · FIX-205: A REFUND IS WRITTEN DOWN ONCE (tests/lib/fix205RefundChecks.js beside; the drops are in fix197-dropped-connection) ──
+  if (mock) {
+    console.log("\n— §2c · a refund is written down once —");
+    const RC = require("./lib/fix205RefundChecks"); st205 = RC.card();
+    await RC.beside({ ok, q, st: st205, base: () => process.env.BASE || "http://localhost:5601", secret: process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest" });
+    st205 = null;
   }
 
   // ── §3 · RECURRING GIVING ──────────────────────────────────────────────

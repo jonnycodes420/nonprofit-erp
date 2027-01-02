@@ -17,9 +17,9 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 
 run(async () => {
   const tok = await freshOrg("org_fleet_w1207a04", "Fleet W-1207-Atlas-04 (test)");
-  const today = civilDay(), month = MONTHS[Number(today.slice(5, 7)) - 1], jan = `${today.slice(0, 4)}-01-0`;
+  const today = civilDay(), month = MONTHS[Number(today.slice(5, 7)) - 1], jan = d => { const day = `${today.slice(0, 4)}-01-${String(d).padStart(2, "0")}`; return day < today ? day : today; };   // this year's, and never ahead of today
   const fen = await person(tok, "Fenwick Holdings, Inc.", { email: "office@fenwick-holdings.invalid" });
-  for (let k = 1; k <= 6; k++) await give(tok, fen, { amount: 24000, date: `${jan}${k}`, paymentMethod: "check" });
+  for (let k = 1; k <= 6; k++) await give(tok, fen, { amount: 24000, date: jan(k), paymentMethod: "check" });
   await give(tok, fen, { amount: 500, date: today, paymentMethod: "check" });
   const sec = await person(tok, "Imogen Saltcombe");
   await give(tok, sec, { amount: 900, date: dayOffset(-60), paymentMethod: "check" }); await give(tok, sec, { amount: 75, date: today, paymentMethod: "check" });
@@ -35,7 +35,7 @@ run(async () => {
   ok('"List every gift Fenwick gave this year": 7 gifts, $144,500, the rows said', /^Fenwick Holdings, Inc\. gave 7 gifts/.test(fl) && /\$144,500 in all/.test(fl) && /\$24,000 on/.test(fl), fl);
   // ATLAS-20c (staging re-check, 484e0b1): "gave 88 gifts … and 20 more listed below" counted the page (25), not the gifts.
   const ott = await person(tok, "Ottoline Brackwater");
-  for (let d = 1; d <= 27; d++) await give(tok, ott, { amount: 10 + d, date: `${today.slice(0, 4)}-01-${String(Math.min(d, 28)).padStart(2, "0")}`, paymentMethod: "check" });
+  for (let d = 1; d <= 27; d++) await give(tok, ott, { amount: 10 + d, date: jan(d), paymentMethod: "check" });
   const ol = said(await askAtlas(tok, "List every gift Ottoline Brackwater gave this year"));
   ok('"List every gift Ottoline … gave this year": 27 gifts, five said "and 22 more", never the page size', /gave 27 gifts/.test(ol) && /and 22 more\b/.test(ol) && !/and 20 more\b/.test(ol) && !/listed below/.test(ol), ol);
   const gl = said(await askAtlas(tok, "Show me gifts over $10,000"));

@@ -46,3 +46,10 @@ save marks a waiting line whose pledge is on file, and when it got there before 
 pledge as somebody else's: "Already recorded", nothing to undo. A gift was told apart by its key and a pledge had none. The tap's
 pledge now carries its card's key, as a gift's does. The key counts only when
 her yes to that card is on file. `atlas-negative-never-writes` §5 makes that order happen every time.
+
+**The night of Jan 1, 2027 (issue 1222).** Red at twenty people (a donor's page p95 1,079 ms) and at forty. FIX-301 had added what
+stock and goods are called to the mark that says Insights are still true, and the read put every gift in the organization in order
+to say it, on disk in the biggest one. Only gifts of stock or goods are put in order now; the mark is the same text. At 180,000
+gifts: 196 ms before, 118 after, 65 before FIX-301. Forty people on one machine: a donor's page p95 585 ms before, 548 after, 531
+before FIX-301. That night was three times slower than the one two nights earlier and no run here was, so this is a cause found,
+not shown to be the whole of it. `fix96Page.js` fails if the sort comes back.

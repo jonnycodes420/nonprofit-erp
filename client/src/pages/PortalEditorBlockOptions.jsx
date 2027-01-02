@@ -4,6 +4,7 @@
 // editor surface as PortalEditor.jsx, so tests/brand-allowlist.test.js scopes
 // it out for the same reason.
 import { useState } from "react";
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { WIDGETS } from "../../../shared/pageWidgets";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../components/Uploader";
@@ -12,6 +13,7 @@ import { PORTAL_WIDGET_IMAGE_RATIO } from "../components/PortalBanner";
 import MediaPicker from "../components/MediaPicker";
 import { T } from "../theme/tokens.js";
 import { later } from "../lib/lazyRetry";
+import { displayDayLong } from "../../../shared/displayDate.js";
 
 export const PortalBannerCrop = later(() => import("../components/PortalBannerCrop"));   // FIX-165: loads when there is a photo to crop
 export { useStaffLook } from "../theme/theme";
@@ -29,7 +31,24 @@ export const btnQuiet = { background: "transparent", color: E.ink, border: "1px 
 export const inp = { width: "100%", boxSizing: "border-box", padding: "8px 10px", fontSize: 13, border: "1px solid " + E.bg3, borderRadius: 8, fontFamily: "inherit", background: E.white, color: E.ink };
 export const lbl = { fontSize: 11, fontWeight: 700, color: E.muted, textTransform: "uppercase", letterSpacing: "0.06em", margin: "10px 0 4px" };
 
-export default function WidgetOptions({ w, funds, camps, volData, onChange, onClose }) {
+// FIX-299: why donors don't see a block, said where the block would be.
+export const SAME_WORDS = "Same words as the story at the top, so donors see them once.";
+export function blockNote(w) {
+  const unseen = why => why + ", so donors don't see this block.";
+  if (w.storyTwice) return SAME_WORDS;
+  if (["countdown", "matchchallenge", "recentgifts", "funds", "campaign", "impact"].includes(w.type) && String(w.id).startsWith("new_")) return "Saving. What donors see shows here in a moment.";
+  const over = e => unseen("This campaign ended " + displayDayLong(e));
+  if (w.type === "countdown") return w.state === "ended" ? over(w.endDate) : unseen("This page has no campaign with an end date");
+  if (w.type === "matchchallenge" && w.match && w.match.state === "early") return "This campaign starts " + displayDayLong(w.match.startDate) + ", so donors see this block from that day.";
+  if (w.type === "matchchallenge") return w.match && w.match.state === "ended" ? over(w.match.endDate) : unseen("This page has no campaign with a match");
+  if (w.type === "recentgifts") return unseen("There are no gifts to show yet");
+  if (w.type === "funds") return unseen((w.fundIds || []).length ? "None of these funds has a name donors see" : "No fund is chosen yet");
+  if (w.type === "campaign") return unseen("No campaign is chosen yet");
+  if (w.type === "impact") return unseen("No impact update is published yet");
+  return "Empty block: click it to type, or remove it";
+}
+
+export default function WidgetOptions({ w, funds, camps, volData, leads, onChange, onClose }) {
   // EMAIL-1: the media library, shared with emails. `picker` is
   // { kind, onPick } while the picker is open; picking fills the widget with
   // the item's /portal-assets path (and its words where the widget has them),
@@ -76,6 +95,7 @@ export default function WidgetOptions({ w, funds, camps, volData, onChange, onCl
   ) : null;
   switch (w.type) {
     case "hero": return <>{head}
+      {leads && <div data-testid="hero-leads-note" style={{ fontSize: 12, color: E.muted, lineHeight: 1.5 }}>Donors see this block's heading at the top of the page. Its photo shows there when the page has no cover photo, and its second line when the page has no story.</div>}
       <div style={lbl}>Heading</div><input style={inp} value={w.heading || ""} onChange={e => onChange({ heading: e.target.value })} />
       <div style={lbl}>Subheading</div><textarea style={{ ...inp, resize: "vertical" }} rows={2} value={w.sub || ""} onChange={e => onChange({ sub: e.target.value })} />
       <div style={lbl}>Size</div>
@@ -130,7 +150,7 @@ export default function WidgetOptions({ w, funds, camps, volData, onChange, onCl
       // list with ↑ ↓ reorder (the first leads the section); the rest are
       // one-tap adds below.
       const chosen = (w.fundIds || []).map(id => funds.find(f => f.id === id)).filter(Boolean);
-      const unchosen = funds.filter(f => !(w.fundIds || []).includes(f.id));
+      const unchosen = fundsToOffer(funds).filter(f => !(w.fundIds || []).includes(f.id));
       const moveFund = (i, dir) => {
         const next = (w.fundIds || []).slice();
         const j = i + dir;

@@ -30,6 +30,7 @@
 //       gift shows the campaign as "Same as last"
 //   §B5 the deposit sheet: six new names, line 1's campaign and fundraiser
 //       carried down as "Same as last"; all six gifts carry them; Everyone +6
+//   §B8 FIX-192: after each save, pick and refusal the cursor is where the next thing is typed
 //   §B6 the next Save and record a gift starts from the last gift's campaign
 //
 // Planted defect (QUICKADD-1 report): the client drops `person` from the
@@ -253,24 +254,91 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     ok("§B3 Save and add another keeps the form, empty, with \"Added Jasper Quillon. Open\"",
       (await donorNamed("Jasper Quillon")).length === 1 && nameNow === "" && /Added Jasper Quillon\.\s*Open/.test(toast), { toast, nameNow });
 
+    // §B8 · FIX-192: what she types next lands where it belongs. RED on main: Save switches its own button off, which
+    // drops the cursor on the page, and the letters go nowhere. PLANTED: take the cursorTo call out of any one of them.
+    const at = () => pg.evaluate(() => (document.activeElement && document.activeElement.getAttribute("data-testid")) || document.activeElement.tagName);
+    await pg.keyboard.type("Mira");
+    ok("§B8 after Save and add another, the next letters typed are in Full name", (await tid("add-name").inputValue().catch(() => "gone")) === "Mira", await at());
+    await tid("add-name").fill("");
+    await tid("add-save-another").click();
+    ok("§B8 ...and Save with no name puts the cursor in Full name", (await at()) === "add-name", await at());
+    await pg.route("**/donors", r => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no"}' }) : r.continue()));
+    await tid("add-name").fill("Mira Notsaved"); await tid("add-save-another").click();
+    await tid("add-donor-error").waitFor({ timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(300);
+    ok("§B8 ...and a save that failed leaves her on the button she pressed, the name still typed", (await at()) === "add-save-another" && (await tid("add-name").inputValue()) === "Mira Notsaved", await at());
+    await pg.unroute("**/donors");
+    await pg.keyboard.press("Enter"); await tid("add-toast").getByText("Mira Notsaved").waitFor({ timeout: 10000 }).catch(() => {});
+    ok("§B8 ...where Enter tries again, and it saves once", (await donorNamed("Mira Notsaved")).length === 1, await at());
+
     // §B4 · + New person inside Record a gift
     await open("/donors");
     await tid("donors-record-gift").click({ timeout: 20000 });
     await tid("record-gift-who").fill("Kit Ravensworth");
     await tid("record-gift-new-person").click({ timeout: 10000 });
+    await tid("record-gift-np-first").waitFor({ timeout: 10000 }).catch(() => {}); const npAt = await at();   // there as soon as the boxes are
     await tid("record-gift-np-email").fill("kit@qa1.example.org");
     await tid("record-gift-amount").fill("60");
     await tid("record-gift-campaign").fill("Spring Lantern Night");
     await tid("record-gift-campaign-create").click({ timeout: 10000 });
     await tid("record-gift-campaign-picked").waitFor({ timeout: 10000 }).catch(() => {});
     await shot("b4-new-person");
+    // Each save is waited for by what the screen shows once it's done: letters typed while it still runs go nowhere, and 1.5 s wasn't always enough.
     await tid("record-gift-save-another").click();
-    await pg.waitForTimeout(1500);
+    await tid("record-gift-saved").waitFor({ timeout: 15000 }).catch(() => {});
     const [kit] = await donorNamed("Kit Ravensworth");
     const kitGifts = kit ? await q(`SELECT g.*, c.name AS cname FROM gifts g LEFT JOIN campaigns c ON c.id=g.campaign_id WHERE g.org_id=$1 AND g.donor_id=$2`, [ORG, kit.id]) : [];
     ok("§B4 Record a gift → + New person saves the person and the gift together, with the campaign made inline",
       !!kit && kit.email === "kit@qa1.example.org" && kitGifts.length === 1 && Number(kitGifts[0].amount) === 60 && kitGifts[0].cname === "Spring Lantern Night",
       { kit: !!kit, gifts: kitGifts.length, c: kitGifts[0] && kitGifts[0].cname, err: await tid("record-gift").innerText().catch(() => "") });
+    ok("§B8 + New person had put the cursor in First name", npAt === "record-gift-np-first", npAt);
+    await pg.keyboard.type("Jasper Qui");
+    ok("§B8 after Save and add another, the next letters typed are in From", (await tid("record-gift-who").inputValue().catch(() => "gone")) === "Jasper Qui", await at());
+    await tid("record-gift-matches").getByText("Jasper Quillon").first().click({ timeout: 10000 }); await pg.waitForTimeout(200);
+    ok("§B8 choosing a person puts the cursor in Amount", (await at()) === "record-gift-amount", await at());
+    // Jarvis, 29 Dec: Enter in From picked nobody, so the amount was typed into the name. Red: take onKeyDown off From.
+    await tid("record-gift-who").fill(""); await tid("record-gift-who").focus();
+    const inAmount = () => pg.waitForFunction(() => document.activeElement?.dataset.testid === "record-gift-amount", null, { timeout: 8000 }).catch(() => {});
+    const fromNow = async () => ({ who: await tid("record-gift-who").inputValue(), at: await at(), marked: await pg.locator('[data-testid="record-gift-match"][aria-selected="true"]').evaluateAll(els => els.map(e => e.dataset.person)) });
+    const typeFrom = async (text, settle = 1200) => { await tid("record-gift-who").fill(""); await tid("record-gift-who").focus(); await pg.keyboard.type(text); if (settle) await pg.waitForTimeout(settle); };
+    await pg.keyboard.type("Jasper Quillon"); await pg.keyboard.press("Enter"); await inAmount();
+    ok("§B8 Enter in From picks the person of exactly that name, pressed even before the matches are in, and the cursor is in Amount", (await at()) === "record-gift-amount" && (await tid("record-gift-who").inputValue()) === "Jasper Quillon", await at());
+    await typeFrom("Jasper Quil"); await pg.keyboard.press("Enter"); await inAmount();
+    ok("§B8 ...and part of a name picks the one match she can see", (await fromNow()).who === "Jasper Quillon" && (await at()) === "record-gift-amount", await fromNow());
+    // The review of PR 1127: Enter and Save put a gift on somebody else. Red: pick the one match whoever it is; let Save look
+    // the name up and take the first; take a repeated key; leave a waiting Enter to act on other words.
+    for (const [id, name, employer, gave] of [["d_qa1_joann", "Joann Leeds", null, 0], ["d_qa1_dana", "Dana Reyes", "Acme Foundation", 0], ["d_qa1_mary1", "Mary Smith", null, 500],
+      ["d_qa1_mary2", "Mary Smith", null, 0], ["d_qa1_zel1", "Zelda Abbot", null, 0], ["d_qa1_zel2", "Zelda Baker", null, 0], ["d_qa1_wes", "Wes Okafor", null, 0]])
+      await q(`INSERT INTO donors (id,org_id,name,email,employer,total_giving,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,'system:test/quickadd1','QUICKADD-1 test')`, [id, ORG, name, id + "@else.example.org", employer, gave]);
+    const giftsOf = async id => (await q(`SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, id]))[0].n;
+    const said = async () => ((await tid("record-gift").innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+    await typeFrom("Ann Lee", 0); await pg.keyboard.press("Enter"); await pg.waitForTimeout(1200); const ann = await fromNow();
+    await tid("record-gift-amount").fill("25"); await tid("record-gift-save-another").click(); await pg.waitForTimeout(1000);
+    ok("§B8 a new \"Ann Lee\" is not Joann Leeds: Enter only marks, and Save asks who it is", ann.who === "Ann Lee" && ann.at === "record-gift-who" && ann.marked.join() === "d_qa1_joann" && (await giftsOf("d_qa1_joann")) === 0 && /Joann Leeds is marked, not chosen/.test(await said()), { ann, said: await said() });
+    await typeFrom("Acme Foundation"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(400); const acme = await fromNow();
+    ok("§B8 ...nor is a new organization somebody who works there, even when she shows", acme.who === "Acme Foundation" && acme.at === "record-gift-who" && acme.marked.join() === "d_qa1_dana", acme);
+    await pg.keyboard.press("Enter"); await inAmount();
+    ok("§B8 ...and a second Enter picks whoever is marked", (await fromNow()).who === "Dana Reyes", await fromNow());
+    await typeFrom("Zelda"); await pg.keyboard.down("Enter"); await pg.keyboard.down("Enter"); await pg.keyboard.down("Enter"); await pg.keyboard.up("Enter"); await pg.waitForTimeout(400); const held = await fromNow();
+    ok("§B8 holding Enter down marks and goes no further", held.who === "Zelda" && held.marked.length === 1 && held.at === "record-gift-who", held);
+    await typeFrom("Wes Okafor"); await pg.keyboard.type("x"); await pg.keyboard.press("Enter"); await pg.keyboard.press("Backspace"); await pg.waitForTimeout(1200); const back = await fromNow();
+    ok("§B8 an Enter pressed on other words does nothing once she goes back to these", back.who === "Wes Okafor" && back.at === "record-gift-who" && !back.marked.length, back);
+    await typeFrom("Mary Smith"); await tid("record-gift-amount").fill("40"); await tid("record-gift-save-another").click(); await pg.waitForTimeout(1000);
+    ok("§B8 two people of one name and nobody chosen: Save asks which, and saves nothing", (await giftsOf("d_qa1_mary1")) + (await giftsOf("d_qa1_mary2")) === 0 && /more than one Mary Smith/.test(await said()), await said());
+    await typeFrom("Mary Smith"); await pg.keyboard.press("ArrowDown"); await pg.keyboard.press("ArrowDown"); const mary = await fromNow();
+    await tid("record-gift-amount").fill("40"); await tid("record-gift-save-another").click(); await tid("record-gift-saved").waitFor({ timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(300);
+    ok("§B8 ...and with the second one marked the gift is hers", mary.marked.join() === "d_qa1_mary2" && (await giftsOf("d_qa1_mary2")) === 1 && (await giftsOf("d_qa1_mary1")) === 0, { mary, first: await giftsOf("d_qa1_mary1"), second: await giftsOf("d_qa1_mary2"), said: await said() });
+    await tid("record-gift-who").fill("qa1.example.org"); await tid("record-gift-match").nth(1).waitFor({ timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(500);
+    await tid("record-gift-who").press("Enter"); await pg.waitForTimeout(200);
+    const many = await pg.locator('[data-testid="record-gift-match"]').evaluateAll(els => els.map(e => [e.getAttribute("aria-selected"), e.querySelector("span").textContent]));
+    ok("§B8 with several matches the first Enter only marks one: nobody is picked unseen", many.length > 1 && many[0][0] === "true" && many.filter(m => m[0] === "true").length === 1 && (await at()) === "record-gift-who", { many, at: await at() });
+    await pg.keyboard.press("ArrowDown"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(300);
+    ok("§B8 the arrow moves the mark, and Enter picks the marked person", (await tid("record-gift-who").inputValue()) === (many[1] && many[1][1]) && (await at()) === "record-gift-amount", { many, who: await tid("record-gift-who").inputValue() });
+    await tid("record-gift-who").fill("Jasper Quillon"); await tid("record-gift-match").first().click({ timeout: 10000 }); await pg.waitForTimeout(200);
+    await pg.route("**/donors/*/gifts", r => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no"}' }) : r.continue()));
+    await pg.keyboard.type("25"); await tid("record-gift-save-another").click();
+    await tid("record-gift").getByRole("alert").first().waitFor({ timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(300);
+    ok("§B8 a gift that did not save leaves her on the button she pressed, the form as it was", (await at()) === "record-gift-save-another" && (await tid("record-gift-who").inputValue()) === "Jasper Quillon", await at());
+    await pg.unroute("**/donors/*/gifts"); await tid("record-gift-who").fill(""); await tid("record-gift-amount").fill("");
     const sticky = ((await tid("record-gift-campaign-same").innerText().catch(() => "")) || "").replace(/\s+/g, " ");
     await shot("b4-sticky");
     ok("§B4 the next gift shows the campaign as \"Same as last\"", /Same as last/.test(sticky) && /Spring Lantern Night/.test(sticky), sticky);
@@ -294,7 +362,7 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     await tid("record-gift-already-use").click().catch(() => {});
     await tid("record-gift-amount").fill("15");
     await tid("record-gift-save").click();
-    await pg.waitForTimeout(1500);
+    await tid("record-gift").waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
     const kitAll = kit ? await q(`SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, kit.id]) : [{ n: 0 }];
     ok("§B4 \"Use that record\" puts the gift on Kit, and no second Kit is added",
       kitAll[0].n === 2 && (await donorNamed("Kit Ravensworth")).length === 1, kitAll[0]);
@@ -333,7 +401,7 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     await pg.locator('[data-testid="dp-add-gift-form"] input[placeholder="Amount ($)"]').first().fill("45");
     await shot("b6-carried");
     await tid("dp-add-gift-save").click();
-    await pg.waitForTimeout(1500);
+    await tid("dp-add-gift-form").waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
     const rowan = (await donorNamed("Rowan Tilby"))[0];
     const rg = rowan ? await q(`SELECT c.name AS cname, g.amount FROM gifts g LEFT JOIN campaigns c ON c.id=g.campaign_id WHERE g.org_id=$1 AND g.donor_id=$2`, [ORG, rowan.id]) : [];
     ok("§B6 Save and record a gift carries the last gift's campaign as \"Same as last\", and the gift saves with it",

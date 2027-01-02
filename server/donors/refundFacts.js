@@ -30,13 +30,22 @@ async function noteDisputeLost(tx, { orgId, g, pi, day }) {
 const disputeReversed = (orgId, giftId) => run("UPDATE gift_refund_facts SET reversed_at=NOW() WHERE org_id=$1 AND gift_id=$2 AND source='stripe_dispute' AND reversed_at IS NULL", [orgId, giftId]);
 
 // `byPayment`: payment intent → { ref, day }. A gift in a payout reached the bank that day, unless somebody already said when.
+// Returns how many gifts it marked.
 async function markPaidOut(orgId, byPayment) {
   const pis = [...byPayment.keys()];
-  if (!pis.length) return;
-  await run(`UPDATE gifts g SET deposit_ref = x.ref, deposited_on = x.day FROM unnest(?::text[], ?::text[], ?::text[]) AS x(pi, ref, day)
-              WHERE g.org_id = ? AND g.stripe_payment_id = x.pi AND COALESCE(g.deposit_ref, '') = '' AND COALESCE(g.deposited_on, '') = '' AND g.import_id IS NULL`,
-    [pis, pis.map(p => byPayment.get(p).ref), pis.map(p => byPayment.get(p).day), orgId]);
+  if (!pis.length) return 0;
+  return (await query(`UPDATE gifts g SET deposit_ref = x.ref, deposited_on = x.day FROM unnest(?::text[], ?::text[], ?::text[]) AS x(pi, ref, day)
+              WHERE g.org_id = ? AND g.stripe_payment_id = x.pi AND COALESCE(g.deposit_ref, '') = '' AND COALESCE(g.deposited_on, '') = '' AND g.import_id IS NULL RETURNING g.id`,
+    [pis, pis.map(p => byPayment.get(p).ref), pis.map(p => byPayment.get(p).day), orgId])).length;
 }
 const stripeAccountOf = async orgId => { const [o] = await query("SELECT stripe_account_id FROM orgs WHERE id=?", [orgId]); return (o && o.stripe_account_id) || null; };
 
-module.exports = { noteStripeRefund, noteDisputeLost, disputeReversed, markPaidOut, stripeAccountOf };
+// FIX-325: of these gift ids, the ones whose money went back in full: marked refunded in full, or taken away by Stripe
+// (the row is gone and the refund is on file). A gift that is merely missing is not one.
+const givenBackInFull = async (q, orgId, ids) => (await q(`SELECT x.id FROM unnest(?::text[]) AS x(id)
+  WHERE EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=? AND g.id=x.id AND g.refunded_in_full IS TRUE)
+     OR (NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=? AND g.id=x.id)
+         AND EXISTS (SELECT 1 FROM gift_refund_facts f WHERE f.org_id=? AND f.gift_id=x.id AND f.reversed_at IS NULL))`,
+  [ids, orgId, orgId, orgId])).map(r => r.id);
+
+module.exports = { givenBackInFull, noteStripeRefund, noteDisputeLost, disputeReversed, markPaidOut, stripeAccountOf };

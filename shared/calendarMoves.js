@@ -2,8 +2,8 @@
 //
 // The calendar never writes on its own account. Dragging a block (or its
 // bottom edge) becomes the request that item's own screen already makes:
-//   meeting  POST  /calendar/events/:id/move   { startsAt, endsAt }  (instants;
-//            the route moves it on Google or Outlook first, or says it can't)
+//   meeting  POST  /calendar/events/:id/move   { date, time, zone, minutes }  (the
+//            route moves it on Google or Outlook first, or says it can't)
 //   step     PUT   /threads/:id                { due, time }
 //   shift    PATCH /volunteer-hub/slots/:id    { date, startTime, endTime }
 //   event    PATCH /events/:id/schedule        { date, startTime, endTime }
@@ -12,7 +12,8 @@
 // the values the item had before: exactly back, and audited like any write.
 //
 // A move is a DELTA (whole days and minutes) applied to what the item holds,
-// so a meeting's instants move by exactly the drag and no timezone is guessed.
+// on the clock the calendar shows: 9 AM dragged a week on is 9 AM, over a clock
+// change too (FIX-222: a day was counted as 1,440 minutes, and it was 10).
 // Pure: no fetch, no clock. The page and the test both build requests here.
 
 const pad = n => String(n).padStart(2, "0");
@@ -27,13 +28,13 @@ export function addMinutes(hhmm, mins) {
   const day = Math.floor(t / 1440), r = ((t % 1440) + 1440) % 1440;
   return { time: `${pad(Math.floor(r / 60))}:${pad(r % 60)}`, days: day };
 }
-const shiftInstant = (iso, days, mins) => new Date(Date.parse(iso) + (days * 1440 + mins) * 60000).toISOString();
 
 // What a move would change, or { refused } in plain words.
 //   item: the calendar's item (type, ref, start, end, allDay, editable)
 //   d:    { days, minutes, endMinutes } — start moves by days+minutes; the end
 //         moves by the same plus endMinutes (a resize is days 0, minutes 0).
-export function moveRequest(item, d) {
+//   zone: the clock the calendar is showing, sent with a meeting's new time.
+export function moveRequest(item, d, zone) {
   const days = d.days || 0, mins = d.minutes || 0, endMins = d.endMinutes || 0;
   const resize = !days && !mins && !!endMins;
   if (resize ? !(item.editable && item.editable.resize) : !(item.editable && item.editable.move))
@@ -42,10 +43,13 @@ export function moveRequest(item, d) {
   if (item.type === "meeting") {
     const r = item.ref || {};
     if (!r.startsAt || !r.endsAt) return { refused: "This meeting has no times to move." };
-    const startsAt = shiftInstant(r.startsAt, days, mins), endsAt = shiftInstant(r.endsAt, days, mins + endMins);
-    if (Date.parse(endsAt) <= Date.parse(startsAt)) return { refused: "A meeting has to end after it starts." };
-    return { method: "POST", path: `/calendar/events/${encodeURIComponent(r.calendarEventId)}/move`, body: { startsAt, endsAt },
-      undo: { method: "POST", path: `/calendar/events/${encodeURIComponent(r.calendarEventId)}/move`, body: { startsAt: r.startsAt, endsAt: r.endsAt } } };
+    const minutes = (Date.parse(r.endsAt) - Date.parse(r.startsAt)) / 60000 + endMins;
+    if (minutes <= 0) return { refused: "A meeting has to end after it starts." };
+    // A start that doesn't move goes back as the moment it is; Undo sends both moments, so it is exactly back.
+    const t = addMinutes(timeOf(item.start), mins);
+    const start = days || mins ? { date: addDaysCivil(dayOf(item.start), days + t.days), time: t.time, zone } : { startsAt: r.startsAt };
+    const path = `/calendar/events/${encodeURIComponent(r.calendarEventId)}/move`;
+    return { method: "POST", path, body: { ...start, minutes }, undo: { method: "POST", path, body: { startsAt: r.startsAt, endsAt: r.endsAt } } };
   }
   if (item.type === "step") {
     if (item.ref && item.ref.taskId && !item.ref.threadId) {

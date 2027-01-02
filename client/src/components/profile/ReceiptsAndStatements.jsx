@@ -206,7 +206,7 @@ export function YearEndPanel({ rc, donor, household, isReadOnly }) {
             </tbody>
           </table>
           {Array.isArray(snap.members) && <div data-testid="dp-year-end-members" style={{ fontSize: 11.5, color: T.ink, marginTop: 4 }}>{snap.members.map(m => `${m.name} gave ${m.property && !m.totalAmount ? "property" : fmtFull(m.totalAmount) + (m.property ? " and property" : "")}`).join("; ")}. Together, {fmtFull(snap.totalAmount)}.</div>}
-          <div style={{ fontSize: 11, color: T.ink3, marginTop: 4 }}>{snap.noValueSentence ? `The total is every ${snap.taxYear} gift of money above. ${snap.noValueSentence} The` : `The total is every ${snap.taxYear} gift above; the`} tax-deductible part is {fmtFull(snap.totalDeductible)}.</div>
+          <div style={{ fontSize: 11, color: T.ink3, marginTop: 4 }}>{snap.noValueSentence ? `The total is every ${snap.taxYear} gift of money above. ${snap.noValueSentence} The` : `The total is every ${snap.taxYear} gift above; the`} tax-deductible part is {fmtFull(snap.totalDeductible)}.{(snap.lineItems || []).some(l => l.elsewhere) ? " Gifts from an IRA, a donor-advised fund or a workplace giving program aren't counted in it." : ""}</div>
           {snap.hoursGiven && snap.hoursGiven.sentence ? <div data-testid="dp-year-end-hours-line" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{snap.hoursGiven.sentence}</div>
             : rc.includeHours ? <div data-testid="dp-year-end-hours-none" style={{ fontSize: 11.5, color: T.ink3, marginTop: 6 }}>No volunteer hours in {snap.taxYear} on {snap.household ? "their records" : "their record"}, so no hours line was added.</div> : null}
           <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
@@ -216,6 +216,8 @@ export function YearEndPanel({ rc, donor, household, isReadOnly }) {
           </div>
           {note && <div role="status" data-testid="dp-year-end-note" style={{ fontSize: 12, color: T.ink, marginTop: 6 }}>{note}</div>}
         </div>)}
+      {/* FIX-211: outside the statement's own box, since the paper doesn't say it */}
+      {s && (s.notOn || []).map(x => <div key={x.id} data-testid="dp-year-end-not-on" style={{ fontSize: 12.5, color: T.ink, marginTop: 8, lineHeight: 1.5 }}>{x.sentence}</div>)}
     </div>
   );
 }

@@ -12,11 +12,16 @@
 // phone; `@container (min-width: 880px)` is the desktop. Sizes are in rem so a
 // browser's text zoom grows them, and no block that holds words has a fixed
 // height: a photo band has a minimum, never a maximum.
+import { contrastRatio } from "../../../../shared/pageTheme.js";
+// The colour a heading takes on cream: the button colour when it reads there, else the accent, else ink.
+export const tileEm = t => (contrastRatio(t.act, t.cream) >= 4.5 ? t.act : contrastRatio(t.acc, t.cream) >= 4.5 ? t.acc : "rgba(21,17,13,1)");
 export const LOOK_FONTS_HREF = "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap";
 
 export const LOOK_CSS = `
 .lk{container-type:inline-size;width:100%;min-height:100vh;background:var(--lk-bg);color:var(--lk-body);font-family:'DM Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 .lk *{box-sizing:border-box}
+.lk{--focus-out:var(--lk-text);--focus-in:var(--lk-bg)}
+.lk-blocks,.lk-tilesec{--focus-out:initial;--focus-in:initial}
 .lk h1,.lk h2,.lk h3,.lk .lk-serif{font-family:var(--lk-serif);font-weight:500;color:var(--lk-text);margin:0}
 .lk h1 em,.lk h2 em,.lk h3 em{color:var(--lk-acc);font-style:italic}
 .lk p{margin:0}
@@ -68,7 +73,7 @@ export const LOOK_CSS = `
 .lk-check input{width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:var(--lk-acc)}
 .lk-fine{font-size:.8rem;color:var(--lk-muted);text-align:center;line-height:1.5}
 .lk-field{display:flex;flex-direction:column;gap:6px;font-size:.85rem;color:var(--lk-muted)}
-.lk-field input,.lk-field select{border:1px solid var(--lk-line);border-radius:10px;padding:11px 12px;font-size:1rem;background:var(--lk-surf);color:var(--lk-text);min-height:46px;width:100%}
+.lk-field input,.lk-field select{border:1px solid var(--lk-edge);border-radius:10px;padding:11px 12px;font-size:1rem;background:var(--lk-surf);color:var(--lk-text);min-height:46px;width:100%}
 .lk-row2{display:grid;grid-template-columns:1fr;gap:10px}
 .lk-err{font-size:.875rem;color:var(--lk-text);border-left:3px solid var(--lk-acc);padding:6px 10px}
 /* sections */
@@ -76,6 +81,10 @@ export const LOOK_CSS = `
 .lk-grid{display:grid;grid-template-columns:1fr;border-radius:24px;overflow:hidden;background:var(--lk-surf);border:1px solid var(--lk-line)}
 .lk-portrait{min-height:300px;display:flex;flex-direction:column;justify-content:flex-end}
 .lk-grid>.lk-portrait{order:2}
+/* FIX-299: her own blocks. White cards on the look's cream, so a card reads the same on a dark look and a light one. */
+.lk-blocks{background:var(--lk-cream);color:rgba(21,17,13,.86);padding:48px 0 30px;--pt-serif:var(--lk-serif);--pt-primary:var(--lk-tile-em);--pt-accent:var(--lk-acc);--pt-link:var(--lk-tile-em);overflow-wrap:anywhere;--pt-button:var(--lk-act);--pt-button-fg:var(--lk-act-text)}
+.lk-blocks .pt-widgets{max-width:760px;margin:0 auto}
+.lk-blocks h2,.lk-blocks h3{color:rgba(21,17,13,1)}
 .lk-tilesec{background:var(--lk-cream);padding:64px 0;color:rgba(21,17,13,.86)}
 .lk-tilesec h2{font-size:2.2rem;line-height:1.06;color:rgba(21,17,13,1)}
 .lk-tilesec h2 em{color:var(--lk-tile-em)}
@@ -136,7 +145,9 @@ export const LOOK_CSS = `
   .lk-grid{grid-template-columns:1fr 1fr}
   .lk-portrait{min-height:640px}
   .lk-grid>.lk-portrait{order:0}
+  .lk-blocks{padding:88px 0 70px}
   .lk-tilesec{padding:110px 0}
+  .lk-blocks + .lk-tilesec{padding-top:24px}
   .lk-tilesec h2{font-size:3.3rem}
   .lk-tilehead{flex-direction:row;justify-content:space-between;align-items:flex-end;margin-bottom:44px}
   .lk-tiles{grid-template-columns:1.25fr 1fr 1fr}

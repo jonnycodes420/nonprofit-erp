@@ -47,7 +47,7 @@ function useStewardType(doc) {
 const EMERALD = "#0d5c3a", BRASS = "#c9a84c";
 
 async function renderReportPdf(report, formatCell) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", layout: "landscape", margin: 36, bufferPages: true, compress: false });
   const chunks = []; doc.on("data", c => chunks.push(c));
   const done = new Promise(r => doc.on("end", r));
@@ -108,7 +108,21 @@ async function renderReportPdf(report, formatCell) {
     doc.moveTo(L, doc.y).lineTo(L + W, doc.y).strokeColor(INK).stroke(); doc.y += 3;
     line(report.totalRow, F.bold);
   }
-  const t = report.totals || { count: (report.rows || []).length, sums: [] };
+  // FIX-211: the lines that close a list to its period's total: words up to the amount's column, wrapped, never cut.
+  const closing = report.closing || [];
+  closing.forEach((l, i) => {
+    const w = xs[l.at] - L - 12, font = l.strong || i === 0 ? F.bold : F.sans;
+    const tall = doc.font(font).fontSize(8.5).heightOfString(l.label, { width: w }) + (l.note ? 11 : 0);
+    if (doc.y + tall > doc.page.height - 48) { doc.addPage(); header(); }
+    if (i === 0 || l.strong) { doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(l.strong ? 1.2 : 0.6).strokeColor(INK).stroke().lineWidth(1); doc.y += 4; }
+    const y = doc.y;
+    doc.font(font).fontSize(8.5).fillColor(INK).text(l.label, L, y, { width: w });
+    if (l.note) doc.font(F.sans).fontSize(8).fillColor(GREY).text(l.note, L, doc.y + 1, { width: w });
+    const end = doc.y;
+    doc.font(font).fontSize(8.5).fillColor(INK).text(formatCell(l.value, "money", {}), xs[l.at], y, { width: cw[l.at] - 6, lineBreak: false, align: "right" });
+    doc.y = end + 5;
+  });
+  const t = closing.length ? { count: null, sums: [] } : report.totals || { count: (report.rows || []).length, sums: [] };
   if (t.count !== null) {
     const totalLine = `${Number(t.count || 0).toLocaleString("en-US")} ${t.count === 1 ? "row" : "rows"}`
       + (t.sums && t.sums.length ? " · " + t.sums.map(s => `${s.label} ${formatCell(s.cents / 100, "money")}`).join(" · ") : "")

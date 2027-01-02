@@ -14,4 +14,10 @@ async function membershipPageRow(orgId) {
   return { levels: (lv && lv.levels) || 0, forSale: (lv && lv.for_sale) || 0 };
 }
 
-module.exports = { membershipPageRow };
+// FIX-322: the levels on her own website: the line to paste, and whether anybody can join from it. `org` = publicFacts.orgPayState.
+async function membershipSite(orgId, org) {
+  const E = require("./embed");
+  return { line: E.embedLine(org.org_slug), open: E.joinState(org, (await membershipPageRow(orgId)).forSale).open };
+}
+
+module.exports = { membershipPageRow, membershipSite };

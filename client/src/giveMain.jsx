@@ -18,12 +18,14 @@ import { installOrgBinding } from "./lib/orgBinding";
 import { installCommitGuard } from "./lib/commitGuard";
 import { installPageReady } from "./lib/pageReady";
 import { installStagingStrip, beaconsWanted } from "./lib/stagingStrip";   // STAGE-2; FIX-84: no beacons on staging
+import { installSafariTabIcon } from "./lib/safariTabIcon";   // LOGO-1: no white rim in Safari's Dark mode
 import Donate from "./pages/Donate";
 import VolunteerPage from "./pages/VolunteerPage";   // FIX-74 item 4: the volunteer and membership pages are public pages too
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 
 installOrgBinding(API);
+installSafariTabIcon();
 installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
 installCommitGuard();
 // PAGES-1: a giving page carries PERF-4's page-ready mark (lib/pageReady.js), with no beacon.

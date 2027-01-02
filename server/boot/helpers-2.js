@@ -14,14 +14,13 @@ const WAITING = require("../connections/waiting");   // FIX-113
 const { findSameGifts, newPlanMemo } = require("../connections/sameGift");   // CONNECT-5
 const AGAIN = require("../connections/sourceAsksAgain");   // FIX-139
 const REFUNDS = require("../connections/sourceRefunds");   // CONNECT-5
-let AFTER, AUTO_MOVE_OFFICER, BUILD_SHA, DB_NAME, DONOR_SUMMARY_UPDATE, GREET, HISTORY, LAPSE_DAYS, PRODUCT_ID, SKIPPED_KEPT, SKIP_LISTED_REASONS, SOURCE_AUTH_SENTENCE, SOURCE_PERMISSION_SENTENCE, SOURCE_SYNC_MAX_PAGES, SOURCE_SYNC_RESYNC_DAYS, SYS_AUTO, SYS_SOURCE, THANK_YOU_PLEDGE_FLOOR_CENTS, TOTP, _ROMAN_SUFFIX, assetHealth, billingModeStatus, dbReady, givingSourcesMod, guardFailures, guardState, guardsOk, ledgerChartSelfHeals, mailboxSyncHealth, maybeStartJourneyFromServer, money, newId, notifyFailedPending, openSourceCredentials, openThreadTx, orgTime, orgToday, orgTz, query, raiseToldFailures, reconciliationHealth, recordGift, refreshRecurringForDonors, resolvePublicAppUrl, run, signToken, sourceAdapters, sourceConfig, sweepMissedRecurring, webhookSubHealth, withAdvisoryLock, withTransaction;
+let AFTER, AUTO_MOVE_OFFICER, BUILD_SHA, DB_NAME, DONOR_SUMMARY_UPDATE, HISTORY, LAPSE_DAYS, PRODUCT_ID, SKIPPED_KEPT, SKIP_LISTED_REASONS, SOURCE_AUTH_SENTENCE, SOURCE_PERMISSION_SENTENCE, SOURCE_SYNC_MAX_PAGES, SOURCE_SYNC_RESYNC_DAYS, SYS_AUTO, SYS_SOURCE, THANK_YOU_PLEDGE_FLOOR_CENTS, TOTP, _ROMAN_SUFFIX, assetHealth, billingModeStatus, dbReady, givingSourcesMod, guardFailures, guardState, guardsOk, ledgerChartSelfHeals, mailboxSyncHealth, maybeStartJourneyFromServer, money, newId, notifyFailedPending, openSourceCredentials, openThreadTx, orgTime, orgToday, orgTz, query, raiseToldFailures, reconciliationHealth, recordGift, refreshRecurringForDonors, resolvePublicAppUrl, run, signToken, sourceAdapters, sourceConfig, sweepMissedRecurring, webhookSubHealth, withAdvisoryLock, withTransaction;
 __boot.register(c => {
   if ("AFTER" in c) AFTER = c.AFTER;
   if ("AUTO_MOVE_OFFICER" in c) AUTO_MOVE_OFFICER = c.AUTO_MOVE_OFFICER;
   if ("BUILD_SHA" in c) BUILD_SHA = c.BUILD_SHA;
   if ("DB_NAME" in c) DB_NAME = c.DB_NAME;
   if ("DONOR_SUMMARY_UPDATE" in c) DONOR_SUMMARY_UPDATE = c.DONOR_SUMMARY_UPDATE;
-  if ("GREET" in c) GREET = c.GREET;
   if ("HISTORY" in c) HISTORY = c.HISTORY;
   if ("LAPSE_DAYS" in c) LAPSE_DAYS = c.LAPSE_DAYS;
   if ("PRODUCT_ID" in c) PRODUCT_ID = c.PRODUCT_ID;
@@ -95,10 +94,12 @@ async function openSourceReader(orgId, source, { adapter = null, fetchImpl = und
   // bag. A pasted personal token has no expiry and is used as it is.
   if (source.provider === "square" && source.token_expires_at && credentials.refreshToken) {
     const tok = await require("../../routes/finance").accessTokenFor(orgId, source, "square");
-    if (!tok.ok) throw Object.assign(new Error(tok.body.sentence), { status: 401, step: "auth" });
+    if (!tok.ok) throw Object.assign(new Error(tok.body.sentence), tok.outage ? { status: tok.slow ? 429 : 503, code: tok.slow ? "rate" : "unreachable" } : { status: 401, step: "auth" });   // FIX-296: Square not answering isn't Square refusing
     credentials = { ...credentials, accessToken: tok.accessToken };
   }
-  return { use, credentials, http: sourceAdapters.readOnlyHttp(source.provider, fetchImpl ? { fetchImpl } : {}) };
+  // FIX-204: whoever reads through here (a check, its preview, its refunds) reads in the organization's own days.
+  const { timezone } = await orgTz(orgId), inDays = fn => fn && (o => fn.call(use, { ...o, timezone }));
+  return { use: { ...use, fetchRows: inDays(use.fetchRows), fetchRefunds: inDays(use.fetchRefunds) }, credentials, http: sourceAdapters.readOnlyHttp(source.provider, fetchImpl ? { fetchImpl } : {}) };
 }
 
 async function syncSource(orgId, sourceId, opts = {}) {
@@ -109,7 +110,7 @@ async function syncSource(orgId, sourceId, opts = {}) {
   return await withAdvisoryLock(`givingsource:${sourceId}`, () => syncSourceLocked(orgId, sourceId, opts));
 }
 
-async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null, actor = null, reason = "scheduled", fetchImpl = undefined, firstRead = false, found = false, match = null } = {}) {
+async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null, actor = null, reason = "scheduled", fetchImpl = undefined, firstRead = false, found = false, match = null, startsNothing = false, quiet = false } = {}) {
   const { normalizeRow, externalKey } = await givingSourcesMod();
   const source = await loadGivingSource(orgId, sourceId);
   if (!source) return { ok: false, error: "source_not_found" };
@@ -172,7 +173,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       const resumed = !!cursor;
       // FIX-113: and it starts from the oldest payment still waiting to clear or to be read, when that is earlier.
       const W = await WAITING.track({ query, run }, { orgId, source, day, usual, isBackfill, wholeSource: !(state.read && state.read.length), readsAll: use.readsAll === true, found, resumed, actor: { id: actorId, name: actorName } });
-      const since = W.since, asHistory = isBackfill || found;
+      const since = W.since, asHistory = isBackfill || found || startsNothing;   // FIX-111: messages that came before somebody turned it on
       let page = 0, done = false;
       const memo = newPlanMemo();
       while (!done && page < SOURCE_SYNC_MAX_PAGES) {
@@ -207,7 +208,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
           // is skipped and LISTED with the reason, and the run carries on.
           try {
             // FIX-139: the plan is as old as the page. A new gift is asked about once more, and written in the same turn.
-            await AGAIN.inTurn({ query, orgId, source, plan, memo, day, settled: W.settled }, onSaved => writeSourceRow(orgId, source, plan, { onSaved, day, actorId, actorName, isBackfill: asHistory, startsNothing: found, newsFrom: usual, summary, touchedDonors, refundOf: r => refundsHeard.get(r.externalId) }));
+            await AGAIN.inTurn({ query, orgId, source, plan, memo, day, settled: W.settled }, onSaved => writeSourceRow(orgId, source, plan, { onSaved, day, actorId, actorName, isBackfill: asHistory, startsNothing: found || startsNothing, newsFrom: usual, summary, touchedDonors, refundOf: r => refundsHeard.get(r.externalId) }));
             if (plan.action === "unreadable") W.hold(plan.row, "not_saved");
           } catch (rowErr) {
             console.error(`[giving-source] ${source.provider} org=${orgId} skipped one row: ${rowErr.code || rowErr.message}`);
@@ -242,8 +243,9 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
         const m = await require("../connections/sameGiftAnswers").matchAll(__boot.ctx, { orgId, sourceId, ...pressed.match, who: { id: pressed.by, name: pressed.byName || actorName } });
         Object.assign(summary, { matched: m.matched, matchedAdded: m.added, giftsCreated: summary.giftsCreated + m.added, centsCreated: summary.centsCreated + m.addedCents, duplicateQuestions: Math.max(0, summary.duplicateQuestions - m.matched - m.added) });
       }
-      const runId = await recordSourceRun(orgId, source, summary, { actorId, actorName, day });
-      if (newGiftIds.length) {
+      // FIX-111: gifts arriving one message at a time are not each a check of their own (`quiet`).
+      const runId = quiet ? null : await recordSourceRun(orgId, source, summary, { actorId, actorName, day });
+      if (newGiftIds.length && !quiet) {
         await require("../insights/readout").writeReadout(orgId, {
           sourceKind: "giving_source", sourceId: runId || sourceId, sourceName: source.display_name || source.provider,
           giftIds: newGiftIds, donorIds: [...touchedDonors], crossings: ac.crossings, becameLate: ac.becameLate, today: day,
@@ -434,7 +436,12 @@ async function writeSourceRow(orgId, source, plan, ctx) {
   // CONNECT-5: given back in full. With a gift here, recordSourceRefunds below records the refund on it.
   if (action === "refunded") { if (!gift) summary.refundsSkipped++; return; }
   if (action === "on_file") { if (gift && gift.donor_id) touchedDonors.add(gift.donor_id); summary.duplicates++; return; }
-  if (action === "asked") { summary.duplicateQuestions++; return; }
+  if (action === "asked") {
+    // FIX-204: a question asked before the day was the organization's takes the right day while it waits, so "Two gifts" writes it.
+    await run(`UPDATE gift_duplicate_questions SET occurred_at=?, candidate = jsonb_set(candidate, '{occurredAt}', to_jsonb(?::text))
+      WHERE org_id=? AND external_key=? AND door IS NULL AND status='open' AND occurred_at <> ?`, [row.occurredAt, row.occurredAt, orgId, key, row.occurredAt]);
+    summary.duplicateQuestions++; return;
+  }
   if (action === "taken_out") { summary.takenOut++; return; }
   if (action === "nobody") {
     summary.dropped.no_donor_identity = (summary.dropped.no_donor_identity || 0) + 1;
@@ -459,7 +466,7 @@ async function writeSourceRow(orgId, source, plan, ctx) {
        VALUES (?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?)
        ON CONFLICT (org_id, external_key) DO NOTHING`,
       [newId("gdq"), orgId, source.id, gift.id, gift.src_id, key, gift.donor_id,
-       row.amountCents, row.occurredAt, plan.sentence, JSON.stringify({ ...row, firstRead: isBackfill, ...(ctx.startsNothing ? { startsNothing: true } : {}), ...(ctx.refundOf(row) ? { refund: ctx.refundOf(row) } : {}) }), actorId, actorName]);
+       row.amountCents, row.occurredAt, plan.sentence, JSON.stringify({ ...row, firstRead: isBackfill, ...(ctx.startsNothing || row.startsNothing ? { startsNothing: true } : {}), ...(ctx.refundOf(row) ? { refund: ctx.refundOf(row) } : {}) }), actorId, actorName]);
     summary.duplicateQuestions++;
     return;
   }
@@ -477,8 +484,9 @@ async function writeSourceRow(orgId, source, plan, ctx) {
     // The source's default fund if an admin set one, otherwise nothing.
     // `defaultFund: false` is recordGift's donor-initiated case: nobody at the
     // organisation has said where this money goes, so it is not designated.
-    fundId: source.default_fund_id || null,
-    defaultFund: false,
+    // FIX-111: a connection people set up says which fund each of its own names is.
+    fundId: row.fundId || (row.fundSaid ? null : source.default_fund_id) || null,
+    defaultFund: false, campaign: row.campaign || "", campaignId: row.campaignId || null,
     // The bookkeeper's export shows "PayPal" on the row, which is the point.
     paymentMethod: source.display_name,
     externalId: key,
@@ -495,7 +503,7 @@ async function writeSourceRow(orgId, source, plan, ctx) {
     // gift from last spring; the gifts of the last 30 days are new to the
     // donor and are treated as new (historyGifts.js). Later syncs are live.
     history: isBackfill, today: day,
-    startsNothing: ctx.startsNothing === true,   // FIX-113: one a look back found is history whatever its day
+    startsNothing: ctx.startsNothing === true || row.startsNothing === true,   // FIX-113: one a look back found is history whatever its day
     // LIVE-1 — the read calls the after-change step once, for everyone.
     door: "giving_source_read", afterChange: false, onSaved: ctx.onSaved,
   });
@@ -569,7 +577,7 @@ async function resolveSourceDonor(orgId, source, row, { actorId, actorName, summ
 // where it came from and what it did. shape='source' so the page can tell them
 // apart without a second table.
 async function recordSourceRun(orgId, source, summary, { actorId, actorName, day }) {
-  const { providerLabel } = await givingSourcesMod();
+  const { sourceLabel } = await givingSourcesMod();
   const id = newId("imp");
   const setAside = summary.failedSkipped + summary.refundsSkipped +
     Object.values(summary.dropped || {}).reduce((a, b) => a + b, 0);
@@ -578,11 +586,11 @@ async function recordSourceRun(orgId, source, summary, { actorId, actorName, day
                           rows_in,gifts_created,donors_created,donors_merged,rows_set_aside,rows_errored,
                           dollars_in,dollars_created,actor_user_id,actor_user_name,summary_json)
      VALUES (?,?,?,?,'source',NOW(),NOW(),?,?,?,0,?,0,?,?,?,?,?)`,
-    [id, orgId, `${providerLabel(source.provider)} - checked ${day}`, null,
+    [id, orgId, `${sourceLabel(source)} - checked ${day}`, null,
      summary.rowsRead, summary.giftsCreated, summary.donorsCreated, setAside,
      summary.centsCreated / 100, summary.centsCreated / 100,
      actorId, actorName, JSON.stringify(summary)]);
-  require("../../routes/dataHealth").afterImport(orgId, id);   // CLEAN-1: Data health runs after every import
+  await require("../../routes/dataHealth").afterImport(orgId, id);   // CLEAN-1: Data health runs after every import
   return id;
 }
 // SPLIT-2 end
@@ -659,10 +667,13 @@ function sourceErrorSentence(e, source) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 250
 
-async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null, type = "cash", reason = "gift", force = false, replace = false, tribute = null }) {
+const { FINISHING } = require("../../shared/numbers/thanks");
+async function queueThankYouDraft(orgId, asked, tries = 0) {
+  const { giftId, donorId, cents, fundId = null, type = "cash", reason = "gift", force = false, replace = false, tribute = null, also = null } = asked;
   const [d] = await query(
-    `SELECT id, name, kind, salutation, spouse_name, deceased, do_not_contact, is_sample FROM donors
-      WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [donorId, orgId]);   // SAFE-7: no draft to an erased person
+    `SELECT d.id, d.name, d.kind, d.salutation, d.spouse_name, d.deceased, d.do_not_contact, d.is_sample, o.name AS org_name, o.voice_samples
+       FROM donors d JOIN orgs o ON o.id = d.org_id
+      WHERE d.id=? AND d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [donorId, orgId]);   // SAFE-7: no draft to an erased person
   if (!d) return null;
   if (d.is_sample) return null;
   if (d.deceased || d.do_not_contact) return null;
@@ -671,30 +682,35 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
 
   // FIX-45: the reads below do not depend on each other, so they go together:
   // a person is often waiting on this draft (To confirm shows it at once).
-  const [[org], fundRows, [hist], thisGiftRows] = await Promise.all([
-    query("SELECT name, voice_samples FROM orgs WHERE id=?", [orgId]),
-    fundId ? query("SELECT name, public_name FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]) : [],
+  const PF = require("../shared/publicFacts"), DG = require("../outreach/draftGifts"), PW = require("../core/propertyWords");   // FIX-301: stock and goods are named, never valued
+  // FIX-270: the letter for a pledge they finished is about that. Another gift of the day never joins it or writes over it.
+  const FINISHED = `%${FINISHING}%`;
+  const org = { name: d.org_name, voice_samples: d.voice_samples };
+  const [went, [hist], thisGiftRows] = await Promise.all([
+    giftId ? PF.giftFunds(query, orgId, [giftId]) : new Map(),
     // SAFE-2 item 3: the gifts dated on or before this one, from the one function (shared/numbers/giftCount.js).
     require("../../shared/numbers/giftCount").giftsUpTo(query, orgId, giftId).then(h => [h.before === null ? null : { before: h.before, last_date: h.lastDate }]),
     // ONE-MOVE-1: the same read finds the person's open draft for that day (no extra statement per gift)
-    giftId ? query(`SELECT g.date, g.recurring_subscription_id, g.campaign, g.anonymous, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also, od.covers AS draft_covers, od.sent_at AS cover_sent, od.skipped_at AS cover_skipped
-                      FROM gifts g LEFT JOIN LATERAL (SELECT t.id, t.gift_id, t.also_gift_ids, t.sent_at, t.skipped_at, (g.id = ANY(t.also_gift_ids)) IS TRUE AS covers FROM thank_you_drafts t JOIN gifts tg ON tg.id = t.gift_id AND tg.org_id = t.org_id
-                        WHERE t.org_id = g.org_id AND t.donor_id = g.donor_id AND t.gift_id <> g.id AND (g.id = ANY(t.also_gift_ids) OR (t.sent_at IS NULL AND t.skipped_at IS NULL AND tg.date = g.date))
+    giftId ? query(`SELECT g.date, ${PW.PROPERTY("g")} AS property, ROUND(g.amount * 100)::bigint AS own_cents, ${PW.PAID_IN_IT("g")} AS pledge_property, g.recurring_subscription_id, g.campaign, g.anonymous, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also, od.body AS day_draft_body, od.covers AS draft_covers, od.pledge AS cover_pledge, od.sent_at AS cover_sent, od.skipped_at AS cover_skipped,
+                      ${DG.HAS_OWN("g", "?")} AS has_own
+                      FROM gifts g LEFT JOIN LATERAL (SELECT t.id, t.gift_id, t.body, t.also_gift_ids, t.sent_at, t.skipped_at, (g.id = ANY(t.also_gift_ids)) IS TRUE AS covers, t.body LIKE ? AS pledge FROM thank_you_drafts t JOIN gifts tg ON tg.id = t.gift_id AND tg.org_id = t.org_id
+                        WHERE t.org_id = g.org_id AND t.donor_id = g.donor_id AND t.gift_id <> g.id AND (g.id = ANY(t.also_gift_ids) OR (t.sent_at IS NULL AND t.skipped_at IS NULL AND tg.date = g.date AND t.body NOT LIKE ?))
                         ORDER BY (g.id = ANY(t.also_gift_ids)) IS TRUE DESC, (t.skipped_at IS NULL) DESC, t.created_at LIMIT 1) od ON g.date IS NOT NULL
-                     WHERE g.id=? AND g.org_id=?`, [giftId, orgId]) : [],
+                     WHERE g.id=? AND g.org_id=?`, [FINISHED, FINISHED, FINISHED, giftId, orgId]) : [],
   ]);
   const samples = Array.isArray(org?.voice_samples) ? org.voice_samples
     : (typeof org?.voice_samples === "string" ? JSON.parse(org.voice_samples || "[]") : []);
-  const [fund] = fundRows;
+  // FIX-236: read from the gift, whose parts can be in several funds; one split between them went to no one of them.
+  const to = went.get(giftId) || { name: await PF.fundPublicName(orgId, fundId), split: false, fundId };
   // POLISH-2: a donor reads the fund's public name, or "where it's needed
-  // most" for the org's general fund. Never the bookkeeping name of that one.
-  const fundPublic = fund && String(fund.public_name || "").trim() || null;
+  // most" for the org's general fund. FIX-236: never the bookkeeping name of any fund.
+  const fundPublic = to.name;
   // The general fund is the org's oldest unrestricted fund, the same probe
   // ensureOrgLedger reads, but READ ONLY: drafting a letter never heals a
   // ledger or creates a fund (connect2-sources caught the healing version).
   // LEDGER-3: the org's one default fund (shared/numbers/defaultFund.js).
-  const genId = fund && !fundPublic ? await require("../../shared/numbers/defaultFund").defaultFundId(query, orgId) : null;
-  const generalFund = !!genId && genId === fundId;
+  const genId = to.fundId && !to.split && !fundPublic ? await require("../../shared/numbers/defaultFund").defaultFundId(query, orgId) : null;
+  const generalFund = !!genId && genId === to.fundId;
   const draftMod = await import("../../shared/draftNote.js");
   const voice = draftMod.voiceFrom(samples);
   // ── FIX-6 follow-up 8 · THE FACTS THE DRAFT MAY REST ON ─────────────────
@@ -709,8 +725,11 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   // FIX-73 item 1: A DRAFT IS KEYED TO THE GIFTS IT COVERS. A gift another draft already thanks for (folded into its day,
   // or joined by a merge) never gets a second one, not even the "you finished your pledge" letter: waiting or sent, that
   // draft is the thank-you; set aside, nobody meant to send one.
-  if (thisGift && thisGift.draft_covers && (replace || thisGift.cover_sent || thisGift.cover_skipped))
+  if (thisGift && thisGift.draft_covers && (replace || thisGift.cover_sent || thisGift.cover_skipped || thisGift.cover_pledge))
     return thisGift.cover_skipped ? null : { id: thisGift.day_draft_id, voice: null, folded: true };
+  // FIX-270: and one with a letter of its own (it finished a pledge) never joins another gift's letter, whichever came first. An
+  // ordinary one that still waits for this gift alone isn't that: two gifts of a day can each have written one.
+  if (thisGift && thisGift.has_own && !replace) return null;
   const monthsSince = hist && hist.last_date && thisGift && thisGift.date
     ? Math.max(0, Math.round((new Date(thisGift.date) - new Date(hist.last_date)) / (1000 * 60 * 60 * 24 * 30.44)))
     : null;
@@ -726,41 +745,62 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   };
   // FIX-45: the greeting reads the record's salutation or both names on it.
   const person = { salutation: d.salutation, spouseName: d.spouse_name, kind: d.kind };
+  const dayLetter = async (ids, more = facts, always = giftId) => {
+    // NUMBERS-10 item 4: the draft names each gift ("your gifts of $1,000 and $25"), never their sum
+    // as one gift; and it names the fund only when every gift went to it.
+    // FIX-70 item 3: after refunds, and only those still owed thanks ("your gifts of $25 and $0" named a refunded one).
+    const allDay = await query(`SELECT ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")} * 100)::bigint AS cents, ${PW.PROPERTY("g")} AS property, g.fund_id, ${PF.GIFT_SPLIT("g")} AS split, g.date FROM gifts g
+      WHERE g.org_id=? AND g.id = ANY(?) AND (g.id = ? OR ${require("../../shared/numbers/thanks").AWAITING("g")}) ORDER BY g.created_at, g.id`, [orgId, ids, always]);
+    if (!allDay.length) return null;
+    const left = allDay.filter(r => r.cents > 0), dayGifts = left.length ? left : allDay;   // FIX-270: nor the letter's own gift, once it is refunded in full
+    const oneFund = dayGifts.every(r => (r.fund_id || null) === (to.fundId || null) && !r.split);
+    return draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), given: dayGifts.length > 1 ? dayGifts.map(r => PW.named(r.property)) : PW.named((dayGifts[0] || {}).property), giftCents: Number((dayGifts[0] || {}).cents) || cents, fundName: oneFund ? fundPublic : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...more, giftCountBefore: null, isFirstGift: null });
+  };
+  const given = PW.named(thisGift && thisGift.property);
+  // A pledge paid partly in stock or goods names its last payment (with any other this letter covers), not the pledge's figure: that would say what they counted for.
+  const lastOnly = !!(thisGift && (given || thisGift.pledge_property)), several = !!(also && also.length);
   const draft = reason === "pledge_completed"
-    ? (() => { const t = draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic || fund?.name || null, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null });
-               return { ...t, body: t.body.replace("Thank you for your gift of", "Thank you for finishing your pledge of") }; })()
-    : draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic || fund?.name || null, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, ...facts });
+    ? await (async () => { const t = lastOnly && several ? await dayLetter([giftId, ...also], {})
+                 : draftMod.thankYouDraft({ donorName: d.name, giftCents: lastOnly ? +thisGift.own_cents : cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, given });
+               return { ...t, body: lastOnly ? t.body.replace("Thank you for your gift", `${FINISHING} with your gift`) : t.body.replace("Thank you for your gift of", `${FINISHING} of`) }; })()
+    : several ? await dayLetter([giftId, ...also])
+    : draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, given, ...facts });
   // ONE DRAFT PER GIFT. `replace` is for the one case where Steward has a
   // better thing to say about a gift it has already drafted (a final pledge
   // payment that COMPLETED the pledge) — and it never overwrites a letter she
   // has already sent or deliberately skipped.
   // ONE-MOVE-1 item 3: one person's gifts on one day make ONE draft. A second gift that day joins
   // the open draft (server/outreach/draftGifts.js), which is written again for the day's total.
-  if (!replace && reason === "gift" && giftId && thisGift && thisGift.date) {
-    const DG = require("../outreach/draftGifts");
-    const open = thisGift.day_draft_id ? { id: thisGift.day_draft_id, gift_id: thisGift.day_draft_gift, also_gift_ids: thisGift.day_draft_also || [] } : null;
+  // A letter written again because one of its gifts was edited (`replace`, and no `also`) names every gift it covers, not that one alone.
+  const edited = replace && reason === "gift" && !also;
+  if ((edited || !replace) && reason === "gift" && giftId && thisGift && thisGift.date) {
+    const open = replace ? await DG.sharedDraftOf(query, orgId, giftId) : thisGift.day_draft_id ? { id: thisGift.day_draft_id, gift_id: thisGift.day_draft_gift, also_gift_ids: thisGift.day_draft_also || [], body: thisGift.day_draft_body } : null;
     if (open) {
       const ids = [...new Set([...DG.giftIdsOf(open), giftId])];
-      // NUMBERS-10 item 4: the draft names each gift ("your gifts of $1,000 and $25"), never their sum
-      // as one gift; and it names the fund only when every gift went to it.
-      // FIX-70 item 3: after refunds, and only those still owed thanks ("your gifts of $25 and $0" named a refunded one).
-      const dayGifts = await query(`SELECT ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")} * 100)::bigint AS cents, g.fund_id, g.date FROM gifts g
-        WHERE g.org_id=? AND g.id = ANY(?) AND (g.id = ? OR ${require("../../shared/numbers/thanks").AWAITING("g")}) ORDER BY g.created_at, g.id`, [orgId, ids, giftId]);
-      const oneFund = dayGifts.every(r => (r.fund_id || null) === (fundId || null));
-      const day = draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), giftCents: Number((dayGifts[0] || {}).cents) || cents, fundName: oneFund ? (fundPublic || fund?.name || null) : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...facts, giftCountBefore: null, isFirstGift: null });
-      await query(`UPDATE thank_you_drafts SET body=?, also_gift_ids=? WHERE id=? AND org_id=? AND sent_at IS NULL AND skipped_at IS NULL`,
-        [day.body, ids.filter(x => x !== open.gift_id), open.id, orgId]);
+      const day = await dayLetter(ids, facts, replace ? "" : giftId);
+      if (!day) return null;   // written again, and none of its gifts waits for thanks
+      // Only if it still says and covers what was read; otherwise somebody else wrote it meanwhile, and it is read again.
+      if (!(await DG.join(query, orgId, open, { giftId, body: day.body, also: ids.filter(x => x !== open.gift_id), finished: FINISHED }))) {
+        if (tries >= 20) throw new Error(`thank-you draft ${open.id} changed at every try`);
+        return queueThankYouDraft(orgId, asked, tries + 1);
+      }
       return { id: open.id, voice: day.voice, folded: true };
     }
   }
   const conflict = replace
-    ? `ON CONFLICT (org_id, gift_id) DO UPDATE SET body=EXCLUDED.body, voice=EXCLUDED.voice
-        WHERE thank_you_drafts.sent_at IS NULL AND thank_you_drafts.skipped_at IS NULL`
+    ? `ON CONFLICT (org_id, gift_id) DO UPDATE SET body=EXCLUDED.body, voice=EXCLUDED.voice, also_gift_ids=${also ? "EXCLUDED" : "thank_you_drafts"}.also_gift_ids
+        WHERE thank_you_drafts.sent_at IS NULL AND thank_you_drafts.skipped_at IS NULL${edited ? " AND cardinality(thank_you_drafts.also_gift_ids) = 0" : ""}`
     : "ON CONFLICT (org_id, gift_id) DO NOTHING";
   const rows = await query(
-    `INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice)
-     VALUES (?,?,?,?,?,?) ${conflict} RETURNING id`,
-    [newId("ty"), orgId, donorId, giftId, draft.body, draft.voice]);
+    `INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice,also_gift_ids)
+     VALUES (?,?,?,?,?,?,?::text[]) ${conflict} RETURNING id`,
+    [newId("ty"), orgId, donorId, giftId, draft.body, draft.voice, also || []]);
+  // A gift joined this letter since it was read: written again, for both.
+  if (!rows[0] && edited && giftId && tries < 20 && await DG.sharedDraftOf(query, orgId, giftId)) return queueThankYouDraft(orgId, asked, tries + 1);
+  if (rows[0] && !replace && reason === "gift" && thisGift && thisGift.date) {
+    const joined = await DG.oneForTheDay(query, orgId, { id: rows[0].id, donorId, finished: FINISHED }, () => queueThankYouDraft(orgId, asked, tries));
+    if (joined) return joined;
+  }
   return rows[0] ? { id: rows[0].id, voice: draft.voice } : null;
 }
 // SPLIT-2 end
@@ -790,8 +830,8 @@ async function processPledgeInstallmentReminders(opts = {}) {
     out.orgs++;
     const today = opts.today || orgToday(org);                    // ORG_TZ_SEAM_OK
     const cutoff = orgTime.addDays(today, -draftMod.PLEDGE_LATE_DAYS);
-    const late = await query(
-      `SELECT i.id, i.pledge_id, i.due_date, i.amount, p.donor_id, p.amount AS pledge_amount,
+    const late = (await query(
+      `SELECT i.id, i.pledge_id, i.due_date, i.amount, p.created_at AS pledge_recorded, p.donor_id, p.amount AS pledge_amount,
               d.name AS donor_name, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
               d.assigned_to, d.assigned_to_name,
               COALESCE(${require("../../shared/numbers/pledges").PAID_OF("p")}, 0) AS paid
@@ -808,7 +848,7 @@ async function processPledgeInstallmentReminders(opts = {}) {
           AND d.do_not_solicit IS NOT TRUE
           AND (d.kind IS NULL OR d.kind = 'person')
         ORDER BY i.due_date ASC`,
-      [org.id, cutoff]);
+      [org.id, cutoff])).filter(i => !require("../core/firstReminder").isTooNew(i.pledge_recorded, org, today));   // FIX-246: recorded in the last 14 days
     const samples = Array.isArray(org.voice_samples) ? org.voice_samples
       : (typeof org.voice_samples === "string" ? JSON.parse(org.voice_samples || "[]") : []);
     const voice = draftMod.voiceFrom(samples);
@@ -847,7 +887,10 @@ async function processPledgeInstallmentReminders(opts = {}) {
 // BUILD-72 rule: status is DERIVED, never an independent flag). This is what
 // happens next: the donor finished what they promised, which is the single best
 // moment to say thank you, and nobody was telling her.
-async function onPledgeSettled(orgId, pledgeId) {
+// FIX-270 · `gifts`: the payments of it a bank slip is saving at this moment, in the slip's order. One letter covers them all, and a
+// fault here stops the slip, because it is inside the slip's own transaction.
+// `waiting`: a refund was undone and the pledge may be finished again. Only a letter still waiting gets its words back; no new one is written.
+async function onPledgeSettled(orgId, pledgeId, { gifts = null, waiting = false } = {}) {
   const [p] = await query("SELECT id, donor_id, amount, status FROM pledges WHERE id=? AND org_id=?", [pledgeId, orgId]);
   if (!p || p.status !== "fulfilled") return null;
   // Its open instalments close with it: a pledge that is paid cannot be late.
@@ -855,20 +898,24 @@ async function onPledgeSettled(orgId, pledgeId) {
               WHERE org_id=? AND pledge_id=? AND paid_gift_id IS NULL
                 AND EXISTS (SELECT 1 FROM pledges q WHERE q.id=? AND q.status='fulfilled')`,
     [orgId, pledgeId, pledgeId]);
-  const [last] = await query(
-    "SELECT id FROM gifts WHERE org_id=? AND pledge_id=? ORDER BY date DESC NULLS LAST, id DESC LIMIT 1", [orgId, pledgeId]);
+  const [last] = gifts ? [{ id: gifts[gifts.length - 1] }] : await query(
+    "SELECT id FROM gifts WHERE org_id=? AND pledge_id=? AND refund_of IS NULL ORDER BY date DESC NULLS LAST, created_at DESC, id DESC LIMIT 1", [orgId, pledgeId]);   // FIX-270: the payment that finished it, never a refund's own row
   if (!last) return null;
+  const covers = waiting ? await require("../core/takeBack").part("letterWaits")(query, orgId, last.id) : gifts && gifts.slice(0, -1);   // the letter's other gifts
+  if (waiting && !covers) return { pledgeId, closed: true, thankYou: null };
   // ONE DRAFT PER GIFT is the queue's rule, so this does not add a second
   // letter — it REPLACES the one the final payment already earned with the
   // better thing to say. She sends one letter, and it is about the promise
   // they finished rather than the last instalment of it.
-  const upgraded = await queueThankYouDraft(orgId, { giftId: last.id, donorId: p.donor_id,
+  const writing = queueThankYouDraft(orgId, { giftId: last.id, donorId: p.donor_id,
     cents: money.toCents(p.amount) ?? 0, fundId: null, type: "pledge completed",
-    reason: "pledge_completed", force: true, replace: true }).catch(() => null);
+    reason: "pledge_completed", force: true, replace: true, also: covers });
+  const upgraded = await (gifts ? writing : writing.catch(() => null));
   return { pledgeId, closed: true, thankYou: upgraded?.id || null };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 261
+const SERVER_NAME = require("crypto").randomBytes(3).toString("hex");
 // DEVBOARD-1: /ops reads the same object in-process, so the page and /health never differ.
 function healthBody() {
   // billing.ok is the cached mode-consistency result (booleans/mode only — no
@@ -887,9 +934,13 @@ function healthBody() {
     product: PRODUCT_ID, database: DB_NAME,
     // STAGE-1: "staging" or "production" (server/shared/stagingEnv.js).
     env: require("../shared/stagingEnv").envName(),
+    // FIX-305: which web server answered (a random word made as it started) and how many there should be: a deploy is checked on each.
+    server: { name: SERVER_NAME, of: require("../auth/signInsEnded").replicas() },
     status: "ok", version: "1.1.0", buildSha: BUILD_SHA, db: dbReady, sentry: !!process.env.SENTRY_DSN,
     // FIX-100: the last database change this copy took, how many have run, how many wait, and one fingerprint of the real layout. No table names.
     schema: require("../db/changeRecord").healthNow(),
+    // FIX-99: whether the watch on statements that name no organization is running, and two counts. Never a place: this page is public.
+    ...require("../db/orgScope").health(),
     // SPEED-7: event-loop delay since boot and the last stalls of 100 ms or more, with the route shapes in flight (server/perf/loopStalls.js).
     loop: require("../perf/loopStalls").read(),
     // REDTEAM-2: is the database's certificate checked? "verified" (a CA is set),
@@ -1361,8 +1412,23 @@ function pledgeDisplayStatus(paid, amount, storedStatus) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 310
 
-async function recalcPledgePayment(pledgeId, orgId) {
-  const rows = await query("SELECT * FROM pledges WHERE id=? AND org_id=?", [pledgeId, orgId]);
+// FIX-212: the pledge is held from before its payments are added up until its status is written, so of two corrected at the same
+// moment the second counts the first. That takes a transaction, so a caller with none gets one here.
+// FIX-270: a payment was taken back, so the pledge is open again and a waiting "Thank you for finishing your pledge" isn't true. It goes
+// back to thanking for its gifts. One that was sent or set aside is left, and so is one about another pledge.
+async function notFinishedAfterAll(orgId, p) {
+  const NET = require("../../shared/numbers/refunds").NET_AMOUNT("g");
+  for (const ids of await require("../core/takeBack").part("finishedLetters")(query, orgId, p.donor_id, FINISHING)) {
+    const gifts = await query(`SELECT g.id, g.fund_id, g.pledge_id, ROUND(g.amount * 100)::float8 AS cents, ROUND(${NET} * 100)::float8 AS left FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND g.refund_of IS NULL`, [orgId, ids]);
+    const own = gifts.find(g => g.id === ids[0]);   // one whose gift is on another pledge now is about that one
+    if (!own || (own.pledge_id ? own.pledge_id !== p.id : own.id !== p.fulfilled_gift_id)) continue;
+    // Its own gift can be refunded in full while another it covers isn't: then it thanks for that one (dayLetter names what is left).
+    await queueThankYouDraft(orgId, { giftId: own.id, donorId: p.donor_id, cents: own.left > 0 ? own.left : own.cents, fundId: own.fund_id, force: true, replace: true, also: gifts.filter(g => g !== own && g.left > 0).map(g => g.id) });
+  }
+}
+function recalcPledgePayment(pledgeId, orgId) { return require("../db/query").inOneStep(() => recalcHeldPledge(pledgeId, orgId)); }
+async function recalcHeldPledge(pledgeId, orgId) {
+  const rows = await query("SELECT * FROM pledges WHERE id=? AND org_id=? FOR NO KEY UPDATE", [pledgeId, orgId]);
   if (!rows.length) return null;
   const p = rows[0];
   const paidRows = await query(
@@ -1388,6 +1454,7 @@ async function recalcPledgePayment(pledgeId, orgId) {
               fulfilled_gift_id=NULL, fulfilled_at=NULL, surplus_amount=0, updated_at=NOW()
        WHERE id=? AND org_id=?`,
       [pledgeId, orgId]);
+    if (p.status === "fulfilled") await notFinishedAfterAll(orgId, p);
   }
   return {
     paid, balance: round2(Math.max(0, amount - paid)),
@@ -1421,11 +1488,8 @@ async function allocateReceiptNumber(orgId) {
 // SPLIT-2 server.js piece 313
 
 function applyReceiptTokens(str, org, donor) {
-  if (!str) return "";
-  // FIX-46: "Dear {{donor_name}}" greets (shared/greeting.js), loaded at boot.
-  const greeted = GREET ? GREET.greetMerge(str, GREET.greetingName(donor || {})) : String(str);
-  return greeted.replace(/\{\{donor_name\}\}/g, donor.name || "").replace(/\{\{org_name\}\}/g, org.name || "");
+  return require("../shared/receiptMessage").receiptMessage(str, org, donor);   // FIX-277: "" while it has a field nobody filled
 }
 // SPLIT-2 end
 
-__share({ loadGivingSource, syncSource, previewSource, noteSkippedRow, writeSourceRow, resolveSourceDonor, recordSourceRun, classifySourceError, sourceErrorSentence, queueThankYouDraft, processPledgeInstallmentReminders, onPledgeSettled, healthBody, statusCheckOnce, dpaViewer, _titleCaseWord, displayNameCase, orgOwns, orgPlanTier, requireCrm, recordMove, recordAutoMove, autoLapseOrg, unlapseHeldByPledge, recalcDonorSummary, writeAuditLog, mfaVerifyForUser, inviteeDisplayName, round2, pledgeStatusFor, pledgeDisplayStatus, recalcPledgePayment, allocateReceiptNumber, applyReceiptTokens });
+__share({ loadGivingSource, syncSource, previewSource, planSourceRows, newPlanMemo, noteSkippedRow, writeSourceRow, resolveSourceDonor, recordSourceRun, classifySourceError, sourceErrorSentence, queueThankYouDraft, processPledgeInstallmentReminders, onPledgeSettled, healthBody, statusCheckOnce, dpaViewer, _titleCaseWord, displayNameCase, orgOwns, orgPlanTier, requireCrm, recordMove, recordAutoMove, autoLapseOrg, unlapseHeldByPledge, recalcDonorSummary, writeAuditLog, mfaVerifyForUser, inviteeDisplayName, round2, pledgeStatusFor, pledgeDisplayStatus, recalcPledgePayment, allocateReceiptNumber, applyReceiptTokens });

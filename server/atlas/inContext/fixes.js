@@ -95,17 +95,21 @@ async function moveGift(c) {
   const yr = gift.date ? fy.yearStarting(fy.startYearOf(gift.date, sm), sm) : null;
   const toDay = yr ? (yr.end < c.today ? yr.end : c.today) : null;
   if (to.fund) {
-    const lines = await c.query("SELECT fund_id, amount FROM gift_fund_lines WHERE org_id=? AND gift_id=?", [c.orgId, gift.id]);
+    // FIX-227: its parts as they are now (less than was given once Stripe's own page lowered it), so Undo's add up to the gift
+    let lines = ((await require("../../../shared/numbers/fundLines").partsFor(c.query, c.orgId, [gift.id])).get(gift.id) || []).filter(p => p.cents).map(p => ({ fund_id: p.fundId, amount: p.cents / 100 }));
+    if (lines.length === 1) { gift = { ...gift, fund_id: lines[0].fund_id }; lines = []; }   // FIX-264: one line alone is an ordinary gift on that fund
     rows.push({ label: "Fund", before: lines.length ? `split across ${lines.length} funds` : fundName(gift.fund_id), after: to.fund.name });
     body.fundId = to.fund.id;
     undoBody.fundId = gift.fund_id || null;
     if (lines.length) undoBody.fundLines = lines.map(l => ({ fundId: l.fund_id, amount: Number(l.amount) }));
     if (yr && gift.date >= yr.start && gift.date <= toDay) {
       const label = `${yr.chartLabel}, to ${day(toDay)}`;
+      // FIX-227: its refunds go with it, so what moves is the gift less those of this same year
+      const moves = amount - await require("../../../shared/numbers/refunds").refundedOf(c.query, c.orgId, gift.id, yr.start, toDay);
       const was = await giftsFigure(c, { from: yr.start, to: toDay, fund: gift.fund_id || "none" });
       const now = await giftsFigure(c, { from: yr.start, to: toDay, fund: to.fund.id });
-      if (!lines.length && was != null) totals.push({ label: `${fundName(gift.fund_id)} (${label})`, before: usd(was), after: usd(was - amount), source: { key: "gifts", params: { from: yr.start, to: toDay, fund: gift.fund_id || "none" } }, cents: [was, was - amount] });
-      if (now != null) totals.push({ label: `${to.fund.name} (${label})`, before: usd(now), after: usd(now + amount), source: { key: "gifts", params: { from: yr.start, to: toDay, fund: to.fund.id } }, cents: [now, now + amount] });
+      if (!lines.length && was != null) totals.push({ label: `${fundName(gift.fund_id)} (${label})`, before: usd(was), after: usd(was - moves), source: { key: "gifts", params: { from: yr.start, to: toDay, fund: gift.fund_id || "none" } }, cents: [was, was - moves] });
+      if (now != null) totals.push({ label: `${to.fund.name} (${label})`, before: usd(now), after: usd(now + moves), source: { key: "gifts", params: { from: yr.start, to: toDay, fund: to.fund.id } }, cents: [now, now + moves] });
     }
   }
   if (to.camp) {
@@ -198,7 +202,8 @@ async function recurring(c) {
   const fn = first(person.name);
   const AT = await import("../../../shared/atlas.js");
   const subject = `Your ${s.interval === "year" ? "yearly" : "monthly"} gift`;
-  const body = `Dear ${fn},\n\nThank you for giving ${usd(s.cents)} every ${s.interval === "year" ? "year" : "month"}. Your last ${s.interval === "year" ? "yearly" : "monthly"} gift didn't come through${s.period_end ? ` after ${day(s.period_end)}` : ""}, so I wanted you to know. If you'd like to keep giving, reply here and we'll help you update it.\n\nWith gratitude,`;
+  const said = require("../../../shared/spokenName.cjs").spokenFirst(person.name);   // FIX-212
+  const body = `${said ? `Dear ${said}` : "Hello"},\n\nThank you for giving ${usd(s.cents)} every ${s.interval === "year" ? "year" : "month"}. Your last ${s.interval === "year" ? "yearly" : "monthly"} gift didn't come through${s.period_end ? ` after ${day(s.period_end)}` : ""}, so I wanted you to know. If you'd like to keep giving, reply here and we'll help you update it.\n\nWith gratitude,`;
   const due = AT.addDays(c.today, 2);
   return {
     kind: "recurring", donorId: person.id,

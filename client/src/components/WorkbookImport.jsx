@@ -15,19 +15,24 @@ import { rethrowProgrammerError, errorMessage } from "../lib/domainError";
 import { T, Spin } from "./shared";
 import {
   buildWorkbookSubmission, buildStandardMapping, buildWorkbookSignals, extractWorkbookLegend,
-  STANDARD_DONOR_FIELDS, STANDARD_GIFT_FIELDS, inferDateConventionCells,
+  STANDARD_DONOR_FIELDS, STANDARD_GIFT_FIELDS, inferDateConventionCells, recurringMatched,
 } from "../../../shared/importShape";
 import { detectExclusionColumn, proposeCustomField, proposalEvidenceText } from "../../../shared/customFieldShape";
 import { importLeadSentence, decisionsFromSubmission } from "../../../shared/importSentence";
 import { workbookUnbalanced, receiptDiffHeadline } from "../../../shared/importGiftRules";   // IMPORT-13: the receipt's own check stops the import
-import { workbookChecks } from "../../../shared/workbookReceipt";   // FIX-138: shown = written + already here + waiting
+import { workbookEnd, receiptLineWords } from "../../../shared/workbookReceipt";   // FIX-138: shown = written + already here + waiting
 import { makeT, capitalize } from "../../../shared/vocabulary";
 import { ColumnTargetSelect } from "./ColumnTargetSelect";
 import { displayDate } from "../../../shared/displayDate";
 import { buildMoveFileFacts, newRunId } from "../../../shared/movePlan";
 import { countLabel } from "../../../shared/countWords.js";
 import ImportUndo from "./ImportUndo";
+import { NotMarked } from "./import/MonthlyGivers";   // FIX-292
+import { ImportedBefore } from "./import/ImportedBefore";
+import { SavedAnyway, useSavedAnyway, answerLost } from "./import/SavedAnyway";   // FIX-237: an answer that never came
+import { cellsKey } from "../lib/fileHash";
 import { RemindersToday } from "./import/RemindersToday";   // FIX-116
+import { ImportProgress } from "./import/ImportProgress";   // FIX-138: the gifts from this month, saved behind the screen
 
 const ROLE_LABEL = { donors: "Donors", gifts: "Gifts", pledges: "Pledges", recurring: "Recurring", chrome: "Not data", decoy: "Superseded copy", empty: "Empty", unknown: "Unknown" };
 const ROLE_COLOR = r => r === "donors" || r === "gifts" ? T.greenText : r === "pledges" || r === "recurring" ? T.brassText : T.ink3;
@@ -81,6 +86,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
   // the write's own rule), and whether a flag a note reads like is applied
   const [peopleMatch, setPeopleMatch] = useState(null);
   const [noteFlags, setNoteFlags] = useState("list");
+  const [lateErrors, setLateErrors] = useState([]);   // FIX-138: gifts from this month that weren't saved once their turn came
   const [building, setBuilding] = useState(false);
   const [progressText, setProgressText] = useState("");
   // NUMBERS-4: the write's one progress bar, by its three steps (the people
@@ -99,6 +105,11 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
     String(fileName || "").split(/[\\/]/).pop().replace(/\.[A-Za-z0-9]{1,8}$/, "").trim() || "Import");
   const [savedRecord, setSavedRecord] = useState(null);   // { id, name } once the run is on the record
   const [startedAt] = useState(() => new Date().toISOString());
+  const [runId, setRunId] = useState(null);         // FIX-237: one per preview, kept for every press, so a press that lands late is written once
+  const [before, setBefore] = useState(null);       // this same workbook, imported earlier
+  const [again, setAgain] = useState(null);         // and she said yes, import it again
+  const [fileKey, setFileKey] = useState(null);
+  const lost = useSavedAnyway();
   // BUILD-86 Part B — HER WORDS. One reader, from the org's stored vocabulary;
   // an org that answered nothing gets today's strings byte-identically.
   const t = useMemo(() => makeT(vocabulary), [vocabulary]);
@@ -116,6 +127,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
   const giftSheets = roled.filter(s => s.role === "gifts");
   const pledgeSheet = roled.find(s => s.role === "pledges") || null;
   const recurringSheet = roled.find(s => s.role === "recurring") || null;
+  const recurringN = useMemo(() => recurringMatched(donorsSheet, recurringSheet), [donorsSheet, recurringSheet]);   // FIX-292: the rows that find their person
   const giftAlone = !donorsSheet && giftSheets.length > 0;   // Part 2.5 — link to the org's existing records
 
   // BUILD-83 Part 1 — one signal per (sheet, kind, colour), over DATA ROWS only.
@@ -204,6 +216,9 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         }
       }
       const tBuild0 = Date.now();
+      setRunId(newRunId()); lost.clear();
+      const key = await cellsKey(workbook.roled.map(s => [s.name, s.headers, s.rows]));
+      setFileKey(key);
       const sub = buildWorkbookSubmission(roled, {
         signals, signalAnswers, legend, includeDecoy,
         currentYear: new Date().getFullYear(),
@@ -214,8 +229,8 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
       if (!giftAlone && sub.donors && sub.donors.length) {
         setProgressText(`Checking ${fmtN(sub.donors.length)} people against the people already in Steward…`);
         const people = sub.donors.map(d => ({ name: d.name || "", email: d.email || "", externalDonorId: d.externalDonorId || "", _line: d._line }));
-        const pm = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: people, gifts: [], dryRun: true, matchPeople: true, identityResolved: true }) }).catch(() => null);
-        setPeopleMatch(pm && pm.matchPeople ? pm : null);
+        const pm = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: people, gifts: [], dryRun: true, matchPeople: true, identityResolved: true, file: { key, name: fileName } }) }).catch(() => null);
+        setPeopleMatch(pm && pm.matchPeople ? pm : null); setBefore((pm && pm.importedBefore) || null);
       }
       setTiming(t => ({ ...(t || {}), toSummary: (Date.now() - tBuild0) / 1000 }));
       // gift-alone: ask the server how the link would land BEFORE the write —
@@ -224,8 +239,8 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
       if (giftAlone && sub.giftAloneItems) {
         setProgressText(`Checking ${fmtN(sub.giftAloneItems.length)} gifts against your existing records…`);
         const giftRows = sub.giftAloneItems.map(i => ({ donorExternalId: i.donorId, email: i.email || "", name: i.name || "", line: i.line, ...i.gift }));
-        const dr = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: [], gifts: giftRows, linkToExisting: true, dryRun: true }) });
-        setLinkPreview(dr);
+        const dr = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: [], gifts: giftRows, linkToExisting: true, dryRun: true, file: { key, name: fileName } }) });
+        setLinkPreview(dr); setBefore(dr.importedBefore || null);
       }
       setStep("summary");
     } catch (e) {
@@ -248,21 +263,8 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
   // user made in the mapper and used in two places: the receipt on screen and
   // the stored summary, so reopening the run six months later says the same
   // thing it said the morning it ran.
-  const leadSentenceFor = (res, sem) => {
-    const rec = res && res.reconciliation ? res.reconciliation : null;
-    const dollars = (rec && rec.dollars) || {};
-    const rows = (rec && rec.rows) || {};
-    const c = v => Math.round((Number(v) || 0) * 100);
-    return importLeadSentence({
-      decisions: decisionsFromSubmission(submission, { ...(res || {}), semantics: sem || null }),
-      totals: {
-        donors: Number(res && res.created) || 0,
-        gifts: Number(rows.created) || 0,
-        cents: c(dollars.created),
-        unaccountedCents: c(dollars.inFile) - (c(dollars.created) + c(dollars.skipped) + c(dollars.errored)),
-      },
-    }, t);
-  };
+  const leadSentenceFor = (res, sem, end = workbookEnd(submission, res, sem)) =>
+    importLeadSentence({ decisions: decisionsFromSubmission(submission, { ...(res || {}), semantics: sem || null }), totals: end.totals }, t);
 
   // The file side of the Move Report, from the SAME submission object the
   // write was built from (buildWorkbookSubmission -- the BUILD-82 rule that
@@ -295,6 +297,8 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
     return () => { live = false; };
   }, []);
 
+  // What the first request says about the file, so the server's own record of the run names it even if nothing more arrives.
+  const runFacts = () => ({ name: importName, sourceFilename: fileName || null, shape: giftAlone ? "gifts" : "workbook", startedAt, migrationSource: moveSource || undefined, moveFile: moveFileFacts(), fileKey });
   const recordRun = async (res, sem, runId) => {
     const rec = res && res.reconciliation ? res.reconciliation : null;
     const rows = (rec && rec.rows) || {};
@@ -345,40 +349,39 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
       const r = await apiFetch("/imports", { method: "POST", body: JSON.stringify(body) });
       setSavedRecord({ id: r.id, name: r.name, reconciled: r.reconciled !== false, findings: r.findings || [] });
     } catch (e) {
+      if (answerLost(e)) throw e;
       console.error("[import] could not record the run:", e);
-      setSavedRecord({ error: errorMessage(e, "This import is not on your Imports list.") });
+      // FIX-237: its record was saved with the file, so a refusal here (it was complete already) still has it on the list
+      const s = await apiFetch(`/imports/${encodeURIComponent(runId)}/standing`).catch(() => null);
+      setSavedRecord(s && s.in && !s.undone ? { id: runId, name: s.name, reconciled: true, findings: [] } : { error: errorMessage(e, "This import is not on your Imports list.") });
     }
   };
 
   const doImport = async () => {
     if (!submission) return;
-    setBuilding(true); setErr("");
+    setBuilding(true); setErr(""); lost.clear();
     const tWrite0 = Date.now();
     // TRANS-1 Part 3 — the run id is minted HERE, before a row is written, so
     // the gifts and the people this file creates carry it and the Move Report
     // can scope itself to this one file. The same id is handed to POST
     // /imports below, which is the row the report reads its file side from.
-    const runId = newRunId();
+    // FIX-237: once per preview (buildNow), and the same one for every press.
     try {
       if (giftAlone) {
         // Part 2.5 — gifts alone, linked to the org's existing records
         const allItems = submission.giftAloneItems || [];
         setProgressText(`Linking ${fmtN(allItems.length)} gifts to your existing records…`);
         const giftRows = allItems.map(i => ({ donorExternalId: i.donorId, email: i.email || "", name: i.name || "", line: i.line, ...i.gift }));
-        const res = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: [], gifts: giftRows, linkToExisting: true, importId: runId }) });
+        const res = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: [], gifts: giftRows, linkToExisting: true, importId: runId, run: runFacts() }) });
+        if (res.alreadyIn) { lost.saved(runId); setBuilding(false); return; }   // an earlier press of this same import is in
         setResult({ ...res, giftAlone: true });
         await recordRun(res, null, runId);
       } else {
         setWriteStep(1);
         setProgressText(`Step 1 of 3: writing ${fmtN(submission.donors.length)} donors + ${fmtN(submission.gifts.length)} gifts, one transaction, all or nothing…`);
         const donors = submission.donors.map(({ _line, _freqMonthlyClaim, _staleChargeClaim, staleFrequency, address1, ...d }) => d);
-        const res = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({
-          donors, gifts: submission.gifts, identityResolved: true, importId: runId,
-        })});
-        setWriteStep(2);
-        setProgressText("Step 2 of 3: routing pledges and merges…");
-        const sem = await apiFetch("/donors/import-semantics", { method: "POST", body: JSON.stringify({
-          importId: runId,   // FIX-60: Undo import takes these pledges with the gifts
+        // FIX-237: the pledges and folds go with the file, so they are kept with it if this screen never gets to ask for them
+        const semantics = {
           // IMPORT-13: the name and email ride too, so a Pledges sheet keyed by name finds its person
           pledges: submission.pledges.pledges.map(p => ({ donorExternalId: p.donorExternalId, donorName: p.donorName, donorEmail: p.donorEmail, amount: p.amount, date: p.date, dueDate: p.dueDate, dueStated: p.dueStated, pledgedOn: p.pledgedOn, externalId: p.externalId, status: p.status })),
           // BUILD-83 FIX — send the fold in the shape the persist path stores:
@@ -389,7 +392,16 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
             surviving: m.surviving, survivingEmail: m.survivingEmail || "", folded: m.folded,
           })),
           fileStats: submission.fileStats,
-        })}).catch(e => ({ error: e.message }));
+        };
+        const res = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({
+          donors, gifts: submission.gifts, identityResolved: true, importId: runId, run: runFacts(), semantics,
+        })});
+        if (res.alreadyIn) { lost.saved(runId); setBuilding(false); setProgressText(""); setWriteStep(0); return; }
+        setWriteStep(2);
+        setProgressText("Step 2 of 3: routing pledges and merges…");
+        // FIX-60: with the import's id, so Undo import takes these pledges with the gifts
+        const sem = await apiFetch("/donors/import-semantics", { method: "POST", body: JSON.stringify({ importId: runId, ...semantics }) })
+          .catch(e => { if (answerLost(e)) throw e; return { error: e.message }; });
         setResult({ ...res, semantics: sem });
         setWriteStep(3);
         setProgressText("Step 3 of 3: saving the import record…");
@@ -400,7 +412,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
     } catch (e) {
       rethrowProgrammerError(e);
       console.error("workbook import failed:", e);
-      setErr(errorMessage(e, "Import failed, nothing was written."));
+      if (!answerLost(e) || !(await lost.ask(runId, e))) setErr(errorMessage(e, "Import failed, nothing was written."));
     }
     setBuilding(false); setProgressText(""); setWriteStep(0);
   };
@@ -415,6 +427,10 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
       {label}
     </button>
   );
+
+  const handBack = () => { if (onImported) onImported(); else onClose(); };
+  if (lost.state === "in") return <SavedAnyway state="in" what="workbook" onDone={handBack} />;
+  const asked = before && again !== before.importId;
 
   if (step === "sheets") {
     const importables = roled.filter(s => ["donors", "gifts", "pledges", "recurring"].includes(s.role));
@@ -463,7 +479,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         <div style={{ display: "flex", gap: 10, marginTop: 16, alignItems: "center" }}>
           {btn(giftAlone
             ? `Continue, link ${fmtN(giftsN)} gifts to your existing records →`
-            : `Continue, one import: ${fmtN(donorsN)} donors + ${fmtN(giftsN)} gift rows${pledgeSheet ? ` + ${fmtN(pledgeSheet.rowCount)} pledges` : ""}${recurringSheet ? ` + ${fmtN(recurringSheet.rowCount)} recurring` : ""} →`,
+            : `Continue, one import: ${fmtN(donorsN)} donors + ${fmtN(giftsN)} gift rows${pledgeSheet ? ` + ${fmtN(pledgeSheet.rowCount)} pledges` : ""}${recurringSheet ? ` + ${fmtN(recurringN)} recurring` : ""} →`,
             () => setStep(answerable.length ? "signals" : "mapper"), { disabled: !importables.length, testid: "wb-continue" })}
           {btn("← Back", onClose, { secondary: true })}
         </div>
@@ -633,8 +649,10 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
             {s.totals.folded > 0 && <> (after <span title="review list below">{fmtN(s.totals.folded)} duplicate rows fold</span>)</>}
             {" · "}<span style={{ color: T.greenText }}>{fmtN(s.totals.gifts)}</span> gifts, {fmt$(s.totals.cash)}
             {s.pledges.pledges.length > 0 && <> · {fmtN(s.pledges.pledges.length)} pledges as commitments ({fmt$(s.pledges.totalPledged)}, $0 in cash)</>}
-            {s.recurring.claims.length > 0 && <> · {fmtN(s.recurring.recovery.length)} failed sustainers to the recovery list · {fmtN(s.recurring.stale.length)} stale “Active” flags</>}
+            {s.recurring.matched.length > 0 && <> · {countLabel(s.recurring.matched.length, "recurring giver")} found</>}
+            {s.recurring.matched.length > 0 && <> · {fmtN(s.recurring.recovery.length)} failed sustainers to the recovery list · {fmtN(s.recurring.stale.length)} stale “Active” flags</>}
           </div>
+          <NotMarked testid="wb-monthly-others" rows={s.recurring.listed} style={{ marginTop: 6 }} />
           {s.pledges.dateLine && <div data-testid="wb-pledge-dates" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{s.pledges.dateLine}</div>}
           {peopleMatch && (
             <div data-testid="wb-people-match" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>
@@ -771,12 +789,14 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
 
         {unbalancedNow.length > 0 && <div role="alert" data-testid="wb-unbalanced" style={{ fontSize: 15, fontWeight: 700, color: T.terraText, margin: "4px 0 10px" }}>
           {`Not imported yet: ${unbalancedNow.map(x => x.sentence).join("; ")}. Every row needs one place before Steward writes anything.`}</div>}
-        <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 4 }}>
-          {btn(building ? "Importing…" : `Import ${fmtN(s.totals.donors)} donors + ${fmtN(s.totals.gifts)} gifts →`, doImport, { disabled: building || unbalancedNow.length > 0, testid: "wb-import", commit: true })}
+        {asked && <ImportedBefore q={before} setAnswer={a => setAgain(a.importAgain)} onClose={onClose} disabled={building} />}
+        <SavedAnyway state={lost.state} what="workbook" />
+        <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: asked ? 12 : 4 }}>
+          {btn(building ? "Importing…" : `Import ${fmtN(s.totals.donors)} donors + ${fmtN(s.totals.gifts)} gifts →`, doImport, { disabled: building || !!asked || unbalancedNow.length > 0, testid: "wb-import", commit: true })}
           {btn("← Back", () => setStep("mapper"), { secondary: true, disabled: building })}
-          {building && <span style={{ fontSize: 12.5, color: T.ink3 }}><Spin /> {progressText}</span>}
+          {building && lost.state !== "asking" && <span style={{ fontSize: 12.5, color: T.ink3 }}><Spin /> {progressText}</span>}
         </div>
-        {building && writeStep > 0 && (
+        {building && lost.state !== "asking" && writeStep > 0 && (
           <div data-testid="wb-progress" role="progressbar" aria-valuemin={0} aria-valuemax={3} aria-valuenow={writeStep - 1}
                style={{ height: 6, background: T.bg3, borderRadius: 3, marginTop: 10, overflow: "hidden" }}>
             <div style={{ width: `${((writeStep - 1) / 3) * 100}%`, height: "100%", background: T.greenDk, transition: "width .3s" }} />
@@ -798,17 +818,16 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
     // list is what stops them drifting — a figure added to the summary with no
     // way to read it back shows up here as "not read back", not as silence.
     // FIX-138: what is already here, or waiting for her answer, is accounted for (shared/workbookReceipt.js), never a loss.
-    const checks = submission ? workbookChecks(submission, result, result.semantics) : [];
-    const mismatches = checks.filter(c2 => c2.readBack && !c2.ok);
-    const notReadBack = checks.filter(c2 => !c2.readBack);
+    const end = workbookEnd(submission, result, result.semantics || null, lateErrors), { checks, differs: mismatches, unread: notReadBack } = end;
     const fmtVal = (c2, v) => c2.money ? fmt$(v) : fmtN(v);
     // BUILD-87 Part 2 — the sentence, the three numbers and the balance line,
     // all from the ONE reconciliation the write returned.
-    const leadSentence = leadSentenceFor(result, result.semantics || null);
+    const leadSentence = leadSentenceFor(result, result.semantics || null, end);
     const resultRecon = result.reconciliation && result.reconciliation.rows ? result.reconciliation : null;
-    const resultDollars = resultRecon ? Number(resultRecon.dollars.created) || 0 : 0;
     const resultBalanced = !!(resultRecon && resultRecon.balanced);
+    const noteLine = { fontSize: 13, color: T.ink, lineHeight: 1.5, margin: "0 0 14px" };
     const refusalRows = submission ? submission.refusals : [];
+    const monthlyOthers = submission ? submission.recurring.listed : [];   // FIX-292
     const refusalsByReason = {};
     for (const r of refusalRows) (refusalsByReason[r.reason] = refusalsByReason[r.reason] || []).push(r);
     return (
@@ -821,28 +840,29 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         <div data-testid="wb-lead-sentence" style={{ fontSize: 19, fontWeight: 300, lineHeight: 1.55, color: T.ink, marginBottom: 16, maxWidth: "46ch" }}>
           {leadSentence}
         </div>
+        {result.spouses && <div data-testid="wb-spouses" style={noteLine}>{result.spouses.sentence}</div>}{/* FIX-316 */}
         <RemindersToday list={result.remindersToday} />
 
         {/* Then the three numbers that matter, large. */}
         <div data-testid="wb-headline-numbers" style={{ display: "flex", gap: 36, flexWrap: "wrap", marginBottom: 14 }}>
           <div>
             <div style={headNumLabel}>{capitalize(t("giver", 2) || "donors")}</div>
-            <div data-testid="wb-head-donors" style={headNum}>{fmtN(result.created || 0)}</div>
+            <div data-testid="wb-head-donors" style={headNum}>{fmtN(end.donors)}</div>
           </div>
           <div>
             <div style={headNumLabel}>Gifts</div>
-            <div data-testid="wb-head-gifts" style={headNum}>{fmtN(result.giftsInserted || 0)}</div>
+            <div data-testid="wb-head-gifts" style={headNum}>{fmtN(end.gifts)}</div>
           </div>
           <div>
             <div style={headNumLabel}>Dollars</div>
-            <div data-testid="wb-head-dollars" style={headNum}>{fmt$(resultDollars)}</div>
+            <div data-testid="wb-head-dollars" style={headNum}>{fmt$(end.dollars)}</div>
           </div>
         </div>
 
         {/* Then the balance line. */}
         {resultRecon && (
           <div data-testid="wb-result-balance" style={{ fontSize: 12.5, color: resultBalanced ? T.ink3 : T.terraText, marginBottom: 12 }}>
-            {fmtN(resultRecon.rows.inFile)} gift rows sent from the gift sheets = {fmtN(resultRecon.rows.created)} gift rows written + {fmtN(resultRecon.rows.skipped)} set aside + {fmtN(resultRecon.rows.errored)} errored {resultBalanced ? "✓" : "✗"}
+            {fmtN(resultRecon.rows.inFile)} gift rows sent from the gift sheets = {fmtN(end.rows.created)} gift rows written + {fmtN(end.rows.skipped)} set aside + {fmtN(end.rows.errored)} errored {resultBalanced ? "✓" : "✗"}
             {submission && submission.reconciliation && submission.reconciliation.workbook.rowsInFile !== resultRecon.rows.inFile && (
               <> · the other {fmtN(submission.reconciliation.workbook.rowsInFile - resultRecon.rows.inFile)} of the {fmtN(submission.reconciliation.workbook.rowsInFile)} gift rows in the gift sheets were refused or routed before the write, each listed below</>
             )}
@@ -862,6 +882,15 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         {savedRecord && !savedRecord.error && savedRecord.id && (
           <div style={{ marginBottom: 12 }}><ImportUndo importId={savedRecord.id} /></div>
         )}
+        {/* FIX-138 item 5: what isn't finished yet, each in the same place */}
+        {result.recentQueued > 0 && result.importId && <ImportProgress runId={result.importId} onDone={r => setLateErrors(r.errors || [])} />}
+        {end.late && <div role="alert" data-testid="wb-late-failed" style={noteLine}>{end.late}</div>}
+        {end.waiting && <div data-testid="wb-waiting" style={noteLine}>{end.waiting}</div>}
+        {end.toCheck.slice(0, 3).map(x => <div key={x} data-testid="wb-to-check" style={noteLine}>{x}</div>)}
+        {end.toCheck.length > 3 && <details data-testid="wb-to-check-more" style={noteLine}>
+          <summary style={{ cursor: "pointer" }}>{`See ${fmtN(end.toCheck.length - 3)} more to check`}</summary>
+          {end.toCheck.slice(3).map(x => <div key={x} data-testid="wb-to-check" style={{ marginTop: 6 }}>{x}</div>)}
+        </details>}
         {checks.length > 0 && (
           <div data-testid="wb-readback" style={{ background: (mismatches.length || notReadBack.length) ? T.terra100 : T.bg, border: `1px solid ${(mismatches.length || notReadBack.length) ? T.terra200 : T.bg3}`, borderRadius: 10, padding: "10px 14px", marginBottom: 12 }}>
             <div style={{ fontSize: 10.5, fontWeight: 700, color: (mismatches.length || notReadBack.length) ? T.terraText : T.ink3, marginBottom: 6 }}>
@@ -870,14 +899,12 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
                 : "Checked against the database after writing"}
             </div>
             {checks.map(c2 => {
-              // Red only for a real difference. A line that adds up another way shows both numbers, and no check mark.
-              const bad = c2.readBack && !c2.ok, same = Math.abs(Number(c2.shown) - Number(c2.written)) < 0.005;
+              // Red only for a real difference; a check mark only when nothing on the line is left to do.
+              const said = receiptLineWords(c2, fmtVal);
               return (
-                <div key={c2.key} style={{ fontSize: 12.5, color: bad || !c2.readBack ? T.terraText : T.ink, display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
+                <div key={c2.key} data-testid={`wb-line-${c2.key}`} style={{ fontSize: 12.5, color: said.bad ? T.terraText : T.ink, display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
                   <span>{c2.label}</span>
-                  <span>{!c2.readBack ? `shown ${fmtVal(c2, c2.shown)} · not read back`
-                    : bad || !same ? `shown ${fmtVal(c2, c2.shown)} · written ${fmtVal(c2, c2.written)}`
-                    : `${fmtVal(c2, c2.written)} ✓`}</span>
+                  <span style={{ textAlign: "right" }}>{said.text}{said.mark ? " ✓" : ""}</span>
                 </div>
               );
             })}
@@ -888,6 +915,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
             downloads: the pre-write screen is the promise, this is what
             actually happened, and a row nobody can list is a row nobody can
             chase. */}
+        {monthlyOthers.length > 0 && <div style={{ background: T.bg, borderRadius: 10, padding: "10px 14px", marginBottom: 12 }}><NotMarked testid="wb-result-monthly-others" rows={monthlyOthers} /></div>}
         {Object.keys(refusalsByReason).length > 0 && (
           <div data-testid="wb-result-refusals" style={{ background: T.bg, borderRadius: 10, padding: "10px 14px", marginBottom: 12 }}>
             <div style={{ fontSize: 10.5, fontWeight: 700, color: T.ink3, marginBottom: 6 }}>Set aside, by reason, every row has its sheet, row number and reason</div>

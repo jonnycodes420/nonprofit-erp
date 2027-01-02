@@ -33,6 +33,7 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
 import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
+import { saysOwnStep } from "../../../shared/askWords.js";   // MOPUP-1, FIX-159
 
 const SERIF = "var(--font-serif)";
 const money = c => {
@@ -48,8 +49,6 @@ const CHIP = { display: "inline-block", fontSize: 11, fontWeight: 700, borderRad
 const STATUS_CHIP = { slipping: { ...CHIP, background: T.gold, borderColor: T.gold, color: T.onBrass }, up: { ...CHIP, background: T.greenDk, borderColor: T.greenDk, color: T.onFill }, steady: CHIP };
 const today = () => orgTodayCivil();
 const plusDays = k => orgTodayPlus(k);
-// MOPUP-1: an ask that already reads "Ask $20,000" gets no "Ask" label over it.
-const SAYS_ASK = /^Ask\b/;
 
 export function RungChips({ unit }) {
   if (!unit) return null;
@@ -97,7 +96,7 @@ function When({ how }) {
     <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.55 }}>
       <div><b>Who:</b> {how.who}{how.channel ? ` · ${how.channel}` : ""}{how.when ? ` · ${how.when.words}` : ""}</div>
       {how.say && <div style={{ margin: "6px 0", padding: "8px 10px", background: T.bg, borderRadius: 8, fontStyle: "italic" }}>“{how.say}”</div>}
-      {how.ask && <div>{!SAYS_ASK.test(how.ask.words) && <b>Ask: </b>}{how.ask.words} <span style={{ color: T.ink3 }}>({how.ask.rule})</span></div>}
+      {how.ask && <div>{!saysOwnStep(how.ask.words) && <b>Ask: </b>}{how.ask.words} <span style={{ color: T.ink3 }}>({how.ask.rule})</span></div>}
     </div>
   );
 }
@@ -161,8 +160,8 @@ function Does({ card, items, onNavigate, isReadOnly, onDone }) {
       if (d.action === "group" || d.action === "call_list") {
         const name = `${d.action === "call_list" ? "Call list" : "Group"}: ${card.title} (${displayDate(orgTodayCivil())})`;   // POLISH-14 item 2: the org's day
         const g = await apiFetch("/groups", { method: "POST", body: JSON.stringify({ name, kind: "static", description: card.words && card.words.what }) });
-        await apiFetch(`/groups/${g.id}/members`, { method: "POST", body: JSON.stringify({ donorIds: [...new Set(items.flatMap(i => i.ids))] }) });
-        setMsg(`Made "${name}". Open it from Groups.`);
+        const r = await apiFetch(`/groups/${g.id}/members`, { method: "POST", body: JSON.stringify({ donorIds: [...new Set(items.flatMap(i => i.ids))] }) });
+        setMsg(`Made "${name}". Open it from Groups.${r.erasedSentence ? ` ${r.erasedSentence}` : ""}`);
         onDone && onDone();
       }
     } catch (e) { setMsg(e.message || "That didn't work. Nothing was changed."); }
@@ -395,7 +394,6 @@ const DECK_CSS = `
 .moves-tab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 560px) { .moves-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .moves-tab[aria-selected="true"] { background: ${T.greenDk}; color: ${T.onFill}; border-color: ${T.greenLine}; }
-.moves-tab:focus-visible, .moves-deck:focus-visible, .moves-btn:focus-visible { outline: 2px solid ${T.greenLine}; outline-offset: 2px; }
 .moves-card { background: ${T.bg}; border-radius: 18px; padding: 28px 30px; display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
 .moves-card[data-slide="next"] { animation: movesInNext 180ms ease-out; }
 .moves-card[data-slide="prev"] { animation: movesInPrev 180ms ease-out; }
@@ -581,7 +579,7 @@ export function HomeMoves({ onNavigate, isReadOnly, noDonors = false, sample = f
     setBusy(true); setMsg(null);
     try {
       const due = m.whenFrom && m.whenFrom > today() ? m.whenFrom : today();
-      const notes = [m.what, m.say ? `Say: "${m.say}"` : null, m.ask ? `${SAYS_ASK.test(m.ask.words) ? "" : "Ask: "}${m.ask.words} (${m.ask.rule})` : null, m.why ? `Why: ${m.why}` : null].filter(Boolean).join("\n\n");
+      const notes = [m.what, m.say ? `Say: "${m.say}"` : null, m.ask ? `${saysOwnStep(m.ask.words) ? "" : "Ask: "}${m.ask.words} (${m.ask.rule})` : null, m.why ? `Why: ${m.why}` : null].filter(Boolean).join("\n\n");
       await apiFetch("/tasks", { method: "POST", body: JSON.stringify({ title: TASK_TITLE[m.action.key](m).slice(0, 240), due, type: "donor", donorId: m.lead, priority: "medium", kind: m.action.taskKind, notes }) });
       await outcome("done");
       advance();
@@ -655,7 +653,7 @@ export function HomeMoves({ onNavigate, isReadOnly, noDonors = false, sample = f
             <div className="moves-facts">
               {m.who && <div><span style={{ color: T.ink3 }}>Who</span><br /><b>{m.who}{m.channel ? ` · ${m.channel.toLowerCase()}` : ""}</b></div>}
               {m.when && <div><span style={{ color: T.ink3 }}>When</span><br /><b>{whenWords(m.when)}</b></div>}
-              {m.ask && <div style={{ flex: "1 1 260px" }}>{!SAYS_ASK.test(m.ask.words) && <><span style={{ color: T.ink3 }}>Ask</span><br /></>}<b data-testid="move-ask">{m.ask.words}</b><div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>{m.ask.rule}</div></div>}
+              {m.ask && <div style={{ flex: "1 1 260px" }}>{!saysOwnStep(m.ask.words) && <><span style={{ color: T.ink3 }}>Ask</span><br /></>}<b data-testid="move-ask">{m.ask.words}</b><div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>{m.ask.rule}</div></div>}
             </div>
             {(m.also || []).length > 0 && (
               <div data-testid="move-also" style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.5 }}>
@@ -843,7 +841,7 @@ export function ProfileNextMove({ donorId, firstName, isReadOnly, onDraft, aiOn,
         {/* FLOWS-10 item 3: while the worker rebuilds after a change (stale), the ask says so; it never shows
             the $150 from before the gift was deleted as current. */}
         {how.ask && (d.stale ? <div data-testid="dp-next-move-ask-updating" style={{ fontSize: 13.5, color: T.ink3 }}>Updating the ask…</div>
-          : <div data-testid="dp-next-move-ask" style={{ fontSize: 13.5, color: T.ink, fontWeight: 700 }} title={how.ask.rule}>{/^Ask\b/.test(how.ask.words) ? how.ask.words : `Ask: ${how.ask.words}`}</div>)}
+          : <div data-testid="dp-next-move-ask" style={{ fontSize: 13.5, color: T.ink, fontWeight: 700 }} title={how.ask.rule}>{saysOwnStep(how.ask.words) ? how.ask.words : `Ask: ${how.ask.words}`}</div>)}
       </div>
     </section>
   );

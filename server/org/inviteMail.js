@@ -15,6 +15,9 @@
 //   · each send is a row in invite_sends; a bounce (routes/webhooks.js) marks
 //     it, and the Invited list says so.
 //
+//   · a demonstration organization emails no invitation (mailPolicy.js rule 5): it is made, its link works, and the
+//     answer says nothing was sent (FIX-252)
+//
 // The email goes to the invited address and to nobody else.
 "use strict";
 
@@ -46,6 +49,8 @@ async function lastSend(query, orgId, inviteId) {
 async function sendInvite({ query, run, resend }, { orgId, inviteId, email, role, link, orgName, tz, actor, again = false }) {
   const to = String(email || "").trim().toLowerCase();
   if (!to) return { sent: false, reason: "no_address", message: "This invite has no email address." };
+  const [org] = await query("SELECT org_kind FROM orgs WHERE id = ?", [orgId]);
+  if (require("../core/demoMail").demoHolds(org, KIND, to)) return { sent: false, reason: "demo_org", message: (await import("../../shared/inviteWords.js")).demoInviteSentence([to]) };
   if (again) {
     const last = await lastSend(query, orgId, inviteId);
     if (last && last.too_soon) {
@@ -66,7 +71,7 @@ async function sendInvite({ query, run, resend }, { orgId, inviteId, email, role
       from: stewardFrom(),
       to,
       subject: `You've been invited to join ${orgName} on Steward`,
-      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif"><p>You've been invited to join <strong>${esc(orgName)}</strong> on Steward. Your role: <strong>${esc(word)}</strong>.</p>
+      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif">${require("../shared/stewardLogo").mailLogoLine()}<p>You've been invited to join <strong>${esc(orgName)}</strong> on Steward. Your role: <strong>${esc(word)}</strong>.</p>
              <p><a href="${esc(link)}" style="background:#C9A84C;color:#0F1A12;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;margin:16px 0">Accept Invitation</a></p>
              <p>This link expires in 7 days.</p></div>`,
       text: `You've been invited to join ${orgName} on Steward. Your role: ${word}.\n\nAccept the invitation: ${link}\n\nThis link expires in 7 days.`,

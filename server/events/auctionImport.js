@@ -32,7 +32,7 @@ async function placeAuctionItems({ query, run, newId, randomHex }, orgId, { even
   const out = { placed: 0, made: 0, matched: 0, auctionId: null, auctionMade: false, eventId: eventId || null };
   if (!written.length) return out;
   if (!eventId) { out.notPlaced = written.length; return out; }
-  const AC = require("./auctionCore");
+  const AC = require("./auctionCore"), AP = require("./auctionPaid");
   const [ev] = await query("SELECT id, name, LEFT(date::text, 10) AS day FROM events WHERE id=? AND org_id=?", [eventId, orgId]);
   if (!ev) { out.notPlaced = written.length; return out; }
   let [auc] = await query(`SELECT id FROM auctions WHERE org_id=? AND event_id=? ORDER BY (status='active') DESC, created_at DESC LIMIT 1`, [orgId, eventId]);
@@ -49,7 +49,7 @@ async function placeAuctionItems({ query, run, newId, randomHex }, orgId, { even
   }
   out.auctionId = auc.id;
   const placedItems = [];   // [{ itemId, giftId, cents }]
-  const have = await query(`SELECT id, title, paid_gift_id FROM auction_items WHERE org_id=? AND auction_id=? AND retired_at IS NULL ORDER BY position, created_at`, [orgId, auc.id]);
+  const have = await query(`SELECT i.id, i.title, i.paid_gift_id AS points_at, ${AP.PAID_SQL("i")} AS paid, (i.paid_payment_id IS NOT NULL AND i.paid_gift_id IS NULL) AS by_card_now FROM auction_items i WHERE i.org_id=? AND i.auction_id=? AND i.retired_at IS NULL ORDER BY i.position, i.created_at`, [orgId, auc.id]);
   const byName = new Map();
   for (const i of have) if (!byName.has(key(i.title))) byName.set(key(i.title), i);
   const [pos] = await query(`SELECT COALESCE(MAX(position),0) AS p FROM auction_items WHERE org_id=? AND auction_id=?`, [orgId, auc.id]);
@@ -59,9 +59,9 @@ async function placeAuctionItems({ query, run, newId, randomHex }, orgId, { even
     const found = byName.get(k);
     if (found) {
       // the first gift for a matched item marks it paid; a second purchase of the same name is its own item
-      if (!found.paid_gift_id && !found.claimedHere) {
-        await run(`UPDATE auction_items SET paid_gift_id=?, paid_at=NOW(), closed_at=COALESCE(closed_at, NOW()), updated_at=NOW()
-                    WHERE id=? AND org_id=? AND paid_gift_id IS NULL`, [w.giftId, found.id, orgId]);
+      if (!found.paid && !found.by_card_now && !found.claimedHere) {
+        await AP.mark(orgId, found.id, w.giftId, who, { was: found.points_at });   // FIX-231: and nothing still asks for it
+        await run(`UPDATE auction_items SET closed_at=COALESCE(closed_at, NOW()) WHERE id=? AND org_id=?`, [found.id, orgId]);
         found.claimedHere = true; out.matched++; out.placed++;
         placedItems.push({ itemId: found.id, giftId: w.giftId, cents: w.cents });
         continue;
@@ -72,7 +72,7 @@ async function placeAuctionItems({ query, run, newId, randomHex }, orgId, { even
     await run(`INSERT INTO auction_items (id,org_id,auction_id,title,fmv,starting_bid,bid_increment,position,closed_at,paid_gift_id,paid_at,created_by,created_by_name,import_id)
                VALUES (?,?,?,?,?,?,?,?,NOW(),?,NOW(),?,?,?)`,
       [id, orgId, auc.id, String(w.item).slice(0, 200), (w.fmvCents || 0) / 100, paid, 1, ++position, w.giftId, who.id, who.name, importId]);
-    if (!found) byName.set(k, { id, title: w.item, paid_gift_id: w.giftId });
+    if (!found) byName.set(k, { id, title: w.item, paid: true });
     out.made++; out.placed++;
     placedItems.push({ itemId: id, giftId: w.giftId, cents: w.cents });
   }
@@ -118,7 +118,7 @@ async function recordWinners({ query, run, newId }, orgId, auctionId, { importId
 }
 
 // Undo: the items and the auction this import made go; an item that was
-// already there is only unmarked, once its gift is gone.
+// already there is unpaid again by itself, its gift being gone (FIX-231, auctionPaid.js).
 async function undoAuctionItems({ run }, orgId, importId) {
   // IMPORT-10: the winning bids and the bidders this run made go first
   await run(`DELETE FROM auction_bids WHERE org_id=? AND import_id=?`, [orgId, importId]);
@@ -126,9 +126,6 @@ async function undoAuctionItems({ run }, orgId, importId) {
                AND NOT EXISTS (SELECT 1 FROM auction_bids b WHERE b.bidder_id = bd.id)`, [orgId, importId]);
   await run(`DELETE FROM auction_items i WHERE i.org_id=? AND i.import_id=?
                AND NOT EXISTS (SELECT 1 FROM auction_bids b WHERE b.item_id = i.id)`, [orgId, importId]);
-  await run(`UPDATE auction_items i SET paid_gift_id=NULL, paid_at=NULL, updated_at=NOW()
-              WHERE i.org_id=? AND i.paid_gift_id IS NOT NULL
-                AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.id = i.paid_gift_id AND g.org_id = i.org_id)`, [orgId]);
   await run(`DELETE FROM auctions a WHERE a.org_id=? AND a.import_id=?
                AND NOT EXISTS (SELECT 1 FROM auction_items i WHERE i.auction_id = a.id)`, [orgId, importId]);
 }
