@@ -163,6 +163,26 @@ async function run({ stripeSays, asked }) {
     const said = await q("SELECT summary FROM fin_audit_log WHERE org_id=$1 AND request_path='job:readStripePayouts' AND summary LIKE 'Took%'", [ORG]);
     is("§5 the history says a gift came off", said.map(r => r.summary), Array(2).fill("Took 1 card gift off a Stripe payout the bank sent back. It goes on the payout that brings the money."));
 
+    // ── A PAYOUT BETWEEN TWO GIFTS (the second money review) ───────────────
+    // It holds only a refund, or only a gift a person put on a day, so no gift waited for it. On b76fc6de it was never read, and the
+    // file said "$72.47 to the bank" when the bank got $52.47.
+    for (const t of ["gift_refund_facts", "gifts", "processor_payouts"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]);
+    await q("UPDATE orgs SET stripe_money=NULL WHERE id=$1", [ORG]);
+    const at3 = (date, x = {}) => ({ created_at: `${date}T15:00:00Z`, ...x }), sofar = [], parts3 = {}, nets = async () => { const f = await deposits("2026-10-01", "2026-10-31"); return [f.groups.map(x => [x.depositedOn, x.netCents]), f.balanced]; };
+    const paidOut = (id, day, ...lines) => { sofar.unshift(payout(id, lines.reduce((n, l) => n + l.net, 0), day)); parts3[id] = lines; stripeSays(ACCT, { payouts: sofar, parts: parts3 }); };
+    await gift("c1", 50, "2026-10-01", at3("2026-10-01")); paidOut("po_f314_c1", "2026-10-03", bt("c1", "charge", 5000, 150, "pi_f314_c1")); await hour("2026-10-04");
+    await q("UPDATE gifts SET amount=30 WHERE id='g_f314_c1'");
+    await q("INSERT INTO gift_refund_facts (id,org_id,gift_id,stripe_payment_id,cents,refunded_on,source,created_by) VALUES ('rf_f314',$1,'g_f314_c1','pi_f314_c1',2000,'2026-10-06','stripe_refund','system:test')", [ORG]);
+    paidOut("po_f314_c2", "2026-10-08", bt("c2", "refund", -2000, 0, "pi_f314_c1")); await hour("2026-10-08");
+    is("§5 a payout of nothing but a refund, with no gift waiting: it is read, and the file matches the bank", await nets(), [[["2026-10-03", 4850], ["2026-10-08", -2000]], true]);
+    await gift("c3", 50, "2026-10-09", at3("2026-10-09", { deposited_on: "2026-10-10" })); paidOut("po_f314_c3", "2026-10-12", bt("c3", "charge", 5000, 150, "pi_f314_c3")); await hour("2026-10-12");
+    is("§5 …so is one holding only a gift a person put on a day, and their day stays on the gift", [await nets(), (await marks()).c3], [[[["2026-10-03", 4850], ["2026-10-08", -2000], ["2026-10-12", 4850]], true], ["", "2026-10-10"]]);
+    await hour("2026-10-13");
+    is("§5 …and once they are read, nothing waits and Stripe isn't asked again that day", await hour("2026-10-13"), { asked: 0, orgs: [] });
+    paidOut("po_f314_c4", "2026-10-15", bt("c4", "refund", -300, 0, "pi_f314_c3"));   // a refund Steward was never told of
+    await gift("c5", 25, "2026-10-25", at3("2026-10-25")); paidOut("po_f314_c5", "2026-10-27", bt("c5", "charge", 2500, 103, "pi_f314_c5")); await hour("2026-10-27");
+    is("§5 …and one Steward couldn't know to wait for is read with the next gift's", await nets(), [[["2026-10-03", 4850], ["2026-10-08", -2000], ["2026-10-12", 4850], ["2026-10-15", -300], ["2026-10-27", 2397]], true]);
+
     await gift("gone", 10, "2026-12-09"); await q("UPDATE orgs SET archived_at=NOW() WHERE id=$1", [ORG]);
     is("§5 an archived organization is left alone", await hour("2026-12-10"), { asked: 0, orgs: [] });
   } finally { await wipe(); SP.useStripe(null); }

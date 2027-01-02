@@ -6,8 +6,8 @@
 //
 // FIX-314: that ran only for an organization sending deposits to QuickBooks, so everyone else's card gifts read "not matched
 // to a deposit" for ever. The hourly job readStripePayouts (routes/jobs.js) now reads for every organization with its own
-// Stripe account and a card gift on no deposit. Nothing waiting: Stripe isn't asked. A gift that has waited over 14 days is
-// asked about once a day.
+// Stripe account and something whose payout it hasn't read (WAITING). Nothing waiting: Stripe isn't asked. What has waited over
+// 14 days is asked about once a day.
 //
 // A PAYOUT THE BANK SENT BACK. Stripe can say "paid" and, within five business days, "failed". Once a day it is asked which
 // (sentBack). Such a payout never reached the bank: its gifts come off it, and the later payout that carries the money again
@@ -19,6 +19,7 @@ const { newId } = require("../shared/newId");
 const { markPaidOut, takeOffPayout, stripeAccountOf } = require("../donors/refundFacts");
 const { whole } = require("../../shared/numbers/booksGifts");
 const { NOT_DEPOSITED } = require("../../shared/numbers/deposited");
+const { REFUNDS_SQL } = require("../../shared/numbers/refundFacts");
 const { fiscalYearToDate } = require("../../shared/numbers/fiscalYear");
 const { addDays } = require("../../shared/numbers/orgTime");
 
@@ -44,7 +45,11 @@ async function refresh(orgId, since) {
   let read = 0, marked = 0, more = false, ok = true;
   const failed = e => { ok = false; console.error("[stripe-payouts]", orgId, e && e.message); };
   try {
-    const list = await listed(opts, since, failed);
+    // From the newest payout kept, when that is earlier: one that came between two gifts can hold only a refund, or a gift a person put on
+    // a day. Two weeks before it, for one that was passed over; never more than BACK_DAYS before the gift that waits.
+    const [last] = await query("SELECT MAX(arrived_on) AS day FROM processor_payouts WHERE org_id=? AND provider='stripe'", [orgId]);
+    const seen = last && last.day ? addDays(last.day, -FAIL_DAYS) : since, far = addDays(since, -BACK_DAYS);
+    const list = await listed(opts, [seen < far ? far : seen, since].sort()[0], failed);
     const kept = new Set((await query(`SELECT payout_ref FROM processor_payouts WHERE org_id=? AND provider='stripe'`, [orgId])).map(r => r.payout_ref));
     const fresh = list.filter(x => !kept.has(x.id) && x.automatic !== false);
     const ready = fresh.filter(x => x.reconciliation_status !== "in_progress").sort((a, b) => noAnswer.has(a.id) - noAnswer.has(b.id) || a.arrival_date - b.arrival_date);
@@ -89,13 +94,13 @@ async function sentBack(orgId, since) {
   for (const p of (await listed(opts, since, failed, "failed")).filter(x => x.automatic !== false)) {
     try {
       const back = p.failure_balance_transaction, by = (back && back.id) || back || p.id;
-      const [was] = await query("SELECT returned_by FROM processor_payouts WHERE org_id=? AND provider='stripe' AND payout_ref=?", [orgId, p.id]);
+      const [was] = await query("SELECT returned_by, arrived_on FROM processor_payouts WHERE org_id=? AND provider='stripe' AND payout_ref=?", [orgId, p.id]);
       if (!was) {
         if (p.reconciliation_status === "in_progress") { out.ok = false; continue; }
         const lines = await linesOf(p, opts);
         if (lines) await keep(orgId, p, lines, by);
       } else if (was.returned_by !== by) await run("UPDATE processor_payouts SET returned_by=? WHERE org_id=? AND provider='stripe' AND payout_ref=?", [by, orgId, p.id]);
-      out.taken += await takeOffPayout(orgId, p.id);
+      if (was) out.taken += await takeOffPayout(orgId, p.id, was.arrived_on);
     } catch (e) { failed(e); }
   }
   return out;
@@ -142,12 +147,24 @@ async function stored(orgId) {
 }
 
 // ── EVERY HOUR, FOR WHOEVER IS WAITING ────────────────────────────────────
-// The day a waiting gift could first have been paid out: the day given, or the day it was written down when somebody has
-// since moved its date later. The same gifts markPaidOut may mark: never one from a file, never one a person put on a deposit.
+// What waits: a card gift on no deposit, the same ones markPaidOut may mark (never one from a file); one a person put on a day or a
+// deposit, until a kept payout has its charge; and a refund of a card gift, until the kept payouts have taken out as much. The
+// last two change nothing on a gift, but the deposits file needs their payout (FIX-314). The day is when it could first have been
+// paid out: the day given, or the day it was written down when somebody has since moved its date later.
+// Args: org, org, the first day that is "recent", org, org, org, the first day for any.
 const GIVEN = "LEAST(LEFT(g.date, 10), to_char(g.created_at - INTERVAL '1 day', 'YYYY-MM-DD'))";
-const WAITING = `SELECT MIN(d) AS oldest, MIN(d) FILTER (WHERE d >= ?) AS recent FROM (SELECT ${GIVEN} AS d FROM gifts g
-   WHERE g.org_id = ? AND g.stripe_payment_id IS NOT NULL AND g.import_id IS NULL AND g.refund_of IS NULL AND COALESCE(g.is_sample, false) = false
-     AND COALESCE(g.deposit_ref, '') = '' AND ${NOT_DEPOSITED("g")}) w WHERE d >= ?`;
+const WAITING = `WITH kept AS MATERIALIZED (SELECT l->>'pi' AS pi, l->>'kind' AS kind, (l->>'gross')::bigint AS gross
+     FROM processor_payouts p CROSS JOIN LATERAL jsonb_array_elements(p.lines) l
+    WHERE p.org_id = ? AND l->>'pi' IS NOT NULL AND (p.returned_by IS NULL OR EXISTS (
+      SELECT 1 FROM processor_payouts n CROSS JOIN LATERAL jsonb_array_elements(n.lines) k WHERE n.org_id = ? AND k->>'kind' = 'returned'
+         AND (k->>'id' = p.returned_by OR (p.returned_by = p.payout_ref AND (k->>'gross')::bigint = p.amount_cents)))))
+  SELECT MIN(d) AS oldest, MIN(d) FILTER (WHERE d >= ?) AS recent FROM (
+    SELECT ${GIVEN} AS d FROM gifts g
+     WHERE g.org_id = ? AND g.stripe_payment_id IS NOT NULL AND g.import_id IS NULL AND g.refund_of IS NULL AND COALESCE(g.is_sample, false) = false
+       AND ((COALESCE(g.deposit_ref, '') = '' AND ${NOT_DEPOSITED("g")}) OR NOT EXISTS (SELECT 1 FROM kept WHERE kept.kind = 'charge' AND kept.pi = g.stripe_payment_id))
+    UNION ALL SELECT r.d FROM (SELECT b.stripe_payment_id AS pi, MAX(b.day) AS d, SUM(b.cents) AS cents FROM (${REFUNDS_SQL}) b WHERE b.stripe_payment_id IS NOT NULL GROUP BY 1) r
+     WHERE r.cents > COALESCE((SELECT -SUM(kept.gross) FROM kept WHERE kept.kind = 'refund' AND kept.pi = r.pi), 0)) w
+   WHERE d >= ?`;
 const ASKED = "payoutsAskedOn", CHECKED = "payoutsCheckedOn";   // kept in orgs.stripe_money, beside what the hourly Stripe check keeps there (stripeMoney.js)
 
 /** Returns { orgs, detail, summaryByOrg }: the organizations whose gifts it put on a payout, for the job's audit rows. */
@@ -171,7 +188,7 @@ async function readWaiting({ now = new Date(), onlyOrgId = null } = {}) {
           if (b.taken) { out.orgs.push(org.id); said.push(`Took ${counted(b.taken, `off a Stripe payout the bank sent back. ${b.taken === 1 ? "It goes" : "They go"} on the payout that brings the money.`)}`); out.summaryByOrg[org.id] = said[0]; }
         }
       }
-      const [w] = await query(WAITING, [soon, org.id, start < back ? start : back]);
+      const [w] = await query(WAITING, [org.id, org.id, soon, org.id, org.id, org.id, start < back ? start : back]);
       const old = w && w.oldest && w.oldest < soon && org.asked !== today, since = w && (old ? w.oldest : w.recent);
       if (!since) return;
       asked++;
