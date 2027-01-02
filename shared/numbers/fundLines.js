@@ -95,6 +95,8 @@ const CENTS_OF = (g) => `ROUND(${g}.amount * 100)`;
 // The form before it looked twice for each gift (the lines, then NOT EXISTS), and one fund's Giving summary at 110,000
 // gifts was refused after 10 s. Keep the caller's alias out of the LEFT JOIN's ON: with it there the lines are looked
 // up gift by gift again, and right after a few thousand gifts are split that is refused too.
+// The gift is held to its organization too: a refund is looked up by the gift it refunds (HOLDS), which no index on id answers, and
+// without it one fund's Giving summary read every organization's gifts (FIX-227).
 // A line is told by its gift_id, never by its fund: a line with no fund stays with no fund.
 const GIFT_FUND_ROWS = (g) => `LATERAL (
     SELECT own_gift.id AS gift_id,
@@ -102,7 +104,7 @@ const GIFT_FUND_ROWS = (g) => `LATERAL (
            CASE WHEN own_line.gift_id IS NULL THEN own_gift.amount ELSE ${PART("own_gift", "own_line", CENTS_OF("own_gift"))} END AS amount
       FROM gifts own_gift
       LEFT JOIN gift_fund_lines own_line ON own_line.gift_id = ${HOLDS("own_gift")} AND own_line.org_id IS NOT DISTINCT FROM own_gift.org_id
-     WHERE own_gift.id = ${g}.id
+     WHERE own_gift.id = ${g}.id AND own_gift.org_id = ${g}.org_id
   )`;
 
 // SPEED-6: the same rows as GIFT_FUND_ROWS, as a plain LEFT JOIN, for the one query that reads every gift in a period to
