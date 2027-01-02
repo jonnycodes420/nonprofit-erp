@@ -31,7 +31,7 @@ function RailPersonCards({nothingLogged,isAdmin,R,donor,donorEvents,inboxConnect
           )}
               {/* PROFILE-2 · 8 GROUPS, as small chips, with Add to a group. */}
               <RailGroups donorId={donor.id} isReadOnly={isReadOnly}/>
-              <RecurringCard recurring={R.recurring} isAdmin={isAdmin} onNavigate={onNavigate}/>
+              <RecurringCard recurring={R.recurring} all={R.recurringAll} isAdmin={isAdmin} onNavigate={onNavigate}/>
               <ThankYousCard thankYous={R.thankYous} source={R.thankYousSource} donorId={donor.id} since={R.thankYousWindow}/>
               <ComingUpCard items={R.comingUp} onNavigate={onNavigate}/>
               {rel&&!nothingLogged&&<RelationshipRail rel={rel} donor={donor} onReload={loadRel} inboxConnected={inboxConnected} yearOnly/>}

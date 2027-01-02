@@ -1108,7 +1108,7 @@ async function refreshRecurringForDonors(orgId, sourceId, provider, donorIds, to
         // again, and `missed_for` clears so a LATER miss raises a new Thread.
         await run(
           `UPDATE giving_recurring
-              SET gift_count=?, first_gift_on=?, last_gift_on=?, expected_next=?,
+              SET gift_count=?, first_gift_on=LEAST(first_gift_on, ?), last_gift_on=?, expected_next=?,
                   amount_cents=?, ${PAID_NOW}, updated_at=NOW()
             WHERE id=? AND org_id=?`,
           [c.giftCount, c.firstGiftOn, c.lastGiftOn, c.expectedNext, c.amountCents,

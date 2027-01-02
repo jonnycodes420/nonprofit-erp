@@ -424,7 +424,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
             ${require("../../shared/numbers/orgTime").orgDayTextSql(require("../../shared/numbers/thanks").TAX_LETTER_AT("g"), "g.org_id")} AS tax_letter_day,   -- FIX-156: the tax letter, its own fact, on the org's day
             ${require("../../shared/numbers/thanks").RECEIPT_JSON("g")} AS receipt,   -- THANKS-1: the receipt, its own fact
             -- LEDGER-1: who this gift is soft-credited to, so the row says "Soft credit to …"
-            (SELECT COALESCE(json_agg(json_build_object('donorId', ${require("../../shared/numbers/giftPerson").PERSON_ID("sd")}, 'name', ${require("../../shared/numbers/giftPerson").PERSON_NAME("sd")}, 'amount', sc.amount) ORDER BY sd.name), '[]'::json)
+            (SELECT COALESCE(json_agg(json_build_object('donorId', ${require("../../shared/numbers/giftPerson").PERSON_ID("sd")}, 'name', ${require("../../shared/numbers/giftPerson").PERSON_NAME("sd")}, 'amount', ${require("../../shared/numbers/creditKept").CREDIT_AMOUNT()}) ORDER BY sd.name), '[]'::json)
                FROM gift_soft_credits sc JOIN donors sd ON sd.id = sc.donor_id AND sd.org_id = sc.org_id AND sd.deleted_at IS NULL
               WHERE sc.gift_id = g.id AND sc.org_id = g.org_id) AS soft_credit_to,
             -- FIX-92: who the tribute tells ("Tell: the Lee family"), on the gift's own row
@@ -556,11 +556,11 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     require("../core/personHas").read("money.plans", orgId, id, () => query(`SELECT id, amount, interval, status, ${require("../../shared/numbers/orgTime").orgDayTextSql("current_period_end", "recurring_subscriptions.org_id")} AS next_charge
              FROM recurring_subscriptions
             WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered','paused')
-            ORDER BY (status IN ('past_due','recovering')) DESC, amount DESC LIMIT 1`, [orgId, id])),
+            ORDER BY (status IN ('past_due','recovering')) DESC, amount DESC, id`, [orgId, id])),
     require("../core/personHas").read("money.sourcePlans", orgId, id, () => query(`SELECT r.id, r.source_id, r.amount_cents, r.interval, r.expected_next, r.status, r.missed_for, r.missed_told, r.missed_charge, s.provider, s.display_name
              FROM giving_recurring r JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
             WHERE r.org_id = ? AND r.donor_id = ? AND r.status <> 'ended' AND s.status <> 'disconnected'
-            ORDER BY r.amount_cents DESC LIMIT 1`, [orgId, id])),
+            ORDER BY r.amount_cents DESC, r.id`, [orgId, id])),
     since ? query(`SELECT g.id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS amount, g.date   -- MONEY-2 item 3: thanked for what is left after refunds
                      FROM gifts g
                     WHERE g.org_id = ? AND g.donor_id = ? AND COALESCE(g.is_sample,false) = false
@@ -623,32 +623,35 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   }
   }, null);
 
-  // RECURRING: a monthly plan Steward charges, else a schedule in a source.
-  let recurring = null;
-  if (subs[0]) {
-    const s = subs[0], failed = ["past_due", "recovering"].includes(s.status);
+  // RECURRING: FIX-324, every running one: the plans Steward charges and the schedules in a source, failing first, then largest.
+  const recurringAll = [], many = subs.length + srcRec.length > 1;   // with more than one, a sentence says which by its amount
+  for (const s of subs) {
+    const failed = ["past_due", "recovering"].includes(s.status);
     const source = { key: "donor-gifts-from", params: { donor: id, origin: "plan", ref: s.id } };
-    const word = s.interval === "year" ? "yearly" : "monthly";
+    const word = s.interval === "year" ? "yearly" : "monthly", which = many ? `${railMoney(s.amount)} ${word}` : word;
     // FIX-199: until when, or which one they are skipping, in the words every other screen uses.
     const held = s.status === "paused" ? (await require("../core/runningPlans").plans().stands(orgId, [s.id])).get(s.id) : null;
-    recurring = { amount: Number(s.amount), interval: s.interval || "month", nextCharge: failed || s.status === "paused" ? null : s.next_charge || null,
+    recurringAll.push({ amount: Number(s.amount), interval: s.interval || "month", nextCharge: failed || s.status === "paused" ? null : s.next_charge || null,
       failed, paused: s.status === "paused",
-      sentence: failed ? `The card on their ${word} gift is failing` : s.status === "paused" ? `Their ${word} gift is ${held ? held.words[0].toLowerCase() + held.words.slice(1) : "paused"}` : `Gives ${railMoney(s.amount)} ${word}`,
-      source, given: await val(source) };
-  } else if (srcRec[0]) {
-    const s = srcRec[0], amount = Number(s.amount_cents) / 100;
+      sentence: failed ? `The card on their ${which} gift is failing` : s.status === "paused" ? `Their ${which} gift is ${held ? held.words[0].toLowerCase() + held.words.slice(1) : "paused"}` : `Gives ${railMoney(s.amount)} ${word}`,
+      source, given: await val(source) });
+  }
+  for (const s of srcRec) {
+    const amount = Number(s.amount_cents) / 100;
     const source = { key: "donor-gifts-from", params: { donor: id, origin: "recurring", ref: s.id } };
     const via = RAIL_PROVIDER_WORD[s.provider] || s.display_name;
     // FIX-273: "did not come in" is said on the word of a read. While the company can't be read, one that fell due since isn't late.
     const cant = unread.find(u => u.id === s.source_id && u.kind !== "silent") || null, { isMissed } = await givingSourcesMod();
     const missed = s.status === "missed" && (s.missed_told || !cant || cant.kind === "unread" || isMissed(s.missed_for, cant.since));
-    recurring = { amount, interval: s.interval || "month", nextCharge: s.expected_next && !cant ? String(s.expected_next).slice(0, 10) : null,
+    recurringAll.push({ amount, interval: s.interval || "month", nextCharge: s.expected_next && !cant ? String(s.expected_next).slice(0, 10) : null,
       failed: missed && s.missed_told === true && s.missed_charge === true, expected: missed && !(s.missed_told && s.missed_charge) && s.missed_for ? String(s.missed_for).slice(0, 10) : null, paused: false,
       cantRead: cant ? { name: via, since: cant.since } : null,
-      sentence: missed ? `A ${via} gift they give on a schedule did not come in` : `Gives ${railMoney(amount)} ${s.interval === "year" ? "yearly" : "monthly"} through ${via}`,
-      source, given: await val(source) };
+      sentence: missed ? `A ${many ? `${railMoney(amount)} ` : ""}${via} gift they give on a schedule did not come in` : `Gives ${railMoney(amount)} ${s.interval === "year" ? "yearly" : "monthly"} through ${via}`,
+      source, given: await val(source) });
   }
-  if (recurring && recurring.given) recurring.given = { value: recurring.given.value, count: recurring.given.totalRows };
+  for (const x of recurringAll) if (x.given) x.given = { value: x.given.value, count: x.given.totalRows };
+  recurringAll.sort((a, b) => Number(b.failed) - Number(a.failed) || b.amount - a.amount);
+  const recurring = recurringAll[0] || null;
 
   // THANK-YOUS: the gifts the 0.6 rule says are still owed one.
   const thankYousSource = since ? { key: "unthanked", params: { since, donor: id } } : null;
@@ -711,7 +714,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   const contact = { email: d.email || null, phone: d.phone || null, address, addressBad: d.address_unmailable === true, addressBadWhy: d.address_unmailable_reason || null, addressBadDay: d.address_unmailable_day || null, preferred: null, flags,
     emailLine: no ? no.line : null, isClient: d.is_client === true, privacyOn: d.client_privacy === true };
 
-  res.json({ today, rhythm, recurring, thankYous, thankYousSource: thankYous.length ? thankYousSource : null, thankYousWindow: require("../../shared/numbers/thankWindow").sinceWords(since),   // FIX-64 item 5
+  res.json({ today, rhythm, recurring, recurringAll, thankYous, thankYousSource: thankYous.length ? thankYousSource : null, thankYousWindow: require("../../shared/numbers/thankWindow").sinceWords(since),   // FIX-64 item 5
     comingUp: comingUp.slice(0, 6), volunteering, connected, contact,
     // WEALTH-1: the Contact card's Wealth Score row, only for someone who may see it (null otherwise).
     wealth: await safe("wealth score", () => require("../wealth/profileRow").forViewer(req, d.id), null),

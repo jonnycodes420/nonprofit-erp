@@ -1047,7 +1047,7 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
         `SELECT id, COALESCE(donor_facing_name, name) AS name, donor_description, donor_story, hero_image_url, hero_crop, hero_focal_x, hero_focal_y,
                 goal_progress_public, goal_amount,
                 CASE WHEN goal_progress_public THEN
-                  COALESCE((SELECT SUM(g2.amount) FROM gifts g2
+                  COALESCE((SELECT SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g2")}) FROM gifts g2
                             WHERE g2.org_id = campaigns.org_id AND ${CAMPAIGN_GIFT_MATCH("g2", "campaigns")}), 0)
                 + ${PUBLIC_BAR_GRANTS("campaigns")}
                 END AS raised
@@ -1094,7 +1094,7 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
           // less any fee the donor covered), the same basis every campaign
           // thermometer in this product already uses.
           const [sum] = await query(
-            `SELECT COALESCE(SUM(g.amount),0)::float AS raised
+            `SELECT COALESCE(SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")}),0)::float AS raised
                FROM gifts g JOIN campaigns c ON c.id=? AND c.org_id=g.org_id
               WHERE g.org_id=? AND ${CAMPAIGN_GIFT_MATCH("g", "c")}
                 AND (c.match_started_at IS NULL OR g.date >= to_char(c.match_started_at AT TIME ZONE ?,'YYYY-MM-DD'))`,
@@ -1129,18 +1129,18 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
       // The SELECT has no email column and there is not going to be one.
       const rows = ctx.campaignId
         ? await query(
-            `SELECT g.date, g.amount, g.cover_fee_amount, g.show_name_publicly, g.anonymous, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
+            `SELECT g.date, ${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")} AS amount, g.cover_fee_amount, g.show_name_publicly, g.anonymous, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
                FROM gifts g
                JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
                JOIN campaigns c ON c.id=? AND c.org_id=g.org_id
-              WHERE g.org_id=? AND ${CAMPAIGN_GIFT_MATCH("g", "c")} AND g.amount > 0
+              WHERE g.org_id=? AND ${CAMPAIGN_GIFT_MATCH("g", "c")} AND ${require("../../shared/numbers/money").GIFT("g")}
               ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT ?`, [ctx.campaignId, org.id, n])
         : ctx.pageId
         ? await query(
-            `SELECT g.date, g.amount, g.cover_fee_amount, g.show_name_publicly, g.anonymous, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
+            `SELECT g.date, ${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")} AS amount, g.cover_fee_amount, g.show_name_publicly, g.anonymous, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
                FROM gifts g
                JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
-              WHERE g.org_id=? AND g.giving_page_id=? AND g.amount > 0 AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
+              WHERE g.org_id=? AND g.giving_page_id=? AND ${require("../../shared/numbers/money").GIFT("g")} AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
               ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT ?`, [org.id, ctx.pageId, n])
         : [];
       const showAmounts = w.showAmounts === true;

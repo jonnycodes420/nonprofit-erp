@@ -250,6 +250,68 @@ async function fire(evt) {
     st205 = null;
   }
 
+  // ── §2d · FIX-324: A NOTE NAMES EVERY REFUND ON A THANK-YOU FOR TWO GIFTS ──
+  {
+    const PIP = await person("d_m4t_pip", "Pip Marlowe");
+    const a = await gift(tok, PIP, { amount: 20, date: TODAY }), b = await gift(tok, PIP, { amount: 30, date: TODAY });
+    const draft = async () => (await q(`SELECT id, gift_id, also_gift_ids, amount_note, amount_note_kind FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL AND skipped_at IS NULL`, [ORG, PIP]));
+    let rows = [];
+    for (let i = 0; i < 40 && !(rows.length === 1 && (rows[0].also_gift_ids || []).length); i++) { rows = await draft(); await new Promise(r => setTimeout(r, 250)); }
+    ok("§2d two gifts of one day share one thank-you", rows.length === 1 && (rows[0].also_gift_ids || []).length === 1, rows);
+    const back = (id, amount) => api("POST", `/gifts/${id}/refund`, tok, { amount, date: TODAY, reason: "Part was a mistake" });
+    await back(a.id, 4);
+    const one4 = (await draft())[0].amount_note || "";
+    ok("§2d one refund: the note reads as before", /^Changed after a refund: \$4 of the \$20 gift was refunded on .+, so this now thanks for \$16\.$/.test(one4), one4);
+    await back(b.id, 5);
+    const both = (await draft())[0].amount_note || "";
+    ok("§2d a refund of the second gift leaves the first named: one sentence each", /\$4 of the \$20 gift/.test(both) && /\$5 of the \$30 gift/.test(both), both);
+    const third = await back(a.id, 1);
+    const summed = (await draft())[0].amount_note || "";
+    ok("§2d two refunds of one gift are one sentence, summed", /\$5 of the \$20 gift/.test(summed) && !/\$1 of/.test(summed) && !/\$4 of/.test(summed) && /\$5 of the \$30 gift/.test(summed), summed);
+    const saved = (await draft())[0];
+    await q(`UPDATE thank_you_drafts SET amount_note=NULL, amount_note_kind=NULL WHERE id=$1`, [saved.id]);
+    const read = await api("GET", "/thank-yous", tok);
+    const line = JSON.stringify(read.body);
+    ok("§2d with no stored note, the list works out the same two sentences", /\$5 of the \$20 gift/.test(line) && /\$5 of the \$30 gift/.test(line), line.slice(0, 600));
+    await q(`UPDATE thank_you_drafts SET amount_note=$2, amount_note_kind=$3 WHERE id=$1`, [saved.id, saved.amount_note, saved.amount_note_kind]);
+    const undo = await api("POST", `/refunds/${third.body.refundId}/undo`, tok, { reason: "Typed twice" });
+    ok("§2d Undo puts the earlier note back", undo.status === 200 && (await draft())[0].amount_note === both, [undo.status, undo.body, (await draft())[0].amount_note]);
+  }
+
+  {
+    const TRI = await person("d_m4t_tri", "Tri Alcott"), ids = [];
+    for (let i = 0; i < 3; i++) ids.push((await gift(tok, TRI, { amount: 20, date: TODAY, secondGift: true })).id);
+    const draft = async () => (await q(`SELECT also_gift_ids, amount_note FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL AND skipped_at IS NULL`, [ORG, TRI]));
+    for (let i = 0; i < 40 && ((await draft())[0]?.also_gift_ids || []).length < 2; i++) await new Promise(r => setTimeout(r, 250));
+    for (const id of ids) await api("POST", `/gifts/${id}/refund`, tok, { amount: 5, date: TODAY, reason: "Part was a mistake" });
+    const note = (await draft())[0]?.amount_note || "";
+    ok("§2d three equal gifts, equal refunds: the note says all three", /\$5 of each of the three \$20 gifts was refunded on .+, so this now thanks for \$15 for each\./.test(note), note);
+  }
+
+  // ── §2e · FIX-324 item 6: EVERY RUNNING GIFT ON A SCHEDULE, AND WHAT CAME THROUGH EACH ──
+  {
+    const DEE = await person("d_m4t_dee", "Dee Harrow");
+    await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,created_by) VALUES ($1,$2,'paypal','PayPal','active',$3)`, ["src_m4", ORG, "u_" + ORG]);
+    const plan = async (id, amount, status) => q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status) VALUES ($1,$2,$3,$4,$5,'month',$6)`, [id, ORG, DEE, "sub_" + id, amount, status]);
+    await plan("rs_m4_small", 25, "past_due");
+    await plan("rs_m4_big", 50, "active");
+    // A gift Steward only saw as a pattern: the source names no schedule. One older $20 and one $35 are not part of it.
+    const fromSource = (id, amount, days) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,giving_source_id,external_id,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'online','src_m4',$1,$6,$7)`,
+      ["g_m4_" + id, ORG, DEE, amount, dayOffset(-days), ...ACT]);
+    for (const [id, amt, days] of [["old", 20, 200], ["a", 20, 90], ["b", 20, 60], ["c", 20, 30], ["odd", 35, 45]]) await fromSource(id, amt, days);
+    await q(`INSERT INTO giving_recurring (id,org_id,donor_id,source_id,provider,amount_cents,interval,confidence,recurring_ref,gift_count,first_gift_on,last_gift_on,expected_next,status)
+             VALUES ('gr_m4',$1,$2,'src_m4','paypal',2000,'month','inferred',NULL,3,$3,$4,$5,'active')`, [ORG, DEE, dayOffset(-90), dayOffset(-30), dayOffset(1)]);
+    const rail = (await api("GET", `/donors/${DEE}/rail`, tok)).body || {};
+    const all = rail.recurringAll || [];
+    ok("§2e every running gift is there, the failing one first, then the largest", all.map(r => `${r.amount}${r.failed ? "!" : ""}`).join() === "25!,50,20" && rail.recurring && rail.recurring.amount === 25, all.map(r => [r.amount, r.failed, r.sentence]));
+    ok("§2e with more than one, the failing one says which by its amount", /\$25 monthly gift is failing/.test((all[0] || {}).sentence || ""), all[0] && all[0].sentence);
+    const third = all[2] || {};
+    ok("§2e a gift known only by its pattern says what came through it, not $0", third.given && third.given.value === 60 && third.given.count === 3, third.given);
+    // Taken away again, so the counts of §3 and §6 are of their own fixtures.
+    for (const t of ["giving_recurring", "gifts", "recurring_subscriptions"]) await q(`DELETE FROM ${t} WHERE org_id=$1 AND donor_id=$2`, [ORG, DEE]);
+    await q(`DELETE FROM giving_sources WHERE org_id=$1 AND id='src_m4'`, [ORG]);
+  }
+
   // ── §3 · RECURRING GIVING ──────────────────────────────────────────────
   console.log("\n— §3 · offline plans on Recurring giving —");
   const ROW = await person("d_m4t_rowan", "Rowan Fairweather");

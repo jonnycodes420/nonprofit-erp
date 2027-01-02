@@ -14,15 +14,16 @@
 "use strict";
 const { COUNTS_ALONE } = require("./countsInTotals");
 const { GIFT } = require("./money");
+const { KEPT_AMOUNT, GIVEN } = require("./refunds");
 const money = require("../../server/money/cents");
 
 // SQL: gift row `g` came through page `page` (an id column or ?) and counts.
-const PAGE_GIFT_MATCH = (g = "g", page = "?") => `(${g}.giving_page_id = ${page} AND ${COUNTS_ALONE(g)})`;
+const PAGE_GIFT_MATCH = (g = "g", page = "?") => `(${g}.giving_page_id = ${page} AND ${GIVEN(g)} AND ${COUNTS_ALONE(g)})`;
 // SQL: what page row `gp` raised itself, for a read that orders pages by it.
-const PAGE_RAISED = (gp = "gp") => `COALESCE((SELECT SUM(pg.amount) FROM gifts pg WHERE ${PAGE_GIFT_MATCH("pg", `${gp}.id`)}), 0)`;
+const PAGE_RAISED = (gp = "gp") => `COALESCE((SELECT SUM(${KEPT_AMOUNT("pg")}) FROM gifts pg WHERE ${PAGE_GIFT_MATCH("pg", `${gp}.id`)}), 0)`;
 // SQL over matched gift rows `g`: the people who gave (each once) and the gifts. A refund in full takes its giver off.
 const GIVERS = (g = "g") => `COUNT(DISTINCT ${g}.donor_id) FILTER (WHERE ${GIFT(g)})::int`;
-const RAISED = (g = "g") => `COALESCE(SUM(${g}.amount), 0)`;
+const RAISED = (g = "g") => `COALESCE(SUM(${KEPT_AMOUNT(g)}), 0)`;
 const GIFTS = (g = "g") => `COUNT(${g}.id) FILTER (WHERE ${GIFT(g)})::int`;
 
 const dollars = v => money.storedCentsOr0(v) / 100;
@@ -32,8 +33,8 @@ async function ownGifts(query, orgId, ids) {
   const want = [...new Set((ids || []).filter(Boolean).map(String))];
   if (!want.length) return new Map();
   const rows = await query(
-    `SELECT g.giving_page_id AS id, SUM(g.amount) AS raised, ${GIVERS("g")} AS givers, ${GIFTS("g")} AS gifts
-       FROM gifts g WHERE g.org_id = ? AND g.giving_page_id = ANY(?::text[]) AND ${COUNTS_ALONE("g")} GROUP BY 1`, [orgId, want]);
+    `SELECT g.giving_page_id AS id, SUM(${KEPT_AMOUNT("g")}) AS raised, ${GIVERS("g")} AS givers, ${GIFTS("g")} AS gifts
+       FROM gifts g WHERE g.org_id = ? AND g.giving_page_id = ANY(?::text[]) AND ${GIVEN("g")} AND ${COUNTS_ALONE("g")} GROUP BY 1`, [orgId, want]);
   return new Map(rows.map(r => [String(r.id), { raised: dollars(r.raised), givers: Number(r.givers) || 0, gifts: Number(r.gifts) || 0 }]));
 }
 

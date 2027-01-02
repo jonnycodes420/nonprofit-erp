@@ -25,6 +25,17 @@ that isn't posted holds him up. "Import a walk report" on /ops still works as a 
 
 Surfaces changed, the exact steps and what is right, at least one step off the happy path, what could have broken nearby, and which checks need a write (org_stagewalk, never Harborlight). Give each check an ID at the start of its line, `<BRIEF>-F1`, so a report's verdict reaches /ops. No secrets, no customer names: the repo is public.
 
+## Which fleet files need somebody who isn't an admin (28 Dec 2026)
+
+The walk's people are on staging after every merge (`docs/decisions/staging.md`, "The walk's people"). Sign in as them in a separate window, with the Walk Account's password. When you have a staff window open, repeat these files as staff.
+
+- **Staff (Walk Officer), 54 files besides FIX-135:** ACCESS-4 (with and without Major Gifts), AGENT-6, AGREE-1, APPEAR-1, ATLAS-11, 14, 15, 16, 17, 18, 19, 20, 22 and 29, AUDIT-3, BILL-1, BOOKS-1, BUILDER-2B, BUILDER-3, CONNECT-3, 4 and 5, DATA-1, FIX-61, 62, 63, 64, 66 and 118, GATE-1, GUARD-1, HONEST-7, 8, 9, 10, 13 and 16, HOUSE-2, MEMBERS-3, MIGRATE-1, MONEY-3 and 5, NUMBERS-13, ORDER-5, ORG-1, QUEUE-1, SAFE-4, 5 and 7, SETTINGS-1, SIGNALS-1, SQUARE-1, TRUST-3, YEAREND-1.
+  - ATLAS-29 needs somebody who sees only their own people. The admin sets that for Walk Officer on Team, and the next merge sets it back. ACCESS-4's tick works the same way.
+  - A few were walked in part as Harborlight's officer (FIX-72). That person's stored role is the older word `member`, not `staff`, and nothing may be written there, so it doesn't replace this one.
+- **Viewer, 3 files:** CONTACT-1, FIX-101 F6 and FIX-102. The walker's Harborlight seat is a viewer.
+- **Volunteer coordinator (Walk Coordinator), 1 file:** FIX-172.
+- **Somebody in two organizations:** FIX-172. The walker is an admin at home and staff in the fixtures organization. If a check turns on two-step sign-in there, turn it off again before signing out, or the shared accounts are asked to set it up.
+
 ## The design check (every walk, from 18 Dec 2026)
 
 A screen that works but looks unfinished is a FAIL. For every screen a build changed, and for any donor page you open, open the build's mockups (`_briefs/<BRIEF>-mockups/` or the PNGs Jonathan attaches) and check, at 1440 wide and on a phone:
