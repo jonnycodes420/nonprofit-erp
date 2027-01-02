@@ -1013,6 +1013,7 @@
       "shared/sheetWorkbook.js",
       "shared/totalRows.js",
       "shared/volunteerImport.js",
+      "shared/workbookPeopleWords.js",
       "shared/workbookReceipt.js"
     ],
     "atlas": [

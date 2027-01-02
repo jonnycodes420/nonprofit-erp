@@ -29,7 +29,7 @@ export const IMPORT_PROMISE_FIELDS = [
   { key: "donors",     label: "donors",                                   from: s => s.totals.donors },
   { key: "gifts",      label: "gifts",                                    from: s => s.totals.gifts },
   { key: "cash",       label: "imported cash", money: true,               from: s => s.totals.cash },
-  { key: "excluded",   label: "people excluded from every ask surface",   from: s => (s.exclusionSummary ? s.exclusionSummary.total : null) },
+  { key: "excluded",   label: "people your file names, excluded from every ask surface",   from: s => (s.exclusionSummary ? s.exclusionSummary.total : null) },
   { key: "sustainers", label: "monthly donors from your file",            from: s => s.donors.filter(d => d.importedSustainer).length },
   // FIX-194: "do not" beside only an email. Which people it reached is the server's to say; `written.emailMarks` is how many of the
   // file's emails it did what it said for. None in the file, none in the receipt.
