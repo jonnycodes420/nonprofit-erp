@@ -9,7 +9,7 @@ import { Figure } from "../Figure";   // a total's "Now" opens the rows behind i
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
   borderRadius: 10, padding: "6px 14px", minHeight: 36, fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const cell = { padding: "6px 8px", borderBottom: "1px solid " + T.hair, verticalAlign: "top", fontSize: 13, lineHeight: 1.4, textAlign: "left" };
-const HEAD = { proposed: null, approving: "Working on it…", done: "Done.", undoing: "Undoing…", undone: "Undone. Everything is back as it was.", failed: "Nothing was changed.", discarded: "Discarded. Nothing was written." };
+const HEAD = { proposed: null, approving: "Working on it…", done: "Done.", undoing: "Undoing…", undone: "Undone.", failed: "Nothing was changed.", discarded: "Discarded. Nothing was written." };
 
 function Rows({ rows, testid }) {
   if (!rows || !rows.length) return null;
@@ -34,7 +34,7 @@ export default function FixCard({ fix, busy, onApprove, onUndo, onDiscard }) {
   return (
     <section data-testid="atlas-fix" data-state={st} data-kind={fix.kind} style={{ border: "1px solid " + T.greenLine, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10, background: T.white }}>
       <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{c.title}</div>
-      {HEAD[st] && <div data-testid="atlas-fix-head" style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{HEAD[st]}{st === "failed" && fix.error ? ` ${fix.error}` : ""}</div>}
+      {HEAD[st] && <div data-testid="atlas-fix-head" style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{st === "undone" && fix.sentence ? fix.sentence : HEAD[st]}{st === "failed" && fix.error ? ` ${fix.error}` : ""}</div>}
       {st === "done" && fix.sentence && fix.sentence !== "Done." && <div style={{ fontSize: 13, color: T.ink2 }}>{fix.sentence}</div>}
       <Rows rows={c.rows} testid="atlas-fix-rows" />
       <Rows rows={c.totals} testid="atlas-fix-totals" />

@@ -938,6 +938,8 @@ function healthBody() {
     status: "ok", version: "1.1.0", buildSha: BUILD_SHA, db: dbReady, sentry: !!process.env.SENTRY_DSN,
     // FIX-100: the last database change this copy took, how many have run, how many wait, and one fingerprint of the real layout. No table names.
     schema: require("../db/changeRecord").healthNow(),
+    // FIX-99: whether the watch on statements that name no organization is running, and two counts. Never a place: this page is public.
+    ...require("../db/orgScope").health(),
     // SPEED-7: event-loop delay since boot and the last stalls of 100 ms or more, with the route shapes in flight (server/perf/loopStalls.js).
     loop: require("../perf/loopStalls").read(),
     // REDTEAM-2: is the database's certificate checked? "verified" (a CA is set),

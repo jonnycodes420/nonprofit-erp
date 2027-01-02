@@ -728,7 +728,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   stage's general advice only when there is no open step. FIX-66 item 4: it is the open step,
                   never a second "Next" line (the profile has one, thank first while a gift waits). */}
               {dpItems.length>0&&dpItems[0].nextStep?.label
-                ?`Open step: ${proposalsKnown?stepAgainstProposals(dpItems[0].nextStep.label,openProposals.length).label:dpItems[0].nextStep.label}.`
+                ?`Open step: ${proposalsKnown?stepAgainstProposals(dpItems[0].nextStep.label,openProposals.length).label:dpItems[0].nextStep.label}.`.replace(/([.!?])\.$/,"$1")
                 :STAGE_ACTION[donor.stage||"cultivate"]}
             </div>
             {(() => {
