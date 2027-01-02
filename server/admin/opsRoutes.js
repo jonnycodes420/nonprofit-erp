@@ -36,6 +36,7 @@ const STALE_MS = 15 * 60 * 1000;
 function mount(ctx) {
   const { query, run, wrap, healthBody, buildSha } = ctx;
   const { requireAuth404 } = require("../auth/auth");
+  require("../db/orgScope").setAlert(ctx.opsAlert);   // FIX-99
   const app = routers.r0;
   require("../jobs/bootGate").afterMigrations(() => require("../db/changeRecord").tellOps(ctx.opsAlert));   // FIX-100: a change edited after it ran
 
@@ -126,6 +127,8 @@ function mount(ctx) {
       capacity: await require("../perf/capacity").read(query, gh.load || null, now, { worker: h.worker && h.worker.pool }),
       // HONEST-1 item 4: connections organizations asked for that Steward cannot connect yet
       connectionAsks: await require("../connections/asks").readAsks(query).catch(() => []),
+      // FIX-99: places in the code that named no organization (server/admin/unnamedList.js)
+      unnamed: await require("./unnamedList").read(query, buildSha).catch(() => ({ ok: false, error: "The list could not be read." })),
     });
   }));
 

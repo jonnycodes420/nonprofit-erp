@@ -482,4 +482,17 @@ async function inOneStep(fn) {
 }
 // IMPORT-14: the ambient transaction's client, for a helper that takes one (personTrash.bringPeopleBack)
 const ambientClient = ambient;
-module.exports = { afterCommit, lockKept, copyRows, ambientClient, inOneStep, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };
+// FIX-258 · Work that may fail without taking the transaction it is in with it (a timeline line). Outside one it just runs.
+// It still throws: whoever calls it decides what its failure means.
+let asides = 0;
+async function aside(fn) {
+  if (!inAmbientTransaction()) return fn();
+  const c = ambientClient(), name = `aside_${++asides}`;
+  await c.query(`SAVEPOINT ${name}`);
+  try { const r = await fn(); await c.query(`RELEASE SAVEPOINT ${name}`); return r; }
+  catch (e) { await c.query(`ROLLBACK TO SAVEPOINT ${name}`); throw e; }
+}
+// inOneStep, and it really is saved. Postgres answers COMMIT without an error when a statement inside failed and somebody
+// swallowed it: everything is rolled back and the caller says it was done. The last question here fails instead.
+const inOneSave = fn => inOneStep(async () => { const r = await fn(); await query("SELECT 1"); return r; });
+module.exports = { afterCommit, aside, inOneSave, lockKept, copyRows, ambientClient, inOneStep, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };
