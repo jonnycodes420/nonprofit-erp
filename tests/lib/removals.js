@@ -27,6 +27,7 @@ const VIA = {
   "POST /campaign-tidy/merge": "campaign_merges", "POST /campaign-tidy/merge/:id/undo": "campaign_merges",
   "POST /trash/people/restore": "donors", "POST /donors/bulk-delete": "donors", "POST /donors/purge-trash": "donors", "DELETE /donors/:id": "donors",
   "POST /p2p-off/:op/undo": "peer_fundraisers", "POST /plans/:id/stop": "cultivation_plans", "POST /plans/:id/stop/undo": "cultivation_plans", "POST /journeys/:id/apply/undo": "cultivation_plans", "POST /journeys/batches/:batchId/undo": "cultivation_plans", "POST /refunds/:id/undo": "gifts", "POST /finance/imported-deposited/undo": "gifts",
+  "POST /you/:orgSlug/shift-cancel": "volunteer_signups",   // FIX-216: server/volunteers/ownPage.js
   "POST /memberships/:id/cancel": "memberships", "POST /memberships/:id/uncancel": "memberships",
   "POST /events/:id/archive": "events", "POST /events/:id/unarchive": "events", "DELETE /finance/transactions/:id": "fin_transactions",
   "POST /donors/:id/volunteer-status/undo": "volunteer_records", "POST /qbo/read/undo": "gifts", "POST /capture/:id/undo": "capture_items", "POST /setup/runs/:id/undo": "setup_runs",
