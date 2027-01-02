@@ -39,6 +39,10 @@ require("../thanks/afterDeathTasks");   // FIX-302: its task, and a waiting than
 require("../majorGifts/regreetDrafts");   // FIX-302: a waiting milestone draft's greeting
 require("../memberships/planTerm");   // FIX-199: the membership a plan renews (server/donors/planLines.js)
 require("../tasks/cardFailedTask");
+require("../give/lateGifts");   // FIX-273: the monthly plans and the connections behind a silence (server/core/missedStep.js)
+require("../tasks/lateSteps");
+require("../tasks/quietTask");
+require("../majorGifts/planBegan");
 require("../tasks/openWork");   // FIX-318: the open steps and tasks somebody holds (server/core/openWork.js)
 require("../qbo/companyName");   // FIX-86: which QuickBooks company it is (server/core/accountNames.js)
 require("../majorGifts/plannedLine");   // FIX-87: a planned gift and its timeline line (server/donors/ownLine.js)

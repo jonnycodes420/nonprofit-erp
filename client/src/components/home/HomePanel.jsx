@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { Breakdown } from "./homeParts";
 import { DonorLink } from "../RecordLink";
+import { DriftUnseen } from "../DriftUnseen";   // FIX-280
 import { T } from "../shared";
 import { Figure } from "../Figure";
 import { displayDateShort } from "../../../../shared/displayDate.js";
@@ -40,7 +41,7 @@ function when(x, today) {
   return { words: days > 0 && days < 7 ? dayOf(due) : displayDateShort(due, new Date()) };
 }
 
-export function HomePanel({ threadNode, userId, today, threads, threadOpen, finishRow, onSeeThread, onPlan, cards, drift, thankYouDrafts, thankYouReady = null, onNavigate, openProfile, isReadOnly }) {
+export function HomePanel({ threadNode, userId, today, threads, threadOpen, finishRow, onSeeThread, onPlan, cards, drift, thankYouDrafts, thankYouReady = null, onNavigate, openProfile, isReadOnly, isAdmin = false }) {
   // THREAD-4: the morning email's "Send N thank-yous" opens Home on Thank-yous (/dashboard?panel=thanks); a GET, so it only reads.
   const fromUrl = () => { try { const k = new URLSearchParams(window.location.search).get("panel"); return TABS.some(t => t[0] === k) ? k : null; } catch { return null; } };
   const [tab, setTab] = useState(() => { const u = fromUrl(); if (u) return u; try { const k = localStorage.getItem(tabKey(userId)); return TABS.some(t => t[0] === k) ? k : "thread"; } catch { return "thread"; } });
@@ -100,6 +101,7 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
       <p style={DEF}>People whose giving pattern changed, with the reason beside each.</p>
       <DriftRows people={(drift.people || []).slice(0, 6)} who={who} />
       {!drift.count && <div style={{ ...LI, color: T.ink2 }}>Nobody is past their own giving rhythm.</div>}
+      <DriftUnseen lines={drift.unseen} isAdmin={isAdmin} onNavigate={onNavigate} onOpen={() => onNavigate && onNavigate("donors", { view: "drift" })} />
       {drift.count > 0 && <div style={{ paddingTop: 12 }}><button type="button" style={LNK} onClick={() => onNavigate && onNavigate("donors", { view: "drift" })}>See all {drift.count.toLocaleString("en-US")} in Drift</button></div>}
     </> : null;
   };
@@ -137,7 +139,7 @@ function DriftRows({ people, who }) {
 }
 
 // The bottom row: four recent gifts and three drifting people, the tabs' own reads.
-export function HomeBottomRow({ cards, drift, openProfile, onNavigate }) {
+export function HomeBottomRow({ cards, drift, openProfile, onNavigate, isAdmin = false }) {
   const rg = cards && cards.recentGifts;
   const [all, setAll] = useState(false);   // "All gifts": the gifts of the last 7 days, the rows behind the tab's count
   const who = (id, name) => <DonorLink id={id} onOpen={() => openProfile(id)} className="attn-donor-name" style={NAME}>{name}</DonorLink>;
@@ -161,7 +163,8 @@ export function HomeBottomRow({ cards, drift, openProfile, onNavigate }) {
         {drift.preparing ? <p data-testid="home-drift-preparing" style={{ ...DEF, color: T.ink2 }}>{drift.sentence}</p> : <>
         <p style={DEF}>People whose giving pattern changed, with the reason beside each.</p>
         <DriftRows people={(drift.people || []).slice(0, 3)} who={who} />
-        {!drift.count && <div style={{ ...LI, color: T.ink2 }}>Nobody is past their own giving rhythm.</div>}</>}
+        {!drift.count && <div style={{ ...LI, color: T.ink2 }}>Nobody is past their own giving rhythm.</div>}
+        <DriftUnseen lines={drift.unseen} isAdmin={isAdmin} onNavigate={onNavigate} onOpen={() => onNavigate && onNavigate("donors", { view: "drift" })} /></>}
       </section>}
     </div>
   );
