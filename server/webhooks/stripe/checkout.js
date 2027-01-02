@@ -109,7 +109,7 @@ async function checkoutEvents(event, res) {
             // an invoice-generated PI carries no checkout metadata, so the
             // payment_intent.succeeded handler reads these columns back for
             // every renewal (see the renewal-attribution block above).
-            const subCampaignId = session.metadata?.campaign_id || null;
+            let subCampaignId = session.metadata?.campaign_id || null;
             const subGivingPageId = session.metadata?.giving_page_id || null;
             // BUILD-56 — the FUND designation rides the sub row too (validated
             // org-owned, like the gift-insert guard: never trust webhook
@@ -131,9 +131,9 @@ async function checkoutEvents(event, res) {
               const lOk = await query("SELECT id FROM membership_levels WHERE id=$1 AND org_id=$2", [subMemLevel, orgId]);
               if (!lOk.length) subMemLevel = null;
             }
-            // FIX-170: its fund may have been merged while the donor was paying, and none is merged while this is written
+            // FIX-170: its fund or its campaign may have been merged while the donor was paying, and none is merged while this is written
             const KEPT = require("../../core/keptFund");
-            const insertedSub = await require("../../db/query").inOneStep(async () => { if (subFundId) { await KEPT.holdFor(query, orgId); subFundId = await KEPT.keptFund(query, orgId, subFundId); } return query(
+            const insertedSub = await require("../../db/query").inOneStep(async () => { if (subFundId || subCampaignId) { await KEPT.holdFor(query, orgId); const away = await KEPT.awayMap(query, orgId); subFundId = away.get(subFundId) || subFundId; subCampaignId = away.get(subCampaignId) || subCampaignId; } return query(
               `INSERT INTO recurring_subscriptions (id, org_id, donor_id, stripe_subscription_id, stripe_customer_id, amount, interval, status, campaign_id, giving_page_id, cover_fee_amount, fund_id)
                VALUES ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,$11)
                ON CONFLICT (stripe_subscription_id) DO NOTHING

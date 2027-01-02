@@ -1203,7 +1203,8 @@ async function askHandler(req, res) {
 app.get("/ask/pins", requireAuth, wrap(async (req, res) => {
   const rows = await query(`SELECT id, question, plan, created_at FROM ask_pins WHERE org_id = ? AND user_id = ? ORDER BY created_at LIMIT 12`,
     [req.user.orgId, req.user.userId]);
-  res.json({ pins: rows.map(r => ({ id: r.id, question: r.question, plan: typeof r.plan === "string" ? JSON.parse(r.plan) : r.plan })) });
+  const KEPT = require("../server/core/keptFund"), away = rows.length ? await KEPT.awayMap(query, req.user.orgId) : new Map();   // FIX-170: a question about a fund or a campaign that was merged away
+  res.json({ pins: rows.map(r => ({ id: r.id, question: r.question, plan: KEPT.remap(away, typeof r.plan === "string" ? JSON.parse(r.plan) : r.plan).doc })) });
 }));
 app.post("/ask/pins", requireAuth, wrap(async (req, res) => {
   const C = await askCat();

@@ -22,6 +22,7 @@ async function covered(org, md, paid) {
 // was given to comes from the form's own words on the subscription, each only when it is this organization's.
 async function make(org, { donorId, subscriptionId, sub, md, inv, interval, customerId, status = "active" }) {
   const orgId = org.id;
+  const kept = id => require("../core/keptFund").keptFund(query, orgId, id);   // FIX-170: a fund or a campaign merged since it started
   const mine = async (table, id) => (id && (await query(`SELECT id FROM ${table} WHERE id = ? AND org_id = ?`, [id, orgId])).length ? id : null);
   const paid = Number.isInteger(inv.amount_paid) ? inv.amount_paid : null;
   const [row] = await query(
@@ -29,7 +30,7 @@ async function make(org, { donorId, subscriptionId, sub, md, inv, interval, cust
         campaign_id, giving_page_id, fund_id, membership_level_id, cover_fee_amount, created_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(to_timestamp(?), NOW())) ON CONFLICT (stripe_subscription_id) DO NOTHING RETURNING *`,
     [newId("rsub"), orgId, donorId, subscriptionId, customerId, paid == null ? null : paid / 100, interval || (md.frequency === "annual" ? "year" : "month"), status,
-      await mine("campaigns", md.campaign_id), await mine("giving_pages", md.giving_page_id), await mine("fin_funds", await require("../core/keptFund").keptFund(query, orgId, md.fund_id)), await mine("membership_levels", md.membership_level_id),
+      await mine("campaigns", await kept(md.campaign_id)), await mine("giving_pages", md.giving_page_id), await mine("fin_funds", await kept(md.fund_id)), await mine("membership_levels", md.membership_level_id),
       await covered(org, md, paid), sub.start_date || sub.created || null]);
   const plan = row || await bySubscription(orgId, subscriptionId);
   return { made: !!row, plan: plan && { ...plan, dollars: plan.amount == null ? null : storedCentsOr0(plan.amount) / 100 } };

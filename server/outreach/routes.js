@@ -590,7 +590,7 @@ app.put("/campaigns/:id/compare", requireAuth, checkWriteAccess, wrap(async (req
   const orgId = req.user.orgId;
   const [c] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!c) return res.status(404).json({ error: "Not found" });
-  const want = req.body?.compareId ? String(req.body.compareId) : null;
+  const want = req.body?.compareId ? await require("../core/keptFund").keptCampaign(query, orgId, String(req.body.compareId)) : null;   // FIX-170
   if (want) {
     const [o] = await query("SELECT id FROM campaigns WHERE id=? AND org_id=? AND id<>?", [want, orgId, c.id]);
     if (!o) return res.status(400).json({ error: "Choose another of your campaigns." });

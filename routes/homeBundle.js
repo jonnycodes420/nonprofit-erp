@@ -11,6 +11,12 @@
 // same auth, same person. A read not on Home's list is refused, so this is not
 // a general proxy.
 "use strict";
+const { lazy } = require("../server/shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../server/core/personHas"));
+const orgFacts = lazy(() => require("../server/orgs/orgFacts"));
+const requestLimits = lazy(() => require("../server/shared/requestLimits"));
+const portfolio = lazy(() => require("../server/auth/portfolio"));
+const db = lazy(() => require("../db"));
 const express = require("express");
 const inProcess = require("../server/shared/inProcess");
 
@@ -96,10 +102,10 @@ const app = routers.r0;
 // true of the whole organization when that changes (orgFacts.js). Answers their row, or null for somebody who is not this
 // organization's (REDTEAM-1: that is a 404 for the whole page). A suite turns both off to compare with the plain reads.
 function donorPage(req, id) {
-  const HAS = require("../server/core/personHas");
+  const HAS = personHas();
   if (!(testMode() && req.get("x-steward-plain-reads") === "1")) {
     HAS.open(req.user.orgId, id);
-    require("../server/orgs/orgFacts").open(req.user.orgId);
+    orgFacts().open(req.user.orgId);
   }
   return HAS.row(req.user.orgId, id);
 }
@@ -108,18 +114,18 @@ function donorPage(req, id) {
 // asking, at most LANES at once. The answer is one JSON object keyed by path:
 // { "<path>": { status, body } }, each body the route's own text.
 async function answer(req, res, paths) {
-  require("../server/shared/requestLimits").memoize();   // PROFILE-SPEED-1: the parts share one answer per statement
+  requestLimits().memoize();   // PROFILE-SPEED-1: the parts share one answer per statement
   // POOL-2 item 2: one tab's bundles share one set of PER_REQUEST places (requestLimits.sharePlaces):
   // the same person, the same tab (client api.js sends X-Steward-Tab). No tab id, nothing shared.
   const tab = String(req.get("x-steward-tab") || "").slice(0, 64);
   const who = req.user && (req.user.userId || req.user.id);
-  require("../server/shared/requestLimits").sharePlaces(tab && who ? `${req.user.orgId}:${who}:${tab}` : null);
+  requestLimits().sharePlaces(tab && who ? `${req.user.orgId}:${who}:${tab}` : null);
   const out = new Array(paths.length);
   const timing = [];   // Server-Timing: how long each read took, for the load harness
   // ACCESS-2B: someone who sees only their own people has most routes closed;
   // a closed part is answered 404 here and its route is never run, so asking
   // a bundle makes no call to a closed route (server/auth/portfolio.js).
-  const PF = require("../server/auth/portfolio");
+  const PF = portfolio();
   const closedHere = path => PF.isScoped(req.user) && !PF.isOpenPath(req.app, req.user, "GET", path);
   const read = async (i, path) => {
     const t0 = Date.now();
@@ -160,7 +166,7 @@ async function answer(req, res, paths) {
   };
   // PERF-2: in TEST_MODE the bundle also says how many statements its reads
   // sent (db.countRoundTrips), so a harness can hold Home to no query per row.
-  const { trips } = await require("../db").countRoundTrips(() => Promise.all([
+  const { trips } = await db().countRoundTrips(() => Promise.all([
     ...Array.from({ length: Math.min(LANES, plain.length) }, lane), scopedReads()]));
   if (trips != null) timing.push(`trips;desc="${trips}"`);
   res.set("Server-Timing", timing.join(", "));
@@ -193,12 +199,12 @@ require("../server/donors/profileBundle").mount({ app, requireAuth, wrap, answer
 // counters), so a suite can hold a window of its own to the cap. A 404 elsewhere.
 app.post("/perf/peaks/reset", requireAuth, (req, res) => {
   if (!testMode()) return res.status(404).json({ error: "Not found" });
-  require("../server/shared/requestLimits").resetPeaks();
+  requestLimits().resetPeaks();
   res.json({ ok: true });
 });
 app.get("/perf/peaks", requireAuth, (req, res) => {
   if (!testMode()) return res.status(404).json({ error: "Not found" });
-  const L = require("../server/shared/requestLimits").stats(), P = require("../server/shared/pools");
+  const L = requestLimits().stats(), P = require("../server/shared/pools");
   res.json({ perRequestPeak: L.perRequestPeak, personPeak: L.personPeak, perRequestMax: P.PER_REQUEST_MAX, overCap: L.overCap, poolPeak: L.poolPeak, webPeak: L.webPeak, poolMax: P.POOL_MAX, capWaits: L.capWaits, heldMs: L.heldMs });
 });
 

@@ -13,9 +13,10 @@
 "use strict";
 const http = require("http");
 const net = require("net");
+const { shortWalk } = require("./shortWalk");   // FIX-304: a part doesn't try the routes of other addresses
 
-let app = null;
-function configure(expressApp) { app = expressApp; }
+let app = null, short = null;
+function configure(expressApp) { app = expressApp; short = shortWalk(app); }
 
 // Headers that would change what a route answers for reasons that belong to
 // the outer request, not this one (a conditional GET, a compressed body).
@@ -53,7 +54,7 @@ function get(path, { headers = {}, remoteAddress = "127.0.0.1", mark = null } = 
       if (f) f();
       return res;
     };
-    app.handle(req, res, (err) => {
+    (short(path) || app).handle(req, res, (err) => {
       if (done) return;
       done = true;
       resolve({ status: err ? 500 : 404, body: JSON.stringify({ error: err ? "internal" : "not_found" }), headers: {} });

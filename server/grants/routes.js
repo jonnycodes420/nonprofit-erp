@@ -91,7 +91,7 @@ app.get("/grants", requireAuth, wrap(async (req, res) => {
 
 app.post("/grants", requireAuth, checkWriteAccess, require("../forms/refuse").bodyCheck("grantAmountProblem", "amount"), wrap(async (req, res) => {
   const { funder, program, amount, status, deadline, reportDue, officer, notes } = req.body;
-  const campaignId = req.body.campaignId || req.body.campaign_id || null;
+  const campaignId = await require("../core/keptFund").keptCampaign(query, req.user.orgId, req.body.campaignId || req.body.campaign_id || null);   // FIX-170
   if (!funder) return res.status(400).json({ error: "Funder required" });
 
   // Attribution FIX — optional campaign link (org-scoped; foreign → 404).
@@ -122,6 +122,7 @@ app.post("/grants", requireAuth, checkWriteAccess, require("../forms/refuse").bo
      status || "prospecting", deadline || "", reportDue || "", officer || "", notes || "",
      campaignId, isAwarded ? new Date().toISOString() : null, actor(req).id, actor(req).name]
   );
+  await require("../core/keptFund").rowSettles(req.user.orgId, "grants", id, campaignId);
   const rows = await query("SELECT * FROM grants WHERE id = ?", [id]);
   res.status(201).json({ ...rows[0], funderLink: { how: fl.how, why: fl.why || null } });
 }));
@@ -171,8 +172,7 @@ app.put("/grants/:id", requireAuth, checkWriteAccess, require("../forms/refuse")
   }
 
   // Attribution FIX — set / change / clear (campaignId:"" → NULL), org-scoped.
-  const campaignIdRaw = req.body.campaignId !== undefined ? req.body.campaignId
-    : req.body.campaign_id !== undefined ? req.body.campaign_id : undefined;
+  const campaignIdRaw = await require("../core/keptFund").keptCampaign(query, orgId, req.body.campaignId !== undefined ? req.body.campaignId : req.body.campaign_id);   // FIX-170
   let newCampaignId = prevRows[0]?.campaign_id || null;
   if (campaignIdRaw !== undefined) {
     if (campaignIdRaw) {
@@ -205,6 +205,7 @@ app.put("/grants/:id", requireAuth, checkWriteAccess, require("../forms/refuse")
      req.params.id, orgId]
   );
   if (!affected.changes) return res.status(404).json({ error: "Grant not found" });
+  await require("../core/keptFund").rowSettles(orgId, "grants", req.params.id, newCampaignId);   // FIX-170: merged at that same moment
 
   // Grant awarded → nothing new is booked (LEDGER-2: the payments book the
   // income). A caller-named manual income row the treasurer already entered for

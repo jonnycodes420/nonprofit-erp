@@ -10,6 +10,9 @@
 // and gives no amount. Only a person with no move falls back to engagement.suggestedAsk,
 // which also keeps the monthly ask ("ask about monthly giving") it alone sizes.
 "use strict";
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const mayAsk = lazy(() => require("../../shared/numbers/mayAsk"));
+const requestMoves = lazy(() => require("./requestMoves"));
 const D = require("./insightsData");
 const { noAskYet, isMarked } = require("../../shared/numbers/mayAsk"), { markOf } = require("../../shared/numbers/holdWords");
 const TF = require("./thankFirst");
@@ -45,13 +48,13 @@ const countedFor = (r, id) => { const u = r.unitOf(id), m = r.moveOf(id); return
 async function asksFor(query, orgId, donorIds, asOf, { result = null, apart = null, ...opts } = {}) {
   const out = new Map();
   const got = result ? { result: require("./peopleParts").fromWhole(result, donorIds) } : await D.insightsForPeople(orgId, asOf, donorIds).catch(() => ({ preparing: true }));
-  const holds = require("../../shared/numbers/mayAsk").holdsFor(query, orgId, donorIds, asOf, apart);
+  const holds = mayAsk().holdsFor(query, orgId, donorIds, asOf, apart);
   if (got.preparing || !got.result) { const h = await holds; for (const [id, hold] of h) out.set(id, { move: null, ask: noAskYet(hold, markOf(h, id)), hold, mark: markOf(h, id) }); return { preparing: true, asks: out }; }
   const moved = got.stale ? await changedSince(query, orgId, donorIds, got.builtFrom || got.builtAt).catch(() => new Set(donorIds)) : new Set();
   // HONEST-15: somebody who may not be asked today has no ask here, whatever the stored answer says; the screen says why.
   const held = await holds;
   // FIX-85: Drift and an event's guests are moves Home makes when it is read; a person with no stored move may have one of those
-  const late = await require("./requestMoves").requestMoves(query, orgId, donorIds.filter(id => !moved.has(id)), asOf, opts).catch(e => { console.error("[person ask] today's moves:", e.message); return new Map(); });
+  const late = await requestMoves().requestMoves(query, orgId, donorIds.filter(id => !moved.has(id)), asOf, opts).catch(e => { console.error("[person ask] today's moves:", e.message); return new Map(); });
   // FIX-232: somebody read on their own has only the moves that are theirs alone
   const far = apart && await apart.andCounted(new Map(donorIds.map(id => [id, countedFor(got.result, id)])));
   const alone = (id, m) => (m && far && far.has(id) && ((m.item && m.item.ids) || []).some(x => x !== id) ? null : m);

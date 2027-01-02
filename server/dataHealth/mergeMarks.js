@@ -14,7 +14,7 @@
 //               address (server/mail/sendGate.js), so it would stop theirs too. The deceased gate refuses the one who died.
 //               Somebody who unsubscribed while they were one (FIX-146) is the same: both, even when one was marked before.
 "use strict";
-const { phoneKey } = require("./dataHealth");
+const { phoneKey } = require("./dataHealth"), { MARK, CLEARED, held, isMove } = require("../donors/addressMark");
 
 // Either record has it, the kept one has it.
 const OR_FLAGS = ["deceased", "do_not_contact", "do_not_solicit", "do_not_mail", "do_not_email", "do_not_call", "planned_giving",
@@ -50,6 +50,16 @@ function carry(kept, other, vals) {
   }
   return out;
 }
+
+// FIX-183. The mark that mail came back, for the address the kept record ends up with (`vals` has it): either record's, when
+// theirs is that address, however each was typed.
+function addressMark(kept, other, vals) {
+  const marked = [kept, other].find(d => held(d) && !isMove(d, { ...kept, ...vals }));
+  return marked ? only(marked, MARK) : CLEARED;
+}
+// And in the Undo: put on since the merge, it goes back on whichever copy has that address.
+const cameBackSince = (now, m) => (held(now) && new Date(now.address_unmailable_at) > new Date(m.created_at)
+  ? [m.kept_before, m.merged_before].map(d => (held({ ...d, address_unmailable: true }) && d.address_unmailable !== true && !isMove(d, now) ? only(now, MARK) : null)) : [null, null]);
 
 const DEATH = ["deceased", "deceased_date", "deceased_note", "deceased_remind", "deceased_marked_at", "deceased_marked_by", "deceased_marked_by_name"];
 // What was set since the merge: the kept record has it now and neither copy did.
@@ -94,7 +104,9 @@ async function copiesToRestore(queryTx, client, orgId, m) {
   if (said(o)) since.other = { ...since.other, do_not_email: true };
   if (said(k)) since.kept = { ...since.kept, do_not_email: true };
   else if (now.do_not_email !== true && k.asked > new Date(m.created_at).getTime()) since.kept = { ...since.kept, do_not_email: false };
-  return { kept: { ...m.kept_before, ...since.kept }, merged: { ...m.merged_before, ...since.other }, said: since.said, marks: since.marks };
+  const [onKept, onOther] = cameBackSince(now, m), mailBack = !!(onKept || onOther);
+  return { kept: { ...m.kept_before, ...since.kept, ...onKept }, merged: { ...m.merged_before, ...since.other, ...onOther }, said: [since.said, mailBack && "Kept since the merge: mail came back from the address."].filter(Boolean).join(" "),
+    marks: { ...since.marks, mailBack, changed: since.marks.changed || mailBack } };
 }
 
-module.exports = { OR_FLAGS, FOLLOWS, CHOICE, NOT_CARRIED, NOS, carry, setSince, copiesToRestore };
+module.exports = { OR_FLAGS, FOLLOWS, CHOICE, NOT_CARRIED, NOS, carry, addressMark, setSince, copiesToRestore };

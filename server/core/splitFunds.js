@@ -64,7 +64,12 @@ async function holdFunds(client, orgId, ids, queryTx) {
 }
 // Gifts are about to be put back onto funds a merge may be putting away. No fund of the organization is merged, un-merged or
 // renamed until this commits. All of them, since a fund may have been merged into another and that one into a third.
-const noMergeNow = (query, orgId) => query("SELECT id FROM fin_funds WHERE org_id = ? ORDER BY id FOR SHARE", [orgId]);
+// And no campaign is merged or un-merged either. That is a turn of its own (campaignTurn), never the campaigns' rows: an email going out
+// writes its campaign's row, and would wait for every file being imported.
+const noMergeNow = (query, orgId) => query(`SELECT pg_advisory_xact_lock_shared(hashtext(?)) IS NULL AS turn,
+  (SELECT COUNT(*) FROM (SELECT id FROM fin_funds WHERE org_id = ? ORDER BY id FOR SHARE) f) AS funds`, [CAMPAIGN_TURN + orgId, orgId]);
+const CAMPAIGN_TURN = "campaign-merge:";
+const campaignTurn = (query, orgId) => query("SELECT pg_advisory_xact_lock(hashtext(?))", [CAMPAIGN_TURN + orgId]);
 // The merge an Undo takes back, or null when somebody else's Undo was first. Its funds are held first, as a merge holds them. With it,
 // `later`: the merges into the same fund made after it that still stand, oldest first, held in one go and by id, as Publish holds them.
 async function holdMerge(client, orgId, id, queryTx) {
@@ -223,10 +228,21 @@ async function changedParts(client, orgId, split, { rows, own, joined }, keeperI
 // A gift put back after a merge (Undo of "Not a gift", server/insights/reviewDecide.js) stands as it was that day. It goes
 // through each merge that still stands, oldest first, as if it had been there: joined where its parts meet, moved where they
 // don't, and on that merge's list either way, so undoing the merges, newest first, brings every part back.
-// `back`: [{ gift, book }], the books line it had (null: it had none).
+// `back`: [{ gift, book }], the books line it had (null: it had none). A campaign merged since is followed with them (FIX-170).
+async function campaignsToo(query, run, orgId, ids) {
+  const MERGES = require("../shared/followMerges");
+  const pairs = (await query(`SELECT g.id, g.campaign_id FROM gifts g JOIN ${MERGES.CAMPAIGN.things} c ON c.id = g.campaign_id AND c.retired_at IS NOT NULL WHERE g.org_id = ? AND g.id = ANY(?::text[]) ORDER BY g.id`, [orgId, ids])).map(g => [g.id, g.campaign_id]);
+  if (!pairs.length) return;
+  const now = [...await MERGES.follow(query, orgId, MERGES.CAMPAIGN, pairs.map(p => p[1]))].filter(([was, to]) => was !== to);
+  if (!now.length) return;
+  await run(`UPDATE gifts g SET campaign_id = c.id, campaign = c.name FROM jsonb_to_recordset(?::jsonb) AS x(was text, "to" text) JOIN ${MERGES.CAMPAIGN.things} c ON c.id = x."to"
+              WHERE g.org_id = ? AND c.org_id = g.org_id AND g.campaign_id = x.was AND g.id = ANY(?::text[])`, [JSON.stringify(now.map(([was, to]) => ({ was, to }))), orgId, ids]);
+  await MERGES.join(query, run, orgId, MERGES.CAMPAIGN, "gifts", pairs);
+}
 async function throughMerges(query, run, orgId, back) {
   const ids = back.map(b => b.gift), io = { queryTx: (_, s, p) => query(s, p), runTx: (_, s, p) => run(s, p) };
   if (!ids.length) return;
+  await campaignsToo(query, run, orgId, ids);
   const TABLES = [["gifts", "id"], ["gift_fund_lines", "gift_id"], [LEDGER, "gift_id"]];
   const onto = new Set();
   for (const [t, by] of TABLES) for (const r of await query(`SELECT DISTINCT fund_id AS f FROM ${t} WHERE org_id = ? AND ${by} = ANY(?::text[])`, [orgId, ids])) onto.add(r.f);
@@ -276,4 +292,4 @@ async function cameBack(orgId, giftId) {
   });
 }
 
-module.exports = { refundsFollow, refundIds, booksOf, booksFollow, cameBack, holdFunds, holdMerge, holdGifts, noMergeNow, joinParts, splitAgain, ownFundStays, joinedSince, changedParts, throughMerges, splitCount };
+module.exports = { refundsFollow, refundIds, booksOf, booksFollow, cameBack, holdFunds, holdMerge, holdGifts, noMergeNow, campaignTurn, joinParts, splitAgain, ownFundStays, joinedSince, changedParts, throughMerges, splitCount };

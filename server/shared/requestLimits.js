@@ -276,6 +276,13 @@ function middleware(cancelBackend) {
   };
 }
 
+const poolSays = () => { const p = require("../db/pool").pool; return `of ${p.totalCount} open, ${p.idleCount} idle, ${p.waitingCount} waiting, ${BG.coming} promised`; };
+const WAIT_STEP_MS = 250;
+function waitOnPool(wait, left, giveUp) {
+  const step = Math.min(WAIT_STEP_MS, left);
+  wait.poolTimer = setTimeout(() => left > step ? waitOnPool(wait, left - step, giveUp) : giveUp(), step);
+}
+
 // A connection from `pool` for the current scope (or none): waits at most the
 // scope's limit, carries the scope's statement_timeout, and is tracked so an
 // abandon can cancel it. release(client) must be called for every one.
@@ -295,9 +302,11 @@ async function checkout(pool) {
     sc.waiting.add(wait.fail);
     // SCALE-6: from here the wait is on the pool. Past WAIT_MS it is "busy" (counted as a
     // wait that gave up, like the limit's), unless the scope's own limit is sooner.
-    const go = () => (wait.poolTimer = setTimeout(() => {
+    // Only time in which a connection could have been handed over counts (steps of WAIT_STEP_MS): after this
+    // process was busy with its own work for seconds, a timer runs before the free connection's answer is read.
+    const go = () => (waitOnPool(wait, Math.min(WAIT_MS, sc.limitMs), () => {
       counters.checkoutTimeouts++; counters.busyAnswers++; sc.timedOut = true; wait.fail(busyError());
-    }, Math.min(WAIT_MS, sc.limitMs)), pool.connect()).then(c => {
+    }), pool.connect()).then(c => {
       if (wait.settled) return c.release();
       end(); place = wait.place; over = wait.over; resolve(c);
     }, wait.fail);
@@ -398,7 +407,7 @@ function useLimit(name) {
 // limit is a 503 with the plain sentence; an abandoned read has nobody to answer.
 function answerError(err, req, res, route) {
   if (err && err.code === "busy") {
-    console.warn(`[503] ${req.method} ${route} rid=${req.id || "-"} busy: no connection in ${WAIT_MS} ms`);
+    console.warn(`[503] ${req.method} ${route} rid=${req.id || "-"} busy: no connection in ${WAIT_MS} ms (${poolSays()})`);
     if (!res.headersSent) res.status(503).set("Retry-After", "1").json({ error: err.message, code: err.code, sentence: err.message });
     return true;
   }
