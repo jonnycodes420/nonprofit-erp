@@ -1348,20 +1348,10 @@ jobs:
         env:
           WANT_WORKER: ${{ vars.RAILWAY_WORKER_SERVICE != '' && '1' || '' }}
         run: |
-          echo "Polling /health for status:ok + buildSha == $GITHUB_SHA${WANT_WORKER:+ (web and worker)} …"
-          for i in $(seq 1 60); do
-            body=$(curl -sf --max-time 10 https://nonprofit-erp-production.up.railway.app/health || true)
-            read -r sha wsha wrole <<< "$(printf '%s' "$body" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d),w=j.worker||{};console.log((j.buildSha||'-')+' '+(w.buildSha||'-')+' '+(w.role||'-'))}catch{console.log('- - -')}})")"
-            ok=$(printf '%s' "$body" | grep -c '"status":"ok"' || true)
-            if [ "$ok" -ge 1 ] && [ "$sha" = "$GITHUB_SHA" ] && { [ -z "$WANT_WORKER" ] || { [ "$wsha" = "$GITHUB_SHA" ] && [ "$wrole" = "worker" ]; }; }; then
-              echo "OK: prod healthy at $sha${WANT_WORKER:+, worker at $wsha ($wrole)}"; echo "live=true" >> "$GITHUB_OUTPUT"; exit 0
-            fi
-            echo "  [$i/60] status-ok=$ok buildSha=$sha${WANT_WORKER:+ worker=$wsha ($wrole)}"
-            sleep 5
-          done
-          echo "FAIL: prod never became healthy at $GITHUB_SHA within 5 minutes."
-          echo "Prod may still be serving the previous deploy — check Railway deployments."
-          exit 1
+          # FIX-305: wait-live.js, as staging and Ship do. With more than one web server it asks until each has answered with this commit.
+          node scripts/ci/wait-live.js --sha "$GITHUB_SHA" --api https://nonprofit-erp-production.up.railway.app --env production ${WANT_WORKER:+--worker} --minutes 5 \
+            || { echo "Prod may still be serving the previous deploy. Check Railway deployments."; exit 1; }
+          echo "live=true" >> "$GITHUB_OUTPUT"
 
       # HARDEN-1: AI is off in every test, so the only check that a model call
       # works on prod is this one: one Ask and one Agent plan on the prod demo

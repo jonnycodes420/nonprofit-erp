@@ -20,7 +20,7 @@ const {
   bcrypt, billingCustomerColumn, billingStripe, checkPlanLimit, computeTrialEnd, crypto,
   displayNameCase, ensureOrgLedger, inviteeDisplayName, loginAccountLimiter, loginIpLimiter,
   mfaVerifyForUser, passwordResetLimiter, provisionNewOrgWorkflows, publicAppUrl, query,
-  registerLimiter, requireAdmin, requireAuth, resend, run, sessionCache, signToken, uuid, wrap,
+  registerLimiter, requireAdmin, requireAuth, resend, run, signToken, uuid, wrap,
 } = ctx;
 let app = routers.r1;
 // ── Auth ───────────────────────────────────────────────────────────────────
@@ -333,7 +333,6 @@ app.post("/auth/reset-password", passwordResetLimiter, wrap(async (req, res) => 
     return true;
   });
   if (!done) return res.status(400).json({ error: "Invalid or expired reset link" });
-  sessionCache.evict(prt.user_id);
 
   res.json({ success: true });
 }));

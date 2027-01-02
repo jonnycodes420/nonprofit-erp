@@ -166,21 +166,26 @@ async function seed() {
   const live = await BUD.readLive(query, { worker: { max: 5, setMax: 1 } });
   ok("§4 Postgres's max_connections is read live", Number.isFinite(live.maxConnections) && live.maxConnections > 0, JSON.stringify(live));
   const prodShape = BUD.budget({ maxConnections: 60, poolerSize: 40, web: { max: 10, setMax: 3 }, worker: { max: 5, setMax: 1 }, replicas: 1 });
-  ok("§4 prod's shape: 1 × 13 × 2 + 6 = 32 fits, a second replica (58) does not fit 40",
-    prodShape.now === 32 && prodShape.fitsNow && prodShape.next === 58 && !prodShape.fitsNext && prodShape.limit === 40, JSON.stringify(prodShape));
-  ok("§4 the web pool that would fit two replicas is 6 (6 + 2, 2 × 8 × 2 + 6 = 38)", prodShape.fitPool === 6 && prodShape.fitPerRequest === 3);
+  // FIX-305: every connection is counted, each process's cancel and gift locks, the web's listener over one server and the worker's own.
+  ok("§4 prod's shape: 1 × 15 × 2 + 9 = 39 fits, a second replica (73) does not fit 40",
+    prodShape.now === 39 && prodShape.fitsNow && prodShape.next === 73 && !prodShape.fitsNext && prodShape.limit === 40, JSON.stringify(prodShape));
+  const shape = (max, setMax, replicas, poolerSize) => BUD.budget({ maxConnections: 90, poolerSize, web: { max, setMax }, worker: { max: 5, setMax: 1 }, replicas });
+  const six = shape(6, 2, 2, 40), five = shape(5, 1, 2, 40), big = shape(10, 3, 2, 75);
+  ok("§4 two at DB_POOL_MAX=6 is 2 × 11 × 2 + 9 = 53, and at 5 it is 45: neither fits 40", six.now === 53 && !six.fitsNow && five.now === 45 && !five.fitsNow, [six.nowSum, five.nowSum]);
+  ok("§4 two at full size is 2 × 16 × 2 + 9 = 73 and fits a pooler of 75", big.now === 73 && big.fitsNow && big.limit === 75, big.nowSum);
+  ok("§4 the web pool that would fit two replicas is 3, and a page may then use 1 connection at once", prodShape.fitPool === 3 && prodShape.fitPerRequest === 1, [prodShape.fitPool, prodShape.fitPerRequest]);
   const sample = (t, o) => ({ at: new Date(t).toISOString(), process: "web-a", role: "web", lagP95: 20, busyPct: 30, reqP95: 200, poolWaitP95: 5, poolSeconds: 300, poolFullSeconds: 3, queueOldestS: null, failedHour: null, ...o });
   const days = (n, o) => { const out = []; for (let t = now - n * 864e5 + 3e5; t <= now; t += 3e5) out.push(sample(t, o)); return out; };
   const pass = { ok: true, level: "ok", detail: "fine" };
   const blocked = CAP.summarize(days(3, { reqP95: 1500 }), pass, now, prodShape);
-  ok("§4 three slow days, but 58 of 40: no replica advised; the sentence says what comes first",
-    blocked.advice === "replica-blocked" && !/^Add a second web replica/.test(blocked.sentence) && /58/.test(blocked.sentence) && /DB_POOL_MAX=6/.test(blocked.sentence)
-    && /connection pooler/.test(blocked.sentence) && /SCALE-4\.md/.test(blocked.sentence), blocked.sentence);
+  ok("§4 three slow days, but 73 of 40: no replica advised; the sentence says what comes first",
+    blocked.advice === "replica-blocked" && !/^Add a second web replica/.test(blocked.sentence) && /73/.test(blocked.sentence) && /DB_POOL_MAX=3/.test(blocked.sentence)
+    && /connection pooler/.test(blocked.sentence) && /FIX-305\.md/.test(blocked.sentence), blocked.sentence);
   const watch = CAP.summarize(days(1, { reqP95: 1500 }), pass, now, prodShape);
   ok("§4 over today only (prod's Nov 15 card): it says a second replica would not fit", watch.advice === "watch-blocked" && /would not fit/.test(watch.sentence), watch.sentence);
   const roomy = BUD.budget({ maxConnections: 200, poolerSize: 100, web: { max: 10, setMax: 3 }, worker: { max: 5, setMax: 1 }, replicas: 1 });
   const fits = CAP.summarize(days(3, { reqP95: 1500 }), pass, now, roomy);
-  ok("§4 the same three days with room for 58: add a second web replica, as before", fits.advice === "replica" && fits.sentence === CAP.SAY.replica, fits.sentence);
+  ok("§4 the same three days with room for 73: add a second web replica, as before", fits.advice === "replica" && fits.sentence === CAP.SAY.replica, fits.sentence);
 
   // ── §5 only live replicas on the card ──────────────────────────────────
   const fleet = [...days(7, { process: "replica live" })];
