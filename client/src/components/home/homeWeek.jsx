@@ -57,9 +57,9 @@ export function homeWork({ thankYouReady = null, threadSection, setPlanFor, auth
       {cards && cards.trashTwins && <TrashTwinsWhenAny rows={cards.trashTwins.rows} isAdmin={!!(auth && auth.user && auth.user.role === "admin")} isReadOnly={isReadOnly} />}
       <Finished cards={cards} clock={railReads && railReads.clock} auth={auth} isReadOnly={isReadOnly} onNavigate={onNavigate} openProfile={openProfile} />
       <HomePanel userId={auth && auth.user && auth.user.id} today={today} threads={threadList} threadOpen={threadsData && !threadsData.failed ? (threadStat && threadStat.open) || 0 : null}
-        threadNode={threadSection} finishRow={finishRow} onSeeThread={seeThread} onPlan={setPlanFor ? () => setPlanFor({ donor: null }) : null} cards={cards} drift={drift} thankYouDrafts={thankYouSection} thankYouReady={thankYouReady} onNavigate={onNavigate} openProfile={openProfile} isReadOnly={isReadOnly} />
+        threadNode={threadSection} finishRow={finishRow} onSeeThread={seeThread} onPlan={setPlanFor ? () => setPlanFor({ donor: null }) : null} cards={cards} drift={drift} thankYouDrafts={thankYouSection} thankYouReady={thankYouReady} onNavigate={onNavigate} openProfile={openProfile} isReadOnly={isReadOnly} isAdmin={!!(auth && auth.user && auth.user.role === "admin")} />
       <MajorPlanned cards={cards} planned={weekData ? weekData.planned : null} onNavigate={onNavigate} openProfile={openProfile} onSeePlanned={() => openDeck("planned")} />
-      <HomeBottomRow cards={cards} drift={drift} openProfile={openProfile} onNavigate={onNavigate} />
+      <HomeBottomRow cards={cards} drift={drift} openProfile={openProfile} onNavigate={onNavigate} isAdmin={!!(auth && auth.user && auth.user.role === "admin")} />
     </div>
   );
 }
