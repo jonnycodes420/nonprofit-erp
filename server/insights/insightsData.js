@@ -66,6 +66,7 @@ async function rowsFor(orgId, only = null) {
   // the one its move starts with, and with no order the database could put a different one first on the next read.
   const main = new Set(households.map(h => h.primary_donor_id).filter(Boolean));
   people.sort((a, b) => main.has(b.id) - main.has(a.id));   // a stable sort: the rest keep the order they were read in
+  await require("../core/livingSpouse").greetable(orgId, people);   // FIX-302
   const inst = new Map();
   for (const i of installments) (inst.get(i.pledge_id) || inst.set(i.pledge_id, []).get(i.pledge_id)).push(i);
   return {

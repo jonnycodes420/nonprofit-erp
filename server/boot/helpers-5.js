@@ -660,6 +660,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
           continue;
         }
         const [recipient] = await query("SELECT id, name, email, salutation, spouse_name, kind, total_giving, last_gift_amount FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [enr.donor_id, enr.org_id]);
+        if (recipient) await require("../core/livingSpouse").greetable(enr.org_id, [recipient]);   // FIX-302
         // FIX-169: in the Trash the place is closed, as the builder's job does it, before a draft or a note reminder is written.
         const removed = () => closeEnrollment(enr.id, "stopped", "removed");
         if (!recipient) { await removed(); continue; }
@@ -1166,6 +1167,7 @@ async function computeNoteTalkingPoints(donorId, orgId, meta) {
   const donorRows = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [donorId, orgId]);
   const donor = donorRows[0];
   if (!donor) return null;
+  await require("../core/livingSpouse").greetable(orgId, [donor]);   // FIX-302
   const F = await figuresForDraft(orgId, donorId);   // TRUTH-2
   const totalGiving = F.lifetime;
   const lastLine = F.lastGift ? `$${F.lastGift.amount.toLocaleString()} on ${orgTime.civilLocale(F.lastGift.date, { month: "long", day: "numeric", year: "numeric" })}` : null;
@@ -1238,6 +1240,7 @@ async function generateMilestoneDraft(recipient, orgId, meta) {
   const donorRows = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [recipient.id, orgId]);
   const donor = donorRows[0];
   if (!donor) return null;
+  await require("../core/livingSpouse").greetable(orgId, [donor]);   // FIX-302
   const orgRows = await query("SELECT name FROM orgs WHERE id = ?", [orgId]);
   const orgName = displayNameCase(orgRows[0]?.name) || "";
   const F = await figuresForDraft(orgId, donor.id);   // TRUTH-2: never donors.total_giving
@@ -1324,6 +1327,7 @@ async function generateAtRiskDraft(recipient, orgId) {
   const donorRows = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [recipient.id, orgId]);
   const donor = donorRows[0];
   if (!donor) return null;
+  await require("../core/livingSpouse").greetable(orgId, [donor]);   // FIX-302
   const orgRows = await query("SELECT name FROM orgs WHERE id = ?", [orgId]);
   const orgName = displayNameCase(orgRows[0]?.name) || "";
   const F = await figuresForDraft(orgId, donor.id);   // TRUTH-2

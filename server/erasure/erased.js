@@ -53,4 +53,13 @@ async function erasedAt(orgId, id) {
 // The answer an erased person gets from a surface that describes people (Atlas, Ask, Brief me, Next move).
 const erasedAnswer = day => ({ erased: true, erasedOn: day, sentence: ONLY(day), message: ONLY(day) });
 
-module.exports = { erasedDay, ONLY, REFUSAL, GIFTS_KEPT, NEVER_INCLUDED, erasedAmong, erasedAt, erasedAnswer };
+// FIX-241: was whoever gave these gifts, or is on these rows, erased after work on them began? `held`: [{ gift_id, person, updated_at }], the last
+// when that began. An erasure is dated when it starts and seen once it is saved, hence the two minutes.
+const sinceThen = async (q, orgId, held) => {
+  if (!held.length) return false;
+  const since = new Date(Math.min(...held.map(h => new Date(h.updated_at).getTime())) - 2 * 60000).toISOString(), list = k => held.map(h => h[k]).filter(Boolean);
+  return (await q(`SELECT 1 AS x FROM donors d WHERE d.org_id = ? AND d.erased_at > ?::timestamptz AND (d.id = ANY(?::text[]) OR d.id IN (SELECT g.donor_id FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[]))) LIMIT 1`,
+    [orgId, since, list("person"), orgId, list("gift_id")])).length > 0;
+};
+
+module.exports = { sinceThen, erasedDay, ONLY, REFUSAL, GIFTS_KEPT, NEVER_INCLUDED, erasedAmong, erasedAt, erasedAnswer };

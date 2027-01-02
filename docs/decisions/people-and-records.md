@@ -890,6 +890,7 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   A bulk change's `ids` count too (FIX-241): name a new list of people in a body with a key the guard reads (`BODY_MANY`).
 - **A new table that names a person goes on the erase list with its rule (FIX-283):** `server/erasure/everyTable.js`, and its trigger in
   `server/db/changes/`. A check is red until it does. A press on several people counts the rows the database gave back, never the ids sent.
+- **A new table that can name a person goes on the one list in the same pull request (FIX-241):** `server/erasure/personTables.js`, with what an erasure does there and its part of the person's copy. A check names the table until it does.
 - **Describing an erased person** (Atlas, Reports Ask, Brief me, Next move) says `ONLY`: "This person was erased on
   <date>." and no fact. No name lookup finds them (`shared/numbers/pickable.js` `NOT_ERASED`).
 - **No suggestion points at them:** insights moves (`insights.js` strips erased ids from every card but the gift
@@ -991,3 +992,4 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   the caller names the tables it reads, the change log says whether one has changed, and the log is asked once per open. In
   TEST_MODE the plan is read, and a table left unnamed is an error. A table outside the change log can't be kept.
 - **Never keep a permission.** Who is asking is read live, once per request (`server/auth/whoAsks.js`).
+- **One rule for who is greeted after a death** (`server/core/livingSpouse.js`, FIX-302). Every greeting built from `spouse_name` or `salutation` passes its rows through `greetable`; the record itself is never changed. The closest record decides (linked, then household or address, then name and last name), a saved greeting is never judged by the last name, and a waiting draft is rewritten whichever way the death came (`server/core/afterDeath.js`: `sweep` from the after-change step and merges, `around` for every Undo).
