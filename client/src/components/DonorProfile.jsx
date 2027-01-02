@@ -226,7 +226,7 @@ function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={
         {!isPhone&&railPledgeNode}
               <RailSection title="Journeys" testid="dp-rail-journeys">{rhythmNode}</RailSection>
               <RailAboutSections {...{setRelPickerOpen,R,aboutStatusTags,canMajorGifts,contactPerson,donor,handleReassign,household,isAdmin,isReadOnly,isTeam,onSelectRelatedDonor,orgTeam,publicFiling,railData,reassignId,reassignLoading,relationships,broughtIn,givesThrough,scores,setConvoOpen,setReassignId,setRelatedOpen,setShowReassign,showReassign,status,onEdit,noGifts}}/>
-          <RailPersonCards {...{R,donor,donorEvents,inboxConnected,isReadOnly,loadRel,onNavigate,rel,nothingLogged}}/>
+          <RailPersonCards {...{R,isAdmin,donor,donorEvents,inboxConnected,isReadOnly,loadRel,onNavigate,rel,nothingLogged}}/>
 
             </>;
           })()}

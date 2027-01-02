@@ -79,7 +79,7 @@ module.exports = [
                           ELSE COALESCE(f.name, '${NO_FUND}') END AS detail,
                      (${require("../../shared/numbers/giftCount").COUNTED("g")}) AS counted, g.refund_of   -- FLOWS-11: a refund is listed under its gift
                 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                ${byFund ? `JOIN ${FUND_LINES.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id` : ""}
+                ${byFund ? FUND_LINES.GIFT_FUND_JOIN("g") : ""}
                 LEFT JOIN fin_funds f ON f.id = ${byFund ? "gf" : "g"}.fund_id AND f.org_id = g.org_id
                WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}${where}`,
         args,
@@ -118,7 +118,7 @@ module.exports = [
                    ${NG.GIFTS_AND_REFUNDS("g")} AS detail, ${NG.N_GIFTS("g")}::int AS gift_count, ${require("../../shared/numbers/money").GIVERS("g", "d")}::int AS member_count, ${u.home} AS is_household
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
               ${u.join}
-              ${byFund ? `JOIN ${FUND_LINES.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id` : ""}
+              ${byFund ? FUND_LINES.GIFT_FUND_JOIN("g") : ""}
               LEFT JOIN fin_funds f ON f.id = ${byFund ? "gf" : "g"}.fund_id AND f.org_id = g.org_id
              WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ?${where} AND d.erased_at IS NULL   -- TRUTH-2: an erased person is no giver (shared/numbers/money GIVERS)
              GROUP BY ${u.group} HAVING COUNT(*) FILTER (WHERE ${require("../../shared/numbers/money").KEPT("g")}) > 0`;   // FLOWS-9: a gift refunded in full makes nobody a giver (money.js GIVERS)
@@ -141,7 +141,7 @@ module.exports = [
       if (p.by && p.by !== "household") throw new FigureParamError("by is household.");
       const args = [orgId, p.from, p.to];
       const where = giftsWhere({ fund: p.fund, campaign: p.campaign }, args) + ` AND ${COUNTS_ROW("g")}`;
-      return { sql: NG.notGiversSql(p, where, p.fund ? FUND_LINES.GIFT_FUND_ROWS("g") : null), args, order: "amount, id" };
+      return { sql: NG.notGiversSql(p, where, p.fund ? FUND_LINES.GIFT_FUND_JOIN("g") : null), args, order: "amount, id" };
     },
   },
   // REPORTS-4 · LYBUNT and SYBUNT, the predicates Reports used, moved here so

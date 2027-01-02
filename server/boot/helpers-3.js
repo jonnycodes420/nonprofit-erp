@@ -261,17 +261,18 @@ async function processGivingSources({ orgId = null } = {}) {
         WHERE ${require("../orgs/asleep").AWAKE_ORG("org_id")} AND status <> 'disconnected' AND credentials_sealed IS NOT NULL
           AND (?::text IS NULL OR org_id = ?)
         ORDER BY COALESCE(last_synced_at, '1970-01-01'::timestamptz) ASC`, [orgId, orgId]);
-    for (const s of sources) {
-      await syncSource(s.org_id, s.id, { reason: "scheduled" })
-        .catch(e => console.error("[giving-source] sync", s.id, e.message));
-    }
-    const orgs = await query(
-      `SELECT DISTINCT org_id FROM giving_recurring WHERE ${require("../orgs/asleep").CAUGHT_UP_ORG("org_id")} AND status='active' AND (?::text IS NULL OR org_id = ?)`,
-      [orgId, orgId]);
+    // FIX-273: each read says what is late on its own source. There is no second pass over an organization: that one judged
+    // the sources this read couldn't reach.
     let opened = 0;
-    for (const o of orgs) {
-      const out = await sweepMissedRecurring(o.org_id, {}).catch(e => {
-        console.error("[giving-source] sweep", o.org_id, e.message); return { opened: 0 };
+    for (const s of sources) {
+      const out = await syncSource(s.org_id, s.id, { reason: "scheduled" })
+        .catch(e => console.error("[giving-source] sync", s.id, e.message));
+      opened += (out && out.threadsOpened) || 0;
+    }
+    // A company people connected themselves sends its gifts, so there is nothing to fetch and the clock asks for it.
+    for (const s of await require("../core/missedStep").sendTheirOwn(orgId)) {
+      const out = await sweepMissedRecurring(s.org_id, { sourceId: s.id }).catch(e => {
+        console.error("[giving-source] sweep", s.id, e.message); return { opened: 0 };
       });
       opened += out.opened;
     }

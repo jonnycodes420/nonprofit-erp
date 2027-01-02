@@ -1179,6 +1179,8 @@ app.use(express.json({ limit: "5mb" }));
 app.use(require("../../middleware/fieldCaps").fieldCaps());
 // FIX-70 item 4: an amount that isn't one is refused before any route, never stripped to the digits in it.
 app.use(require("../money/typedAmounts").typedAmounts());
+// FIX-251: a save that names somebody who was merged away goes to the record that was kept, or is refused. Before the next one, which then reads who was kept.
+app.use(require("../../middleware/mergedGuard").mergedGuard());
 // SAFE-7 item 1: a write or send that names an erased person is refused here, once, for every router below.
 app.use(require("../../middleware/erasedGuard").erasedGuard({ ...require("../pledges/justMade"), told: require("../atlas/toldWords") }));
 // SPLIT-2 end

@@ -83,6 +83,7 @@ app = routers.r1;
 // records its gift through exactly this door, after the person is added.
 // FIX-139: from the questions to the save is one turn at the gate, so two people saving the same gift can't both hear "no".
 // FIX-242: the after-meeting form saves its money before its note (server/outreach/meetingMoney.js).
+const { joinSaved } = require("../dataHealth/mergeGiftRows");   // FIX-251
 const meetingMoneyRefused = (...a) => require("../shared/outbox").dep("meetingMoneyRefused")(...a);
 app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body = atTheGate(async (req, res, atGate) => {
   const { amount, date, type, notes, pledgeId } = req.body;
@@ -257,6 +258,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     giftExtras = ck.extras;
   }
 
+  await joinSaved(req, "gifts", giftId);   // FIX-251: typed for somebody merged away since, so undoing that merge gives it to them
   // BUILD-88a A.1 — THROUGH THE ONE FUNCTION. The insert, the donor rollup,
   // the ledger stamp and the timeline entry all lived here as four separate
   // statements, each with its own idea of a gift; they are recordGift's now.
@@ -282,9 +284,11 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // PLEDGES-2: what was over the balance, as its own gift through the one gift path.
   let extraGift = null;
   if (extraCents > 0) {
+    const extraId = newId("g");
+    await joinSaved(req, "gifts", extraId);   // FIX-251
     let extra;
     try { extra = await recordGift({
-      orgId: req.user.orgId, donorId: req.params.id, giftId: newId("g"), amount: toDollars(extraCents), date: giftDate,
+      orgId: req.user.orgId, donorId: req.params.id, giftId: extraId, amount: toDollars(extraCents), date: giftDate,
       type: type && type !== "pledge payment" ? type : "cash", campaign: campaignName || "", campaignId: effectiveCampaignId || null,
       notes: "Given over the pledge balance.", fundId: fundId || null, paymentMethod: paymentMethodIn,
       idempotencyKey: idemKey ? `${idemKey}:extra`.slice(0, 128) : null, conflict: "idempotency", applyInstallment: false,
@@ -802,6 +806,7 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(atTheGate(as
   // first installment so it SUMS to the pledge; neither is one installment of
   // the whole on its due date.
   const id = newId("pl");
+  await joinSaved(req, "pledges", id);   // FIX-251
   let wrote;
   try {
     wrote = await PW.writePledge({ id, orgId: req.user.orgId, donorId: req.params.id, amountCents: parseMoneyOrThrow(pledgeAmt, "amount"),

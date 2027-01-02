@@ -332,7 +332,7 @@ OUTBOX.configure({ query, queueThankYouDraft, enrollInSequences, maybeStartJourn
   afterChangeNow: AFTER.afterChangeNow, orgToday, orgTz });   // INPUT-1: giftDay.js reads the org's day
 // SPLIT-2 end
 // SPLIT-2 server.js piece 197
-for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/giftRemoved", "outreach/handlers/giftConfirmed", "outreach/handlers/mergedThanks", "receipts/mergedGifts", "events/auctionMerge", "memberships/trashTerm", "outreach/handlers/reviewedOut", "outreach/handlers/sequences", "outreach/handlers/journeys", "outreach/handlers/giftWebhooks",
+for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/giftRemoved", "outreach/handlers/giftConfirmed", "outreach/handlers/mergedThanks", "insights/reviewUnmerged", "receipts/mergedGifts", "events/auctionMerge", "memberships/trashTerm", "outreach/handlers/reviewedOut", "outreach/handlers/sequences", "outreach/handlers/journeys", "outreach/handlers/giftWebhooks",
                  "give/handlers/giftStarts", "donors/handlers/afterChange", "donors/handlers/scores", "insights/store",
                  "reports/storedRefresh"]) require(`../${h}`);   // SPEED-4: the stored reports, at once after a change
 // SPLIT-2 end

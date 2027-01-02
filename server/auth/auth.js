@@ -120,7 +120,7 @@ async function sessionPersonOf(req) {
   if (typeof p.iat === "number" && p.iat < Math.floor(new Date(info.sessions_valid_after).getTime() / 1000) - 1) return null;
   if (p.sid && !(await require("./twoFactor").sessionState(p.sid, p.userId)).ok) return null;
   if (p.supportSid && (await require("./supportAccess").liveSupportSession(p.supportSid, p.userId)).dead) return null;
-  return { id: String(p.userId), name: String(info.name || "").trim() };
+  return { id: String(p.userId), name: String(info.name || "").trim(), setupOnly: !!p.mfaSetup };   // setupOnly: two-step sign-in not set up yet, so nothing else opens
 }
 
 // Loader for the session cache: the live revocation state for one user, or null

@@ -269,13 +269,16 @@ const cents = b => JSON.parse(b).Line.reduce((n, l) => n + Math.round(l.Amount *
     await api("POST", "/journeys/run-sweep", o.tok, {}); await o.settle(); await archive(o); await o.pledge("zed", -5); await sleep(o); MAIL.length = 0;
     const tasks = async () => (await q("SELECT 1 FROM tasks WHERE org_id=$1 AND title='A pledge is due soon'", [o.o])).length, D = require("../../db");
     const night = () => require("../../server/smartMoves").nightly({ query: D.query, run: D.run, autoLapseOrg: C.autoLapseOrg, orgClock: require("../../shared/numbers/orgTime").orgClock }, { force: true, onlyOrgs: [o.o] });
+    // A company people connected themselves sends its gifts, so the clock looks for a late one.
+    await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,created_by,created_by_name) VALUES ($1,$2,'custom-f203','Own tool','active',${by})`, [o.id("gc"), o.o]); await q("INSERT INTO giving_recurring (id,org_id,source_id,donor_id,provider,confidence,amount_cents,expected_next,status) VALUES ($1,$2,$3,$4,'custom-f203','inferred',3000,$5,'active')", [o.id("gr"), o.o, o.id("gc"), o.id("nia"), day(20)]);
+    const looked = async () => (await require("../../server/core/missedStep").sendTheirOwn(o.o)).length; ok("archived: no look for a late gift from a company that sends its own", await looked() === 0);
     await C.processWorkflowSweeps(); ok("archived: a recipe writes no task for staff", await tasks() === 0);
     await restore(o); await hour(o); await night(); await o.settle(); await hour(o);
     ok("restored: a gift months old, read late, starts no journey for its group", (await started("cg")).length === 0, await started("cg"));
     const st = async k => (await o.one("SELECT stage FROM donors WHERE org_id=$1 AND id=$2", o.id(k))).stage;
     ok("restored: who lapsed meanwhile, and who gave again, are moved, and no stage journey starts", await st("gil") === "lapsed" && await st("pp1") === "steward" && (await started("cl")).length === 0, [await st("gil"), await st("pp1"), await started("cl")]);
     ok("and no email goes for any of it", o.mailed().length === 0, o.mailed());
-    await C.processWorkflowSweeps(); ok("restored: the recipe works again", await tasks() === 1, await tasks());
+    await C.processWorkflowSweeps(); ok("restored: the recipe works again, and so does that look", await tasks() === 1 && await looked() === 1, [await tasks(), await looked()]);
     await gave("una", 366, "steward"); await q("UPDATE org_sleeps SET last_day=$2, woke_at=$3 WHERE org_id=$1", [o.o, day(3), ts(2)]);
     PAYS.news.push(o.pay("new", "Payer Dee", 5000, 0)); await C.processGivingSources({ orgId: o.o }); await o.settle(); await night(); await o.settle(); await hour(o);
     ok("what comes after Restore starts both, once: a new giver, somebody new in the group, and somebody who lapses now", (await started("cg")).length === 2 && same(await started("cl"), ["una in cl"]), await o.journeys());

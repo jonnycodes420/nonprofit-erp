@@ -45,8 +45,9 @@ let app = routers.r1;
 // see-all view). Rows already handled (a meaningful contact inside the
 // snooze window) are filtered from the LIST but stay in the headline —
 // the money is still at risk until a gift lands.
-// FIX-261: kept under the rule's own version, so an answer the old rule gave is never served after an update.
-app.get("/drift", requireAuth, OS.cached(`drift-${driftEngine.ANSWER_V}`), wrap(async (req, res) => {
+// FIX-261: kept under the rule's own version, so an answer the old rule gave is never served after an update (FIX-280: nor one
+// from before it said who it can't judge).
+app.get("/drift", requireAuth, OS.cached(`drift-${driftEngine.ANSWER_V}`, { vary: () => "unseen" }), wrap(async (req, res) => {
   const { orgId } = req.user;
   const includeMedium = req.query.includeMedium === "1" || req.query.includeMedium === "true";
   const uncapped = req.query.all === "1" || req.query.all === "true";
@@ -174,6 +175,7 @@ app.get("/drift", requireAuth, OS.cached(`drift-${driftEngine.ANSWER_V}`), wrap(
     evaluated: map.size,          // every non-deleted donor the computation looked at
     giftedDonorCount,             // BUILD-79 Part 6 — donors with ≥1 gift: the only count "patterns checked" may claim
     onPattern,                    // inside their own pattern (state 'ok')
+    unseen: await require("../core/missedStep").unseenLines(map, today),   // FIX-280: who it can't judge, and since when
     excluded: excludedTally,      // and exactly why the rest can never drift
     // BUILD-83 Part 3.3 — the funnel's "Lapsed, window closed" keeps its COUNT
     // and loses its dollars: lifetime giving of people who stopped is history,
