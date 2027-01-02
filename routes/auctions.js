@@ -586,6 +586,8 @@ app.post("/auctions/:id/closing-note", requireAuth, checkWriteAccess, wrap(async
   const a = await loadAuction(orgId, req.params.id);
   if (!a) return res.status(404).json({ error: "Not found" });
   if (new Date(a.closes_at) <= new Date()) return res.status(409).json({ error: "Bidding has closed, so there is nothing left to remind anyone about." });
+  const [shut] = a.event_id ? await query(`SELECT 1 AS x FROM events WHERE id=? AND org_id=? AND archived_at IS NOT NULL`, [a.event_id, orgId]) : [];
+  if (shut) return res.status(409).json({ error: "This auction's event is archived, so it takes no new bids and there is nothing to remind anyone about." });
   const tz = await tzOf(orgId);
   const brand = await resolveOrgBrandTheme(orgId).catch(() => null);
   const orgName = (brand && brand.displayName) || "us";
@@ -887,27 +889,33 @@ app.post("/auction/:slug/register", donateLimiter, express.urlencoded({ extended
   // has heard of becomes a person typed "other": they are not a donor until
   // they pay, and recordGift makes them one on the same row when they do.
   const sys = AC.SYS_PUBLIC;
-  const [known] = await query(`SELECT id FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL AND erased_at IS NULL ORDER BY created_at ASC LIMIT 1`, [a.org_id, email]);
-  let donorId = known && known.id;
-  if (!donorId) {
-    donorId = newId("d");
-    await run(`INSERT INTO donors (id,org_id,name,email,phone,stage,status,tags,person_types,created_by,created_by_name)
-               VALUES (?,?,?,?,?,'prospect','active','[]','["other"]'::jsonb,?,?)`,
-      [donorId, a.org_id, name, email, phone, sys.id, sys.name]);
-  }
   const token = AC.randomToken();
+  let saved;
   try {
-    await withTransaction(async c => {
+    saved = await withTransaction(async c => {
+      // FIX-216: asked again under the event's row, as a bid is, so a sign-up in the same second as Archive saves nothing.
+      const [ev] = a.event_id ? await queryTx(c, `SELECT archived_at FROM events WHERE id=? AND org_id=? FOR SHARE`, [a.event_id, a.org_id]) : [];
+      if (ev && ev.archived_at) return "shut";
       await queryTx(c, `SELECT pg_advisory_xact_lock(hashtext(?))`, [`auction-bidders:${a.id}`]);
+      const [known] = await queryTx(c, `SELECT id FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL AND erased_at IS NULL ORDER BY created_at ASC LIMIT 1`, [a.org_id, email]);
+      let donorId = known && known.id;
+      if (!donorId) {
+        donorId = newId("d");
+        await runTx(c, `INSERT INTO donors (id,org_id,name,email,phone,stage,status,tags,person_types,created_by,created_by_name)
+                   VALUES (?,?,?,?,?,'prospect','active','[]','["other"]'::jsonb,?,?)`,
+          [donorId, a.org_id, name, email, phone, sys.id, sys.name]);
+      }
       const [n] = await queryTx(c, `SELECT COALESCE(MAX(bidder_number),100)+1 AS n FROM auction_bidders WHERE auction_id=?`, [a.id]);
       await runTx(c, `INSERT INTO auction_bidders (id,org_id,auction_id,donor_id,name,email,phone,bidder_number,token_hash,created_by,created_by_name)
                       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
         [newId("aub"), a.org_id, a.id, donorId, name, email, phone, n.n, AC.hashToken(token), sys.id, sys.name]);
+      return "registered";
     });
   } catch (e) {
     if (/uq_auction_bidders_email|unique/i.test(e.message)) return back("already");
     throw e;
   }
+  if (saved === "shut") return back("shut");
   const secure = req.secure || String(req.headers["x-forwarded-proto"] || "").includes("https");
   res.setHeader("Set-Cookie", `${COOKIE_PREFIX}${a.id}=${encodeURIComponent(token)}; Path=/auction; Max-Age=${60 * 60 * 24 * 60}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
   back("registered");
