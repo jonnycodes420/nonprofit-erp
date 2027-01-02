@@ -164,18 +164,19 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
   const picks = (answers && answers.people) || {};
   const deletedPicks = (answers && answers.deletedPeople) || {};
   const idx = await orgPeopleIndex(orgId);
-  const gone = await require("../server/core/deletedPeople").deletedPeopleIndex(query, orgId);   // FIX-54
+  const gone = await require("../server/core/deletedPeople").deletedPeopleIndex(query, orgId, await require("../server/imports/fileIds").fits());   // FIX-54
   // FIX-55: the matcher's reads come from the org read once (DM.orgSnapshot);
   // the preview of a 650-name file was 38 seconds of one-at-a-time questions
   const snap = await DM.orgSnapshot(orgId);
   const sq = DM.snapshotQuery(snap);
   require("../server/imports/namelessRows").keepLent(u.people, idx.idFor, snap);
-  const shared = await SE.place({ query }, { orgId, u, snap, answers, idFor: idx.idFor });   // FIX-152: at one email, the names decide
+  const ids = await require("../server/imports/fileIds").read({ query }, { orgId, u, snap });   // IMPORT-15: an ID is theirs only when the name agrees
+  const shared = await SE.place({ query }, { orgId, u, snap, answers, idOf: ids.theirs });   // FIX-152: at one email, the names decide
   const living = id => { const d = id && snap.byId(id); return d ? { id: d.id, name: d.name, isClient: d.is_client === true } : null; };
   for (const p of u.people) {
     const names = p.people.length ? p.people.map(x => x.name) : [p.name];
     const members = [], at = shared.of(p), left = at ? DM.snapshotQuery(at.snap) : sq;   // `left`: without the records at the email whose names don't fit
-    for (const nm of names) {
+    for (const [i, nm] of names.entries()) {
       const pick = picks[`${p.key}|${nm}`];
       if (pick && pick !== "new") {
         const d = living(pick);
@@ -183,10 +184,8 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
       }
       if (pick === "new") { members.push({ name: nm, status: "new", id: null, by: "you" }); continue; }
       // TRANS-1: the old system's own id matches first, for the record it names
-      if (p.externalId && nm === names[0] && idx.idFor(p.externalId)) {
-        const [d] = snap.byExternalId(p.externalId, 1);
-        if (d) { members.push({ name: nm, status: "matched", id: d.id, by: "the ID in your file", isClient: d.is_client === true }); continue; }
-      }
+      const own = ids.of(p);
+      if (own && own.is === "same" && own.at === i) { members.push({ name: nm, status: "matched", id: own.rec.id, by: "the ID in your file", isClient: own.rec.is_client === true }); continue; }
       if (!idx.mightMatch(p.email, nm)) { members.push({ name: nm, status: "new", id: null }); continue; }
       const here = at && at.member(nm);
       if (here) { members.push(here); continue; }
@@ -210,6 +209,7 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
         } else members.push({ name: nm, status: "new", id: null });
       }
     }
+    ids.settle(p, members, answers);
     // FIX-54: a name the matcher calls new may be someone she deleted
     for (const [i, x] of members.entries()) {
       if ((x.status !== "new" && x.status !== "ambiguous") || x.by === "you") continue;
@@ -492,6 +492,7 @@ async function buildUnderstanding(req, body, opts = {}) {
         ...(x.askGroup ? { optional: true, default: x.suggested } : {}),
         text: g === "otherEmail"
           ? `${x.name} on row ${row}${p.email ? ` (${p.email})` : ""} has the same name as ${x.candidates[0].name}${x.candidates[0].email ? ` (${x.candidates[0].email})` : ""} in Steward. The same person?`
+          : g === "sameId" ? `${x.name} on row ${row} has the same ID as ${x.candidates[0].name}${x.candidates[0].email ? ` (${x.candidates[0].email})` : ""} in Steward. The same person?`
           : g === "sameEmail" ? `Is ${x.asked} on row ${row} the same person as ${x.candidates[0].name}, already in Steward? They have the same email.`
           : `Your records have more than one ${x.name}. Which one is on row ${row}?`,
         options: [...x.candidates.map(c => ({ key: c.id, label: `${c.name}${c.email ? ", " + c.email : ""}` })), { key: "new", label: "Someone new" }] });
@@ -833,7 +834,7 @@ async function writePlan({ req, body, importId, who, report }) {
       const id = newId("d");
       const spouse = p.people[i] && p.people[i].spouse ? p.people[i].spouse : (i === 0 && p.spouseName ? p.spouseName : null);
       newRows.push([id, orgId, x.name || p.name, i === 0 ? p.email : null, i === 0 ? p.phone : null, p.address, p.address2, p.city, p.state, p.zip, p.country || null,
-        i === 0 ? p.externalId : null, p.kind === "organization" ? "organisation" : (p.kind === "anonymous" ? "anonymous" : "person"), spouse,
+        i === 0 ? p.freeIds[0] || null : null, p.kind === "organization" ? "organisation" : (p.kind === "anonymous" ? "anonymous" : "person"), spouse,
         stageForRoles(p.roles), "active", JSON.stringify(p.tags || []), JSON.stringify(p.personTypes || ["other"]), !!(c.optOut || c.doNotEmail), !!c.doNotContact, !!c.doNotSolicit, !!c.doNotMail,
         !!c.doNotCall, !!c.deceased, who.id, who.name, importId,
         // IMPORT-5 (7d): a note on the row said the phone is wrong, or the mail came back
@@ -841,7 +842,7 @@ async function writePlan({ req, body, importId, who, report }) {
         !!(p.addressBad && p.address), p.addressBad && p.address ? badWhy(p.addressBad, body.fileName) : null, p.addressBad && p.address ? new Date().toISOString() : null,
         p.aboutThem || null,
         // IMPORT-12: a person exported twice under two IDs answers to both (TRANS-1 reads every id)
-        i === 0 && p.otherIds && p.otherIds.length ? JSON.stringify([p.externalId, ...p.otherIds].filter(Boolean)) : null, AW.forNew(p, x)]);
+        i === 0 && p.freeIds.length > 1 ? JSON.stringify(p.freeIds) : null, AW.forNew(p, x)]);
       ids.push(id);
     }
     personId.set(p.key, ids[0]);
@@ -929,7 +930,7 @@ async function writePlan({ req, body, importId, who, report }) {
         email: before.email || (mine ? p.email : null) || null, phone: before.phone || (mine ? p.phone : null) || null,
         address: takeAddr ? p.address || null : before.address, address2: takeAddr ? p.address2 || null : before.address2 || null,
         city: takeAddr ? p.city || null : before.city || null, state: takeAddr ? p.state || null : before.state || null, zip: takeAddr ? p.zip || null : before.zip || null,
-        external_donor_id: before.external_donor_id || (mine ? p.externalId : null) || null,
+        external_donor_id: before.external_donor_id || (mine && !p.idElsewhere ? p.externalId : null) || null,
         about_them: before.about_them || (mine ? p.aboutThem : null) || null,
         spouse_name: spouses.take(mine && !p.spouseKey ? p.spouseName : null, before, linkedPartner.has(id)),   // FIX-316: a blank is filled, never replaced
         person_types: nextTypes, do_not_email: before.do_not_email || !!(c.optOut || c.doNotEmail), do_not_contact: before.do_not_contact || !!c.doNotContact,
@@ -1030,7 +1031,7 @@ async function writePlan({ req, body, importId, who, report }) {
       // GIFTS-1: with no event for the whole file, a gift whose Event or
       // Campaign column names an existing event exactly is that event's.
       fundId: await fundIdFor(g.fund), importId, eventId: eventId || eventIdOf(g.campaign), history: true, post: false,
-      idempotencyKey: "sheet:" + g.rowId, conflict: "idempotency", source: "sheet_import", externalId: g.kind === "gift" ? g.externalId || null : null,
+      idempotencyKey: "sheet:" + (g.ownKey || g.rowId), conflict: "idempotency", source: "sheet_import", externalId: g.kind === "gift" ? g.externalId || null : null,
       actorId: who.id, actorName: who.name, applyInstallment: OP.modeOf(g, a),
       // the after-change step runs once for everyone, after the commit
       afterChange: false,

@@ -138,7 +138,9 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   claims a file only on two of that vendor's own signals, so it is stronger evidence than a heuristic over
   header spellings. A real DonorPerfect gift export read as "one row per donor (totals)" and landed no money
   at all. (TRANS-1)
-- **The old system's own id matches FIRST**, then email, then name. `external_donor_id` was written on the way
+- **The old system's own id matches FIRST, when the row's name or email fits the person who has it (IMPORT-15)**, then email, then name.
+  Any name or email the record has had counts (`server/core/everyName.js`), since a file goes on saying the old one. A new person never gets an ID somebody has.
+  Otherwise the ID is somebody else's: `whoseId` (`shared/sheetRead/whoseId.js`) is the one rule, for every door, and nobody is taught it. `external_donor_id` was written on the way
   in and never read, so correcting an address in the old system and re-exporting created a second person. A
   person matched by email who carries a source id is taught that id, fill-missing only. (TRANS-1)
 - **Every import path records its run.** The run id is minted by the client BEFORE the write and passed to
@@ -877,3 +879,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   A mark already there is left alone. A row that marks nobody is on the receipt with its line and what the file said.
 - **A workbook's Recurring row finds its person by ID, then email, then a full name only one person in the file has** (`shared/importShape/workbookRecurring.js`), by
   FIX-152's name rule. Two people on one ID are told apart by email or name, or listed. The sheet's own amount wins unless the gifts show a monthly pattern.
+- **A gift comes in once whichever door it came by (IMPORT-15).** A row with no gift ID that matches a gift from an EARLIER import (same
+  person, cents, day and kind (money, goods or a credit), one for one: `server/imports/giftTwins.js`) is left out and said on the receipt (`server/imports/earlierTwins.js`). Every
+  door that writes a file's gifts calls it. When both name a fund or a campaign and they differ, it is asked about, never skipped. Twins inside one file are all kept, and a typed gift is still asked about.
+- **"Match Eligible" says a gift COULD be matched (IMPORT-15),** so on a person it is their own money; only on a company is it an unpaid match.

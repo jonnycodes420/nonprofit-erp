@@ -3,24 +3,15 @@
 // SPLIT-5: moved VERBATIM from shared/sheetRead.js, which stays as the index. Nothing in it changed.
 import { resolveDonorIdentity } from "../importShape.js";
 import { isGivenName } from "../givenNames.js";
-import { ORG_WORDS, TITLE_RE } from "./words.js";
+import { TITLE_RE } from "./words.js";
 import { s } from "./cells.js";
+import { isOrgName, nameTokens } from "./orgName.js";
+export { isOrgName };
 
-// HARDEN-1: a business's own words, matched as whole tokens of the name (the
-// imports rule: word boundaries, never substrings), beside ORG_WORDS above.
-// Dots are dropped first, so "U.S.A." is "usa" and "L.L.C." is "llc".
-const ORG_TOKENS = new Set(["store", "stores", "farm", "farms", "services", "service", "realty", "construction", "excavating", "inn", "community",
-  "unlimited", "cafe", "café", "restaurant", "grill", "market", "shop", "ltd", "limited", "enterprises", "enterprise", "industries", "holdings",
-  "properties", "motors", "insurance", "agency", "associates", "stables", "stable", "ranch", "vineyards", "winery", "distillery", "brewing",
-  "brewery", "plumbing", "electric", "roofing", "landscaping", "lawncare", "contracting", "contractors", "consulting", "solutions", "dental",
-  "clinic", "hospital", "pharmacy", "studio", "salon", "academy", "center", "centre", "co", "corp", "inc", "llc", "lp", "llp", "pllc", "plc",
-  "usa", "pc", "pa", "dba", "partnership"]);
 // after a comma: a company's ending ("Car Town Kia, U.S.A") or a person's
 // suffix ("Perel V. Warville, Jr"); either way the name is not "Last, First"
 const ORG_SUFFIX = new Set(["inc", "llc", "ltd", "corp", "co", "lp", "llp", "pllc", "plc", "pc", "pa", "usa", "us", "na", "company", "incorporated", "limited"]);
 const PERSON_SUFFIX = new Set(["jr", "sr", "ii", "iii", "iv", "v", "esq", "md", "phd", "dds", "cpa", "rn", "dvm", "do"]);
-const nameTokens = x => s(x).replace(/\./g, "").toLowerCase().split(/[^a-z0-9'’&é-]+/).filter(Boolean);
-export function isOrgName(x) { return ORG_WORDS.test(s(x)) || nameTokens(x).some(w => ORG_TOKENS.has(w)); }
 // "Last, First" only when the part after the comma can be a first name: not a
 // company's ending, not a suffix, not a place in capitals after a mixed-case
 // name ("Cranwick Allow Glenstead, OAKWOOD"), and not after three or more words.
