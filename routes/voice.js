@@ -534,12 +534,18 @@ async function giftFollowOn(req, m, card, gift, today) {
 // (a transactional send, the org's own setting), and the drafted thank-you
 // through a thank-you task's own Send (the one draft sender: every mail rule
 // applied at the press). The task closes as it sends.
+// One card at a time for a person's gifts of one day, and none for a gift already thanked (server/atlas/cardThanks.js).
 async function sendThanks(req, m, card) {
   const orgId = req.user.orgId;
   if (!card.giftId) return { status: 409, error: "gift_first", sentence: "Record the gift first, then the receipt and thank-you can go." };
-  const [g] = await query("SELECT id, donor_id, amount, date FROM gifts WHERE id=? AND org_id=?", [card.giftId, orgId]);
+  const [g] = await query("SELECT id, donor_id, amount, date, date::text AS day FROM gifts WHERE id=? AND org_id=?", [card.giftId, orgId]);
   if (!g) return { status: 404, error: "gift_gone", sentence: "That gift is no longer on the record." };
   if (!(await require("../server/auth/portfolio").mayOpen(req, g.donor_id))) return { status: 404, error: "gift_gone", sentence: "That gift is no longer on the record." };
+  const zone = (await orgTz(orgId)).timezone || "America/New_York";
+  return require("../server/atlas/cardThanks").once({ orgId, gift: g, by: actor(req), zone }, () => thankAndReceipt(req, g));
+}
+async function thankAndReceipt(req, g) {
+  const orgId = req.user.orgId;
   const draft = await require("./crm").reportHooks.letterFor(orgId, g.id);   // FIX-232: the gift's own letter, or nothing goes
   if (draft && draft.error) return { status: 409, error: "letter_unread", sentence: draft.error };
   let [task] = await query(`SELECT id FROM tasks WHERE org_id=? AND source_gift_id=? AND done=0 AND voided_at IS NULL ORDER BY created_at LIMIT 1`, [orgId, g.id]);

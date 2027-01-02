@@ -62,6 +62,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **A person's Send asks for one yes, by name, before it goes (FIX-308).** `recordStaffConfirm({ …, about })`, or `recordPress` when the
   person's own switches still decide: `about` names the email (`draft:<id>`), and `server/mail/oneSend.js` gives one yes at a time for
   it. A 409 carries its own sentence. A new Send button needs an `about` (`send-plan-scan.js`) and a row in `tests/lib/fix308Once.js`.
+- **A gift's thank-you card sends once, whoever holds it (FIX-232, part 3).** Cards are named by the person and the gift's day, and a gift
+  already marked thanked refuses with who and when (`server/atlas/cardThanks.js`). One written by hand on a task is never held to it.
 - **A volunteer reminder is only a reminder while its shift is tomorrow (SENDS-2).** The list hides one whose shift
   (its slot, or its sign-up's) is not tomorrow in org time, a send refuses it by id ("Ana's shift was Nov 14, so this
   reminder is out of date."), and the hourly volunteer sweep sets it `expired`. Any other volunteer draft older than
