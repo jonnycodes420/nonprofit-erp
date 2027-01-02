@@ -127,6 +127,10 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   sums by fund reads `GIFT_FUND_ROWS` (gifts) or `LEDGER_FUND_ROWS` (the ledger), never `g.fund_id` alone.
 - **A refund comes off the funds of the gift it refunds, in the gift's shares, and follows the gift when it moves (FIX-227).** The shares are worked out
   when read (`fundLines.js` `PART`), never stored. Anything that changes a gift's fund or its lines calls `splitFunds.refundsFollow` in the same transaction.
+- **A soft credit is worth what was kept of its gift (FIX-213).** Every reader uses `shared/numbers/creditKept.js`; the stored amount is what she typed, and no refund, undo or dispute writes it.
+  Only the edit form, the export, moves, merges and Undo read the stored amount. The form names the credit it replaces (`replacesCredit`), so it never drops the others.
+- **A page, fundraiser, campaign or event counts its gifts at what was kept, wherever and whenever the refund was made (FIX-215).** Pick gifts by the gift (`refunds.js` `GIVEN`), then sum `KEPT_AMOUNT`
+  or list `WITH_REFUNDS`. Nothing public says that money went back. A read by month or year still takes a refund off on its own day.
 - **A split gift has two lines or none (FIX-264).** Merging funds joins the parts that meet (`server/core/splitFunds.js`): one left
   is an ordinary gift. Undo splits it again only if its amount, fund and lines haven't changed. A gift an Undo puts back goes through
   `throughMerges`, never straight onto a fund that was merged away. Two budgets or two open asks stop a merge with a sentence; they are never added up.

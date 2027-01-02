@@ -301,6 +301,9 @@ async function publicPage(pageSlug) {
       !/@example\.org/.test(JSON.stringify(p.body)), null);
   }
 
+  console.log("\n§7 a refund comes off the campaign its gift is in (FIX-215)");
+  await require("./lib/fix215Checks").campaigns({ ORG, SLUG, tok, ok, api, q });
+
   await closeDb();
   summary();
 })().catch(async e => {

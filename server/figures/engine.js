@@ -310,7 +310,7 @@ const ACTIVITY_SQL = {
     args: [orgId, p.donor, p.to, p.from] }),
   fundraising: (orgId, p) => ({
     sql: `SELECT pf.id, 'fundraiser' AS type, pf.person_id AS donor_id, pf.name, TO_CHAR(pf.created_at AT TIME ZONE ${orgTz('pf')}, 'YYYY-MM-DD') AS date,
-                 ROUND(COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
+                 ROUND(COALESCE((SELECT SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")}) FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
                                   AND g.date >= ? AND g.date <= ?), 0)::numeric, 2) AS amount,
                  'Peer-to-peer page, ' || COALESCE(pf.status, 'open') AS detail
             FROM peer_fundraisers pf WHERE pf.org_id = ? AND pf.person_id = ?
@@ -406,7 +406,7 @@ const EVENT_SPONSORS_SQL = `SELECT a.id, a.donor_id, a.name, a.recognition, a.sp
 // pledge: the first is pledged at the event, the later ones are later years.
 // FUNDRAISING-2: every gift for an event and every pledge made at it, by
 // person. Takes (orgId, eventId) twice.
-const EVENT_GIVERS_SQL = `SELECT g.donor_id, g.amount FROM events e JOIN gifts g ON g.org_id = e.org_id AND ${EVENT_GIFT_MATCH("g", "e")}
+const EVENT_GIVERS_SQL = `SELECT g.donor_id, ${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")} AS amount FROM events e JOIN gifts g ON g.org_id = e.org_id AND ${EVENT_GIFT_MATCH("g", "e")}
                             WHERE e.org_id = ? AND e.id = ?
                           UNION ALL
                           SELECT p.donor_id, p.amount FROM pledges p
@@ -449,8 +449,9 @@ function giftsWhere(p, args) {
   // total and not the average: $1,249.14 where $805,672.28 over 645 gifts is $1,249.10.
   if (p.measure === "median" || p.measure === "count") w += ` AND ${require("../../shared/numbers/giftCount").COUNTED("g")}`;
   else w += " AND g.amount <> 0";   // TRUTH-4: a sum's rows are counted rows and refunds; a $0 row is said apart (giftCount.js)
-  if (p.gpage === "none") w += " AND g.giving_page_id IS NULL";   // MONEY-2 item 4: `gpage`, the drawer keeps `page`
-  else if (p.gpage) { w += " AND g.giving_page_id = ?"; args.push(p.gpage); }
+  const PAGE = require("../../shared/numbers/refunds").PLACE_OF("g", "giving_page_id");   // FIX-215: a refund is in its gift's page
+  if (p.gpage === "none") w += ` AND ${PAGE} IS NULL`;   // MONEY-2 item 4: `gpage`, the drawer keeps `page`
+  else if (p.gpage) { w += ` AND ${PAGE} = ?`; args.push(p.gpage); }
   if (p.donor) { w += " AND g.donor_id = ?"; args.push(p.donor); }
   if (p.assigned) { w += " AND d.assigned_to = ?"; args.push(p.assigned); }
   return w;

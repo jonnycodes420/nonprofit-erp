@@ -733,7 +733,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
       `SELECT c.id, COALESCE(c.donor_facing_name, c.name) AS name, c.donor_description, c.donor_story,
               c.hero_image_url, c.hero_crop, c.hero_focal_x, c.hero_focal_y, c.goal_progress_public, c.goal_amount,
               CASE WHEN c.goal_progress_public THEN
-                COALESCE((SELECT SUM(g2.amount) FROM gifts g2
+                COALESCE((SELECT SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g2")}) FROM gifts g2
                           WHERE g2.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g2", "c")}), 0)
               + ${PUBLIC_BAR_GRANTS("c")}
               END AS raised

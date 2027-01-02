@@ -155,6 +155,19 @@ async function beside(t) {
       ok("u a window opened before the Undo is told the gift changed, not that something was refunded", stale.status === 409 && text(stale) === "This gift changed after you opened this. $120 of it is left to refund. Nothing was refunded just now. Close this and look at the gift before you refund more.", stale);
       const b = await press(o, g, 50, 120); await foots(`${name}: $70 left`, g, 70, x => u.status === 200 && b.status === 201 && x.refunds.length === 1, [a, u, b].map(text));
     },
+    // FIX-207 item 5: on main the first Undo answered "Internal server error" and nothing was undone.
+    "ad two refunds, undone in the order they were made": async name => {
+      const undo = a => K.call(o, "POST", `/refunds/${a.body.refundId}/undo`, { reason: "A mistake" });
+      const g = await K.gift(o, "Check"), a = await press(o, g, 50, 120), b = await press(o, g, 20, 70), u = await undo(a);
+      await foots(`${name}: the $50 goes, one receipt says $100`, g, 100, x => u.status === 200 && x.refunds.join() === "20" && x.receipts.join() === "100"
+        && /^The \$50 refund is undone\. \$20 of the \$120 gift is still refunded\. Receipt #\S+ for \$100 is ready\.$/.test(u.body.sentence), text(u));
+      const v = await undo(b);
+      await foots("ad then the $20 too: the gift counts in full, one receipt says $120", g, 120, x => v.status === 200 && x.refunds.length === 0 && x.receipts.join() === "120", text(v));
+      const all = await K.gift(o, "Check"), c = await press(o, all, 50, 120); await press(o, all, 70, 70); const w = await undo(c);
+      await foots("ad the first of two that together were the whole gift: $50 is left, and its receipt says $50, never $120", all, 50, x => w.status === 200 && x.receipts.join() === "50", text(w));
+      const back = await K.gift(o, "Check"), d = await press(o, back, 50, 120), e = await press(o, back, 20, 70); await undo(e); const z = await undo(d);
+      await foots("ad undone in the other order, the first receipt is live again", back, 120, x => z.status === 200 && x.receipts.join() === "120" && /is live again\.$/.test(z.body.sentence), text(z));
+    },
     "v a refund Stripe refuses": async () => { const g = await K.gift(o); st.paid[g.pi] = 1000; const a = await press(o, g, 50, 120); ok("v a refund Stripe refuses keeps its sentence, and nothing is written", a.status === 502 && /^Stripe did not make the refund: .*Nothing was recorded\.$/.test(text(a)) && (await K.see(g)).total === 120, a); },
     "aa Stripe's charge doesn't show the refund it just made": async name => {
       for (const how of ["late", "more"]) {

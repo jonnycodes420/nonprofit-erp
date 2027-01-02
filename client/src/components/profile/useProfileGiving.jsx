@@ -123,8 +123,9 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
       const ex=extrasBody(giftEditForm),was2=giftEditForm.extrasWas?extrasBody(giftEditForm.extrasWas):{};
       if(JSON.stringify(ex)!==JSON.stringify(was2)){
         // A soft credit taken off is sent as an empty set; a match stays until changed.
+        // FIX-213: one she didn't touch isn't sent, and one she did names the credit it replaces, so the gift's other credits stay.
         // SAFE-2 item 2: a tribute taken off is sent as null, so the server takes it off (it used to stay).
-        await apiFetch(`/gifts/${giftId}/extras`,{method:"PUT",body:JSON.stringify({softCredits:ex.softCredits||[],...(ex.tribute?{tribute:ex.tribute}:was2.tribute?{tribute:null}:{}),...(ex.match&&!was2.match?{match:ex.match}:{})})});
+        await apiFetch(`/gifts/${giftId}/extras`,{method:"PUT",body:JSON.stringify({...(JSON.stringify(ex.softCredits)!==JSON.stringify(was2.softCredits)?{softCredits:ex.softCredits||[],replacesCredit:(giftEditForm.extrasWas||{}).scRow||null}:{}),...(ex.tribute?{tribute:ex.tribute}:was2.tribute?{tribute:null}:{}),...(ex.match&&!was2.match?{match:ex.match}:{})})});
       }
       if(giftEditForm.customFields&&giftCfDefs.length){
         // through the ONE seam — a refused value names its reason

@@ -21,10 +21,10 @@ const SQL = {
            WHERE g.org_id = ? AND ${MONEY("g")} AND g.amount < 0 AND g.date >= ? AND g.date <= ?`,
     args: [orgId, p.from, p.to], order: "date DESC NULLS LAST, id" }),
   soft: (orgId, p) => ({
-    sql: `SELECT sc.id, 'soft_credit' AS type, sc.donor_id, d.name, g.date, ROUND(sc.amount::numeric, 2) AS amount, 'Soft credit from another person''s gift' AS detail
+    sql: `SELECT sc.id, 'soft_credit' AS type, sc.donor_id, d.name, g.date, ${require("./creditKept").CREDIT_AMOUNT()} AS amount, 'Soft credit from another person''s gift' AS detail
             FROM gift_soft_credits sc JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
             JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id AND d.deleted_at IS NULL
-           WHERE sc.org_id = ? AND ${require("./giftCheck").CONFIRMED("g")} AND g.date >= ? AND g.date <= ?
+           WHERE sc.org_id = ? AND ${require("./giftCheck").CONFIRMED("g")} AND ${require("./creditKept").CREDIT_CENTS()} > 0 AND g.date >= ? AND g.date <= ?
           UNION ALL
           SELECT g.id, 'gift', g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2), 'Soft or matching credit'
             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL

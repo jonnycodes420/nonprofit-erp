@@ -111,7 +111,7 @@ async function donorByYear(query, org, donorId, today) {
   const counted = g => require("./giftCount").isCounted(g);
   // Soft credit: someone else's gift credited to them, and their own credit rows.
   const soft = await query(
-    `SELECT LEFT(g.date, 10) AS date, sc.amount::text AS amount
+    `SELECT LEFT(g.date, 10) AS date, ${require("./creditKept").CREDIT_AMOUNT()}::text AS amount
        FROM gift_soft_credits sc JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
       WHERE sc.org_id = ? AND sc.donor_id = ? AND ${require("./giftCheck").CONFIRMED("g")}
      UNION ALL
@@ -389,12 +389,12 @@ function donorYearSql(orgId, p) {
 function donorSoftYearSql(orgId, p) {
   return {
     sql: `SELECT sc.id, 'soft_credit' AS type, g.donor_id, COALESCE(gd.name, 'Someone no longer in Steward') AS name, g.date,
-                 ROUND(sc.amount::numeric, 2) AS amount, 'Credited from their gift' AS detail
+                 ${require("./creditKept").CREDIT_AMOUNT()} AS amount, 'Credited from their gift' AS detail
             FROM gift_soft_credits sc
             JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
             JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id AND d.deleted_at IS NULL
             LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
-           WHERE sc.org_id = ? AND sc.donor_id = ? AND ${require("./giftCheck").CONFIRMED("g")} AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?
+           WHERE sc.org_id = ? AND sc.donor_id = ? AND ${require("./giftCheck").CONFIRMED("g")} AND ${require("./creditKept").CREDIT_CENTS()} > 0 AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?
           UNION ALL
           SELECT g.id, 'gift', g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2), INITCAP(TRIM(g.type))
             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL

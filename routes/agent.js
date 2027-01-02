@@ -1073,7 +1073,7 @@ async function agentObjects(orgId, ids, today) {
                  WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${require("../shared/numbers/money").GIFT("g")} AND COALESCE(g.is_sample, false) = false
                  ORDER BY LEFT(g.date,10) DESC LIMIT 3000`, [orgId, only])),
     safe(query(`SELECT f.id, f.person_id AS donor_id, f.status, f.personal_goal_amount, p.title AS page,
-                       (SELECT COALESCE(SUM(x.amount),0) FROM gifts x WHERE x.org_id = f.org_id AND x.peer_fundraiser_id = f.id AND ${require("../shared/numbers/countsInTotals").COUNTS_ALONE("x")}) AS raised
+                       (SELECT COALESCE(SUM(${require("../shared/numbers/refunds").KEPT_AMOUNT("x")}),0) FROM gifts x WHERE x.org_id = f.org_id AND x.peer_fundraiser_id = f.id AND ${require("../shared/numbers/countsInTotals").COUNTS_ALONE("x")}) AS raised
                   FROM peer_fundraisers f JOIN giving_pages p ON p.id = f.giving_page_id AND p.org_id = f.org_id
                  WHERE f.org_id = ? AND f.person_id = ANY(?::text[]) AND COALESCE(f.status,'') NOT IN ('rejected','removed') LIMIT 2000`, [orgId, only])),
     safe(query(`SELECT ai.id, bw.donor_id, ai.title, tb.amount, CASE WHEN ${require("../server/core/itemPaid").PAID_SQL("ai")} THEN ai.paid_at END AS paid_at, au.title AS auction

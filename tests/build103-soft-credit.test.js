@@ -301,6 +301,9 @@ const orgTotal = async () => {
   ok("FIX-7: …and it is labelled as recognition, not their own giving",
      /not their own giving/i.test(String(scView.body?.raisedForSentence || "")), scView.body?.raisedForSentence);
 
+  // FIX-213: a soft credit follows what was kept of its gift, everywhere one shows, and the gift form keeps every credit.
+  await require("./lib/fix213Checks").fix213Checks({ ORG, tok, ok, api, q });
+
   // Tidy up.
   await reset();
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});

@@ -158,15 +158,15 @@ module.exports = [
     label: "Soft credit",
     measure: () => "sum",
     params: { donor: "id:required" },
-    sentence: () => "Gifts this person is credited with but did not give themselves: someone else's gift credited to them, and soft or matching credit records. Soft credit is never added to Lifetime, a campaign, a goal or an average.",
+    sentence: () => "Gifts this person is credited with but did not give themselves: someone else's gift credited to them, less anything given back, and soft or matching credit records. Soft credit is never added to Lifetime, a campaign, a goal or an average.",
     sql: (orgId, p) => ({
       sql: `SELECT sc.id, 'soft_credit' AS type, g.donor_id, COALESCE(gd.name, 'Someone no longer in Steward') AS name, g.date,
-                   ROUND(sc.amount::numeric, 2) AS amount, 'Credited from their gift' AS detail
+                   ${require("../../shared/numbers/creditKept").CREDIT_AMOUNT()} AS amount, 'Credited from their gift' AS detail
               FROM gift_soft_credits sc
               JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
               JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id AND d.deleted_at IS NULL
               LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
-             WHERE sc.org_id = ? AND sc.donor_id = ? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")}
+             WHERE sc.org_id = ? AND sc.donor_id = ? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} AND ${require("../../shared/numbers/creditKept").CREDIT_CENTS()} > 0
             UNION ALL
             SELECT g.id, 'gift', g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2), INITCAP(TRIM(g.type))
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
@@ -723,9 +723,9 @@ module.exports = [
     has: p => ["money.fundraisers", p.donor],
     sentence: () => "Every gift given through a peer-to-peer page this person runs, added up to the cent.",
     sql: (orgId, p) => ({
-      sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(gd.name, 'A supporter') AS name, g.date,
-                   ROUND(g.amount::numeric, 2) AS amount, 'Peer-to-peer page: ' || ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS detail
-              FROM gifts g JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id
+      sql: `SELECT r.id, 'gift' AS type, g.donor_id, COALESCE(gd.name, 'A supporter') AS name, r.date,
+                   ROUND(r.amount::numeric, 2) AS amount, 'Peer-to-peer page: ' || ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS detail
+              FROM gifts g JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id AND g.refund_of IS NULL AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")} ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")}
               LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
              WHERE g.org_id = ? AND pf.person_id = ?`,
       args: [orgId, p.donor], order: "date DESC NULLS LAST, id",

@@ -39,6 +39,7 @@ import { displayOrgDateShort } from "../../lib/orgDay";
 import { methodLabel } from "../../../../shared/giftMethods.js";   // GIFTS-3: one name per method, blank = Not set
 import LeaveGuarded from "../inputs/LeaveGuarded";   // FORMS-1 item 1
 import GiftForm from "../gifts/GiftForm";   // GIFTS-3: one gift form for New gift and Edit
+import AMOUNT_READER from "../../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 import { emptyGiftForm, formFromGift } from "../../lib/giftForm";
 import { lifetimeShareWords, sharePercent } from "../../../../shared/lifetimeShare.js";   // MOPUP-1: "under 1% of lifetime"
 import PledgeSchedule, { emptySchedule, scheduleBody } from "../gifts/PledgeSchedule";   // GIFTS-1: one payment or installments
@@ -66,6 +67,20 @@ const notCountedWords=rows=>NOT_COUNTED.map(([k,one,many])=>{const n=rows.filter
 // MONEY-2 item 7: the row shows the server's rule (shared/numbers/refundUndoState.js, GET /donors/:id undo_refund).
 // The old guess read the gift's stripe_payment_id, which the reader never carried, so a card refund offered Undo.
 const undoRefundOpen=r=>!!(r&&r.undo_refund&&r.undo_refund.open);
+// FIX-213: who a gift is soft-credited to, each with what the credit is worth now when that isn't the whole gift (server: creditKept.js).
+const backCents=(gifts,id)=>-gifts.filter(x=>x.refund_of===id).reduce((n,x)=>n+Math.round(x.amount*100),0);   // what has been given back of a gift
+const creditedWords=g=>{
+  const part=g.softCreditTo.some(x=>AMOUNT_READER.centsOf(x.amount)!==AMOUNT_READER.centsOf(g.amount))&&!g.refunded_in_full;
+  const names=g.softCreditTo.map(x=>x.name+(part?`, ${fmtFull(x.amount)}`:"")).join(part?"; ":", ");
+  return `Soft credit to ${names} ${g.refunded_in_full?"taken off by the refund":"(recognition, not in their Lifetime)"}`;
+};
+// Under the credit's amount in Edit gift: the box holds what she typed, this says what shows while part of the gift is refunded.
+const creditNowWords=(g,gifts,f)=>{
+  const was=f.extrasWas||{},back=backCents(gifts,g.id);
+  const now=back>0&&was.sc&&f.sc&&f.sc.id===was.sc.id&&f.scAmount===was.scAmount?(g.softCreditTo||[]).find(x=>x.donorId===f.sc.id):null;
+  if(!now||AMOUNT_READER.centsOf(now.amount)>=AMOUNT_READER.centsOf(was.scAmount))return "";
+  return now.amount>0?`Shows as ${fmtFull(now.amount)} while ${fmtFull(back/100)} of this gift is refunded.`:"Not shown while this gift is refunded in full.";
+};
 function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,addGiftOpen,addPgOpen,addPlannedGift,addPledge,addPledgeOpen,addToPipeline,askAmt,askName,askOpen,campaigns,closeAsk,deleteGift,deletePlannedGift,deletePledge,dismissSuggestion,dismissedSug,donor,downloadReceiptPdf,dpItems,dpTab,exportGiftsCSV,figs,fundAffinity,fundLoading,giftCfDefs,giftCfEditStr,giftCountReal,giftEditForm,giftEditId,giftErr,giftLoading,giftMoreOpen,giftPeopleQ,giftReadErr,giftSaving,gifts,giftsFull,hasDesignation,household,isAdmin,isReadOnly,isTeam,loadGiftsFull,lockMajor,moveSuggestions,moves,onNavigate,onStageChange,openProposals,opps,pgForm,pgOpen,pgSaving,pipelineAdded,plannedGifts,pledgeEdit,pledgeForm,pledgeResendBusyId,pledgeResentIds,pledgeSaving,pledges,propData,proposalsKnown,receiptBusyId,receiptForGift,receiptsEnabled,recurResendBusy,recurResendSent,recurringSub,refundRows,reloadProps,resendPledgeReminder,resendRecurringLink,saveGiftEdit,savePledgeEdit,sc,scores,sendReceipt,sendYearEndStatement,seqId,seqLoading,seqOpen,seqToast,sequences,setAddGiftForm,setAddGiftOpen,setAddPgOpen,setAddPledgeOpen,setAskAmt,setAskName,setAskOpen,setDpTab,setGiftEditForm,setGiftEditId,setGiftLoading,setGiftMoreOpen,setHhModalOpen,setPgForm,setPgOpen,setPledgeEdit,setPledgeForm,setPledgeStatus,setRelatedOpen,setSeqId,setSeqLoading,setSeqOpen,setSeqToast,setShowYearEnd,setYearDrill,setYearEndYear,showYearEnd,softCredit,status,toggleDesignation,yearDrill,yearEndBusy,yearEndErr,yearEndYear}){
   const [refunding,setRefunding]=useState(null);   // MONEY-4: { gift, leftCents } while Record a refund is open
   const [unrefunding,setUnrefunding]=useState(null);   // UNDO-1: the refund row while Undo refund is open
@@ -78,9 +93,9 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
     setGiftEditErr("");setGiftEditMore(false);setGiftEditId(g.id);
     setGiftEditForm(formFromGift(g,{customFields:Object.fromEntries(giftCfDefs.map(d=>[d.key,giftCfEditStr(d,(g.custom_fields||{})[d.key])]))}));
     apiFetch(`/gifts/${g.id}/extras`).then(x=>{
-      const sc=(x&&x.softCredits||[])[0],t=x&&x.tribute,m=x&&x.match;
+      const [sc,...others]=(x&&x.softCredits)||[],t=x&&x.tribute,m=x&&x.match;
       const tn=x&&x.tributeNotice&&x.tributeNotice.status!=="sent"?x.tributeNotice:null;   // SAFE-2 item 2: who to tell opens with the gift
-      const had={sc:sc?{id:sc.donorId,name:sc.name}:null,scAmount:sc&&sc.amount?String(sc.amount):"",tribType:t?t.type:"",trib:t?{id:t.donorId||null,name:t.name,nameOnly:!t.donorId}:null,
+      const had={scRow:sc?sc.id:null,scOthers:others,sc:sc?{id:sc.donorId,name:sc.name}:null,scAmount:sc&&sc.amount?String(sc.amount):"",tribType:t?t.type:"",trib:t?{id:t.donorId||null,name:t.name,nameOnly:!t.donorId}:null,
         tribNotify:t&&tn?tn.notify_name||"":"",tribNotifyEmail:t&&tn?tn.notify_email||"":"",
         match:m&&m.employerId?{id:m.employerId,name:m.employerName||"The employer"}:null,matchAmount:m&&m.expected?String(m.expected):""};
       setGiftEditForm(p=>({...p,...had,extrasWas:had}));
@@ -401,7 +416,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                       <tr key={g.id} id={`gift-${g.id}`} data-ph-mask="" style={{borderBottom:"1px solid "+T.bg3}}>
                         {giftEditId===g.id?(
                           <td colSpan={9} style={{padding:"10px 12px"}}>{/* FIX-130: as wide as the card you see, not as the table, which can be wider and slides */}
-                            <div style={{position:"sticky",left:12,width:"calc(100cqw - 24px)"}}><GiftForm mode="edit" form={giftEditForm} setForm={setGiftEditForm} giftCfDefs={giftCfDefs} saving={giftSaving} error={giftEditErr} onEdit={()=>setGiftEditErr("")}
+                            <div style={{position:"sticky",left:12,width:"calc(100cqw - 24px)"}}><GiftForm mode="edit" creditNow={creditNowWords(g,giftsFull,giftEditForm)} form={giftEditForm} setForm={setGiftEditForm} giftCfDefs={giftCfDefs} saving={giftSaving} error={giftEditErr} onEdit={()=>setGiftEditErr("")}
                               onSave={()=>saveGiftEdit(g.id,setGiftEditErr)} onCancel={()=>setGiftEditId(null)} moreOpen={giftEditMore} setMoreOpen={setGiftEditMore}/></div>
                           </td>
                         ):(
@@ -416,9 +431,9 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               {(g.fund_lines||[]).length>(g.refund_of?0:1)&&<div data-testid="dp-gift-fund-lines" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{g.refund_of?"Comes off":"Split"}: {/* FIX-227 */}{g.fund_lines.map(l=>`${fmtFull(Math.abs(Number(l.amount)))} ${l.fundName||"a fund that is gone"}`).join(" · ")}</div>}
                               {g.anonymous&&<div data-testid="dp-gift-anonymous" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{ANON_ROW}</div>}{/* SAFE-3 item 3 */}
                               {tributeLine(g.tribute_type,g.tribute_name)&&<div data-testid="dp-gift-tribute" style={{whiteSpace:"normal",maxWidth:150,fontSize:11,fontWeight:400,color:T.ink3}}>{tributeLine(g.tribute_type,g.tribute_name)}{g.tribute_tell?`. Tell: ${g.tribute_tell}`:""}</div>}{/* SAFE-2 item 2 */}
-                              {(g.softCreditTo||[]).length>0&&<div data-testid="dp-gift-softcredit" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Soft credit to {g.softCreditTo.map(x=>x.name).join(", ")} (recognition, not in their Lifetime)</div>}
+                              {(g.softCreditTo||[]).length>0&&<div data-testid="dp-gift-softcredit" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{creditedWords(g)}</div>}
                               {/* MONEY-4: a refunded gift says so beside its amount; a refund row names the gift it refunds. */}
-                              {(()=>{const rc=-giftsFull.filter(x=>x.refund_of===g.id).reduce((n,x)=>n+Math.round(x.amount*100),0);return rc>0?<div data-testid="dp-gift-refunded" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{g.refunded_in_full?"Refunded in full":`Refunded ${fmtFull(rc/100)}, net ${fmtFull(Math.round(g.amount*100-rc)/100)}`}</div>:null;})()}
+                              {(()=>{const rc=backCents(giftsFull,g.id);return rc>0?<div data-testid="dp-gift-refunded" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{g.refunded_in_full?"Refunded in full":`Refunded ${fmtFull(rc/100)}, net ${fmtFull(Math.round(g.amount*100-rc)/100)}`}</div>:null;})()}
                               {g.refund_of&&<div data-testid="dp-gift-refund-of" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Refund{(()=>{const o=giftsFull.find(x=>x.id===g.refund_of);return o?` of the ${fmtFull(o.amount)} gift of ${o.date?displayDate(o.date):"no date"}`:"";})()}{g.refund_reason?`: ${g.refund_reason}`:""}</div>}
                               {(()=>{const fl=feeLine({amountCents:g.cents,feeCents:Math.round(g.fee*100),feeSource:g.fee_source,online:!!g.stripe_payment_id&&!g.refund_of});return fl?<div data-testid="dp-gift-fee-net" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{fl}</div>:null;})()}{/* FIX-90 item 4 */}
                               {/* MONEY-5 item 1: the Stripe charge behind the gift, to tie a payout to it without leaving the record */}

@@ -380,7 +380,7 @@ async function whyDiffer(orgId, { P, pl, reportTotal, stewardTotal, people, unma
       }
       if (d > 0 && p.stewardCents === 0) { near.none.push({ name: p.name, donorId: p.donorId, cents: d }); continue; }
       if (d > 0) {
-        const [sc] = await query(`SELECT COALESCE(SUM(s.amount),0)::text AS s FROM gift_soft_credits s JOIN gifts g ON g.id = s.gift_id AND g.org_id = s.org_id
+        const [sc] = await query(`SELECT COALESCE(SUM(${require("../../shared/numbers/creditKept").CREDIT_AMOUNT("s")}),0)::text AS s FROM gift_soft_credits s JOIN gifts g ON g.id = s.gift_id AND g.org_id = s.org_id
                                    WHERE s.org_id=? AND s.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} AND g.date >= ? AND g.date <= ?`, [orgId, p.donorId, P.from, P.to]);
         if (toCents(sc.s) === d) { near.soft.push({ name: p.name, donorId: p.donorId, cents: d }); continue; }
         const [rf] = await query(`SELECT COALESCE(SUM(amount),0)::text AS s FROM gifts WHERE org_id=? AND donor_id=? AND amount < 0 AND date >= ? AND date <= ?`, [orgId, p.donorId, P.from, P.to]);

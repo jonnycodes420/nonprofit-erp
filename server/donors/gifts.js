@@ -1238,24 +1238,24 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
   // does not move their lifetime total, their last gift, their drift, their
   // LYBUNT or their retention, and every one of those reads `gifts` alone.
   const scRows = await require("../core/personHas").read("core.credits", req.user.orgId, req.params.id, () => query(
-    `SELECT sc.id, sc.amount, sc.pct, sc.role, g.id AS gift_id, g.date, g.amount AS gift_amount,
+    `SELECT sc.id, ${require("../../shared/numbers/creditKept").CREDIT_AMOUNT()} AS amount, sc.pct, sc.role, g.id AS gift_id, g.date, g.amount AS gift_amount,
             ${require("../../shared/numbers/giftPerson").PERSON_ID("dg", "dg.id")} AS giver_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("dg")} AS giver_name, dg.id AS real,
             gp.id AS page_id, gp.title AS page_title
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors dg ON dg.id = g.donor_id AND dg.org_id = g.org_id
        LEFT JOIN giving_pages gp ON gp.id = g.giving_page_id AND gp.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [req.user.orgId, req.params.id]));
+      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/creditKept").CREDIT_CENTS()} > 0 ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [req.user.orgId, req.params.id]));
   // NUMBERS-2: the totals are added up over EVERY soft credit, not the 200
   // newest the list shows (a busy peer-to-peer fundraiser has more).
   const scAgg = await require("../core/personHas").read("core.credits", req.user.orgId, req.params.id, () => query(
     `SELECT sc.role, gp.id AS page_id, gp.title AS page_title, MAX(g.date) AS newest,
-            COALESCE(SUM(ROUND(sc.amount * 100)), 0)::bigint AS cents, COUNT(*)::int AS n
+            COALESCE(SUM(${require("../../shared/numbers/creditKept").CREDIT_CENTS()}), 0)::bigint AS cents, COUNT(*)::int AS n
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors dg ON dg.id = g.donor_id AND dg.org_id = g.org_id
        LEFT JOIN giving_pages gp ON gp.id = g.giving_page_id AND gp.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} GROUP BY sc.role, gp.id, gp.title`, [req.user.orgId, req.params.id]));
+      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} AND ${require("../../shared/numbers/creditKept").CREDIT_CENTS()} > 0 GROUP BY sc.role, gp.id, gp.title`, [req.user.orgId, req.params.id]));
   // FIX-51: the census lines read donorCreditTotals, the header's own two
   // figures: their own giving is Lifetime (no credit rows), and soft credit
   // is the one Soft credit figure (others' gifts and their own credit rows).
@@ -1271,7 +1271,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
     ownGiving: credit.hardCents / 100,
     hardPlusGiftSoft: credit.hardPlusSoftCents / 100,
     raisedFor,
-    raisedForSentence: "Money other people gave through their fundraiser page. It is recognition, not their own giving, and it changes nothing about their record.",
+    raisedForSentence: "Money other people gave through their fundraiser page, less anything given back. It is recognition, not their own giving, and it changes nothing about their record.",
     giftSoftCredits: scRows.map(r => ({ id: r.id, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role,
       ...(hid.has(r.real) ? { giftId: null, date: r.date, giftAmount: null, giverId: null, giverName: null } : { giftId: r.gift_id, date: r.date, giftAmount: Number(r.gift_amount), giverId: r.giver_id, giverName: r.giver_name }),
       pageId: r.page_id || null, pageTitle: r.page_title || null })) });
@@ -1282,7 +1282,7 @@ app.get("/gifts/:id/extras", requireAuth, wrap(async (req, res) => {
   const [g] = await query("SELECT id, donor_id, amount, tribute_type, tribute_donor_id, tribute_name, match_employer_id, match_pledge_id FROM gifts WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!g) return res.status(404).json({ error: "Gift not found" });
   const [soft, notice, match] = await Promise.all([
-    query(`SELECT ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, sc.amount, sc.pct, sc.role, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, d.id AS real FROM gift_soft_credits sc
+    query(`SELECT ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, sc.id, sc.amount, sc.pct, sc.role, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, d.id AS real FROM gift_soft_credits sc
              JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id
             WHERE sc.gift_id=? AND sc.org_id=? ORDER BY name`, [g.id, orgId]),
     query("SELECT id, status, notify_name, notify_email, notify_address, body FROM tribute_notices WHERE gift_id=? AND org_id=?", [g.id, orgId]),
@@ -1294,7 +1294,7 @@ app.get("/gifts/:id/extras", requireAuth, wrap(async (req, res) => {
   ]);
   const hid = await require("./theirView").hiddenSet(req.user, orgId, [...soft.map(r => r.real), g.tribute_donor_id, g.match_employer_id]);   // FIX-232
   res.json({
-    softCredits: soft.filter(r => !hid.has(r.real)).map(r => ({ donorId: r.donor_id, name: r.name, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role })),
+    softCredits: soft.filter(r => !hid.has(r.real)).map(r => ({ id: r.id, donorId: r.donor_id, name: r.name, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role })),
     tribute: g.tribute_type ? { type: g.tribute_type, donorId: hid.has(g.tribute_donor_id) ? null : g.tribute_donor_id, name: g.tribute_name } : null,
     tributeNotice: notice[0] || null,
     match: match[0] && !hid.has(g.match_employer_id) ? { pledgeId: match[0].id, employerId: g.match_employer_id, employerName: match[0].employer_name,
@@ -1318,9 +1318,16 @@ app.put("/gifts/:id/extras", requireAuth, checkWriteAccess, wrap(async (req, res
   // SAFE-2 item 2: `tribute: null` takes the tribute off; nobody to tell drops the unsent notice.
   if (req.body && req.body.tribute === null) delete extras.tribute;
   // FIX-232: a credit or a tribute's person that this account isn't shown is not in what it sends back, so it stays as it was.
-  const credited = (await query("SELECT donor_id FROM gift_soft_credits WHERE gift_id=? AND org_id=?", [g.id, orgId])).map(r => r.donor_id);
+  const onIt = await query("SELECT id, donor_id, role FROM gift_soft_credits WHERE gift_id=? AND org_id=?", [g.id, orgId]), credited = onIt.map(r => r.donor_id);
   const hid = await require("./theirView").hiddenSet(req.user, orgId, [...credited, g.tribute_donor_id]);
   if (extras.softCredits) extras.keepCredits = credited.filter(id => hid.has(id));
+  // FIX-213: the form shows one credit, so it says which one its own replaces (null: it opened with none). Every other credit stays
+  // the row it was, a share still a share; the one she changed keeps its role while it is the same person.
+  if (extras.softCredits && req.body.replacesCredit !== undefined) {
+    const old = onIt.find(r => r.id === req.body.replacesCredit), now = new Set(extras.softCredits.map(s => s.donorId));
+    extras.keepCredits.push(...onIt.filter(r => r !== old && !now.has(r.donor_id)).map(r => r.donor_id));
+    if (old) for (const s of extras.softCredits) if (s.donorId === old.donor_id) s.role = old.role;
+  }
   if (extras.tribute && !extras.tribute.donorId && hid.has(g.tribute_donor_id) && extras.tribute.name === g.tribute_name) extras.tribute.donorId = g.tribute_donor_id;
   const before = await GE.snapshot(orgId, g.id);
   const result = await writeGiftExtras(orgId, g, extras, { actorId: actor(req).id, actorName: actor(req).name });

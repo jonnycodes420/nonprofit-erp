@@ -424,7 +424,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
             ${require("../../shared/numbers/orgTime").orgDayTextSql(require("../../shared/numbers/thanks").TAX_LETTER_AT("g"), "g.org_id")} AS tax_letter_day,   -- FIX-156: the tax letter, its own fact, on the org's day
             ${require("../../shared/numbers/thanks").RECEIPT_JSON("g")} AS receipt,   -- THANKS-1: the receipt, its own fact
             -- LEDGER-1: who this gift is soft-credited to, so the row says "Soft credit to …"
-            (SELECT COALESCE(json_agg(json_build_object('donorId', ${require("../../shared/numbers/giftPerson").PERSON_ID("sd")}, 'name', ${require("../../shared/numbers/giftPerson").PERSON_NAME("sd")}, 'amount', sc.amount) ORDER BY sd.name), '[]'::json)
+            (SELECT COALESCE(json_agg(json_build_object('donorId', ${require("../../shared/numbers/giftPerson").PERSON_ID("sd")}, 'name', ${require("../../shared/numbers/giftPerson").PERSON_NAME("sd")}, 'amount', ${require("../../shared/numbers/creditKept").CREDIT_AMOUNT()}) ORDER BY sd.name), '[]'::json)
                FROM gift_soft_credits sc JOIN donors sd ON sd.id = sc.donor_id AND sd.org_id = sc.org_id AND sd.deleted_at IS NULL
               WHERE sc.gift_id = g.id AND sc.org_id = g.org_id) AS soft_credit_to,
             -- FIX-92: who the tribute tells ("Tell: the Lee family"), on the gift's own row
