@@ -124,7 +124,7 @@ async function server() {
   // Staging's own signup walk: signed in to A, it finishes the order of the organization it made (B). That work is for B.
   {
     const file = require.resolve("../../server/onboard/walkOrder"); delete require.cache[file];
-    const W = require(file), sub = { id: "sub_fix99", status: "trialing", items: { data: [] }, trial_end: Math.floor(require("../clock").testNow().getTime() / 1000) + 864000 };
+    const W = require(file), sub = { id: "sub_fix99", status: "trialing", items: { data: [] }, trial_end: Math.floor(require("../clock").testNow() / 1000) + 864000 };
     const run = db.run, pass = (q, r, next) => next();
     const stripe = { checkout: { sessions: { retrieve: async id => ({ id, customer: "cus_fix99", metadata: { startLinkId: "sl_fix99", orgId: B },
       line_items: { data: [{ price: { product: "prod_fix99", currency: "usd", unit_amount: 100, recurring: { interval: "year" } } }] } }) } },
