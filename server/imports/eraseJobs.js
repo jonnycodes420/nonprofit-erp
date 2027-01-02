@@ -17,8 +17,9 @@ ALSO.onFamily("files-to-load", async ({ step, orgId, about, whole }) => {
     if (!hit && !C.names(`${j.file_name} ${j.note || ""} ${JSON.stringify(j.mapping) || ""}`)) continue;
     let bytes = j.file_data;
     if (hit && bytes) {
-      const was = /\.(csv|tsv|txt)$/i.test(j.file_name) ? LINES.letters(bytes) : null, again = was && was.write(C.text(was.text));
-      bytes = again && !(await FILES.inFile(again, C)) ? again : null;
+      const was = /\.(csv|tsv|txt)$/i.test(j.file_name) ? LINES.letters(bytes) : null, now = was && C.text(was.text), again = was && was.write(now);
+      // A name still in it is somebody else's when it reads as a name here and going over the lines again changes nothing.
+      bytes = again && (!(await FILES.inFile(again, C)) || (C.names(now) && C.text(now) === now)) ? again : null;
     }
     await step(`UPDATE onboard_concierge_jobs SET sheets = $3::jsonb, file_data = $4, file_size = $5, file_name = $6, note = $7, mapping = $8::jsonb, load_error = NULL,
          map_error = CASE WHEN $4::bytea IS NULL AND mapped_at IS NULL THEN 'Somebody in this file was erased, so the file was removed. Ask for it again without them.' ELSE map_error END WHERE org_id = $1 AND id = $2`,

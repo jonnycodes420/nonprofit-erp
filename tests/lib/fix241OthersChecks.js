@@ -74,6 +74,9 @@ async function run({ ok, api, q, login, c }) {
   await put("setup_files", { id: "fo_setup", run_id: "fo_run", name: "donors.csv", body: J({ sheets: [{ name: "Sheet1", grid: file }], text }) });
   await put("onboard_concierge_jobs", { id: "fo_job", file_name: "donors.csv", file_size: text.length, file_data: Buffer.from(text), sheets: J([{ name: "Sheet1", grid: file }]) });
 
+  const two = `Donor,Email,Gift\nAnn Lee,${at("ann")},10\nAnn Lee,${at("ann.two")},12\nSue Poe,${at("sue")},14\n`;
+  await put("onboard_concierge_jobs", { id: "fo_job2", file_name: "waiting.csv", file_size: two.length, file_data: Buffer.from(two) });
+
   // ── another organization's file ─────────────────────────────────────────
   const sent = Buffer.from(`Name,Email\nAnn Lee,${at("ann")}`);
   await put("sales_orgs", { id: "fo_so", name: "Another Pantry", steward_org_id: ORG2, props: "{}" });
@@ -101,6 +104,8 @@ async function run({ ok, api, q, login, c }) {
   const want = [file[0], file[2], ["Bea", "Vole", at("bea"), "an erased person", "20"], file[4], ["Cy", "Dent", "", "an erased person", "15"]];
   const set = JSON.parse((await one("setup_files", "fo_setup")).body), [job] = await q("SELECT sheets, convert_from(file_data, 'UTF8') AS t FROM onboard_concierge_jobs WHERE id = 'fo_job'");
   ok("FIX-241 lines: only their own line goes; one that names them as a spouse stays without the name, and a namesake's isn't touched", J(set.sheets[0].grid) === J(want) && J(job.sheets[0].grid) === J(want) && [set.text, job.t].every(t => t === want.map(r => r.join(",")).join("\n")), { set, job });
+  const [wait] = await q("SELECT convert_from(file_data, 'UTF8') AS t, map_error FROM onboard_concierge_jobs WHERE id = 'fo_job2'");
+  ok("FIX-241 lines: a file nobody has mapped yet keeps a living namesake's line, and only theirs goes", wait.t === two.replace(`Ann Lee,${at("ann")},10\n`, "") && !wait.map_error, wait);
   const files = Object.fromEntries((await q("SELECT id, file_data IS NULL AS gone FROM sales_bookings WHERE id LIKE 'fo\\_%'")).map(r => [r.id, r.gone]));
   ok("FIX-241 booking: the file another organization sent is as it was, and this one's is gone", files.fo_sb_other === false && files.fo_sb_own === true, files);
   const del = await one("deleted_records", "fo_del"), tn = await one("tribute_notices", "fo_tn2"), [msg] = await q("SELECT body FROM support_ticket_messages WHERE id = 'fo_sm'"), [step] = await q("SELECT body FROM sequence_steps WHERE id = 'fo_ss'");
