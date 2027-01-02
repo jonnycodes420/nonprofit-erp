@@ -15,7 +15,10 @@
 //   left out          `suppressed: <reason>`, or the provider refused it. It never left, so a later press may send it.
 // The first three carry the email to their address, and address_key says so. The database lets one row a campaign have
 // an address (server/db/changes/2026-12-28-fix132-index.js), so two sends at the same moment can't both use it.
+// FIX-201: an address that was used stays used when the person's record, and their row with it, is removed or erased: campaign_used
+// keeps its hash, never the address, until the send is over.
 "use strict";
+const crypto = require("crypto");
 const { query, run } = require("../../db");
 const { newId } = require("../shared/newId");
 const { emailKey } = require("../../shared/numbers/onePerson");
@@ -43,14 +46,28 @@ const keyOf = r => `campaign/${r.id}/${new Date(r.send_key_at).getTime()}`;
 const askable = async campaignId => (await query(`SELECT failure_reason FROM campaign_recipients WHERE campaign_id = ? AND sent_at IS NULL AND address_key IS NOT NULL AND ${KEY_GOOD} AND send_asks < ${ASKS}`, [campaignId]))
   .some(r => mayHaveGone(String(r.failure_reason || "").trim()));
 
+const hashOf = (campaignId, key) => crypto.createHash("sha256").update(`${campaignId}\u0000${key}`).digest("hex");
+// The used addresses: the ones its rows name, and the ones only a hash is left of.
+class Used extends Set {
+  constructor(campaignId, hashes) { super(); this.campaignId = campaignId; this.hashes = new Set(hashes); }
+  has(key) { return super.has(key) || (!!this.hashes && this.hashes.size > 0 && this.hashes.has(hashOf(this.campaignId, key))); }
+}
+// Every address its rows name, kept: at the press, for what went before it.
+async function keepUsed(campaignId, orgId, done) {
+  const list = [...done.addresses].map(k => hashOf(campaignId, k));
+  if (list.length) await run("INSERT INTO campaign_used (campaign_id, address_hash, org_id) SELECT ?, x, ? FROM unnest(?::text[]) x ON CONFLICT DO NOTHING", [campaignId, orgId, list]);
+}
+
 // What this campaign's rows already say.
 async function already(campaignId) {
-  // rows: person -> a row that can be used again; said: what it says; again: address -> a row to ask for again with its own key
-  const done = { addresses: new Set(), people: new Set(), rows: new Map(), said: new Map(), again: new Map() };
+  // rows: person -> a row that can be used again; said: what it says; no: address -> when it was last refused; again: address -> a row to ask for again with its own key
+  const hashes = (await query("SELECT address_hash AS h FROM campaign_used WHERE campaign_id = ?", [campaignId])).map(r => r.h);
+  const done = { addresses: new Used(campaignId, hashes), people: new Set(), rows: new Map(), said: new Map(), no: new Map(), again: new Map() };
   for (const r of await query(`SELECT id, donor_id, email, sent_at, failure_reason, address_key, send_key_at, send_asks, ${KEY_GOOD} AS keyed FROM campaign_recipients WHERE campaign_id = ? ORDER BY created_at, id`, [campaignId])) {
     if (r.keyed && !r.sent_at && r.address_key && r.send_asks < ASKS && mayHaveGone(String(r.failure_reason || "").trim())) done.again.set(r.address_key, r);
     if (carries(r)) { if (emailKey(r.email)) done.addresses.add(emailKey(r.email)); if (r.donor_id) done.people.add(r.donor_id); }
     else if (r.donor_id && !done.rows.has(r.donor_id)) { done.rows.set(r.donor_id, r.id); done.said.set(r.donor_id, r.failure_reason); }
+    if (!carries(r) && r.send_key_at) done.no.set(emailKey(r.email), new Date(r.send_key_at).getTime());
   }
   return done;
 }
@@ -60,8 +77,9 @@ const addressesOf = aud => [...aud.sharing.entries()].map(([key, people]) => ({ 
 const left = (done, a) => (done.addresses.has(a.key) ? [] : a.people.filter(p => !done.people.has(p.id)));
 
 // The number the send answers with: how many emails this press will send.
-async function toSend(campaignId, aud) {
-  if (!aud.orgGate.send || !aud.recipients.length) return 0;
+const toSend = async (campaignId, aud) => (aud.orgGate.send && aud.recipients.length ? stillTo(campaignId, aud) : 0);
+// How many addresses are left, whether or not Donor mail is on.
+async function stillTo(campaignId, aud) {
   const done = await already(campaignId);
   return addressesOf(aud).filter(a => left(done, a).length).length;
 }
@@ -97,11 +115,14 @@ function rowsOf(campaign, orgId, done) {
   // Before the provider is asked: the row that carries the email to this address, { id, send_key_at }. Null when another send has it.
   async function claim(donor, greeted) {
     const key = emailKey(donor.email), id = done.rows.get(donor.id) || newId("cr"), who = [greeted.donorId, greeted.spouse];
+    // The row and the address's hash are one statement: an address is never used with nothing to say so.
+    const used = [campaign.id, hashOf(campaign.id, key), orgId];
+    const both = sql => `WITH got AS (${sql}), h AS (INSERT INTO campaign_used (campaign_id, address_hash, org_id) SELECT ?, ?, ? FROM got ON CONFLICT DO NOTHING) SELECT id, send_key_at FROM got`;
     const got = done.rows.has(donor.id)
-      ? await query(`UPDATE campaign_recipients SET email = ?, failure_reason = NULL, address_key = ?, greeted_donor_id = ?, greeted_spouse = ?, send_key_at = clock_timestamp(), send_asks = 1
-                      WHERE id = ? AND sent_at IS NULL AND address_key IS NULL RETURNING id, send_key_at`, [donor.email, key, ...who, id]).catch(e => { if (e.code === "23505") return []; throw e; })
-      : await query(`INSERT INTO campaign_recipients (id, org_id, campaign_id, donor_id, email, address_key, greeted_donor_id, greeted_spouse, send_key_at, send_asks)
-                     VALUES (?,?,?,?,?,?,?,?,clock_timestamp(),1) ON CONFLICT DO NOTHING RETURNING id, send_key_at`, [id, orgId, campaign.id, donor.id, donor.email, key, ...who]);
+      ? await query(both(`UPDATE campaign_recipients SET email = ?, failure_reason = NULL, address_key = ?, greeted_donor_id = ?, greeted_spouse = ?, send_key_at = clock_timestamp(), send_asks = 1
+                      WHERE id = ? AND sent_at IS NULL AND address_key IS NULL RETURNING id, send_key_at`), [donor.email, key, ...who, id, ...used]).catch(e => { if (e.code === "23505") return []; throw e; })
+      : await query(both(`INSERT INTO campaign_recipients (id, org_id, campaign_id, donor_id, email, address_key, greeted_donor_id, greeted_spouse, send_key_at, send_asks)
+                     VALUES (?,?,?,?,?,?,?,?,clock_timestamp(),1) ON CONFLICT DO NOTHING RETURNING id, send_key_at`), [id, orgId, campaign.id, donor.id, donor.email, key, ...who, ...used]);
     if (!got.length) {
       if (done.rows.has(donor.id) && !(await query("SELECT id FROM campaign_recipients WHERE id = ?", [id])).length) throw new Error("the row is gone, and the record with it");
       return null;
@@ -111,13 +132,18 @@ function rowsOf(campaign, orgId, done) {
   }
   // FIX-201: the same row, asked for once more. Null when another worker is asking, or it has been answered since.
   const askOnceMore = async r => (await query("UPDATE campaign_recipients SET send_asks = send_asks + 1 WHERE id = ? AND send_asks = ? AND sent_at IS NULL RETURNING id, send_key_at", [r.id, r.send_asks]))[0] || null;
+  // The send gate kept this row's copy, and the worker stopped before the row said so. It is a person's to let go, never asked for too.
+  const copyKept = async r => (await query("SELECT 1 FROM mail_blocked WHERE org_id = ? AND donor_id = ? AND POSITION(? IN payload::text) > 0 LIMIT 1", [orgId, r.donor_id, `/track/${r.id}/`])).length > 0;
   const went = id => run("UPDATE campaign_recipients SET sent_at = NOW(), failure_reason = NULL WHERE id = ? AND sent_at IS NULL", [id]);
   // It didn't go. The address is free again only when it surely never left and no copy is held.
-  const didNotGo = (id, why, { unsure = false } = {}) => {
+  // `asked`: the service, or the send gate, said no to it. Then it isn't asked for again until a person presses again.
+  const didNotGo = async (id, why, { unsure = false, asked = false } = {}) => {
     const reason = ((unsure ? UNSURE : "") + why).slice(0, 500);
-    return run(`UPDATE campaign_recipients SET failure_reason = ?${unsure || isHeld(reason) ? "" : ", address_key = NULL"} WHERE id = ? AND sent_at IS NULL`, [reason, id]);
+    if (unsure || isHeld(reason)) return run("UPDATE campaign_recipients SET failure_reason = ? WHERE id = ? AND sent_at IS NULL", [reason, id]);
+    const [r] = await query(`UPDATE campaign_recipients SET failure_reason = ?, address_key = NULL${asked ? "" : ", send_key_at = NULL"} WHERE id = ? AND sent_at IS NULL RETURNING email`, [reason, id]);
+    if (r) await run("DELETE FROM campaign_used WHERE campaign_id = ? AND address_hash = ?", [campaign.id, hashOf(campaign.id, emailKey(r.email))]);
   };
-  return { leaveOut, claim, askOnceMore, went, didNotGo };
+  return { leaveOut, claim, askOnceMore, copyKept, went, didNotGo };
 }
 
 // A send that is still running says so, or after 15 minutes a press of Send would take it for one that stopped.
@@ -132,4 +158,4 @@ function heartbeat(campaignId, alive = () => {}) {
   };
 }
 
-module.exports = { already, askable, keyOf, addressesOf, left, toSend, whoGetsIt, rowsOf, heartbeat, noAnswer, isHeld, mayHaveGone, UNSURE, BEAT };
+module.exports = { already, keepUsed, stillTo, askable, keyOf, addressesOf, left, toSend, whoGetsIt, rowsOf, heartbeat, noAnswer, isHeld, mayHaveGone, UNSURE, BEAT };

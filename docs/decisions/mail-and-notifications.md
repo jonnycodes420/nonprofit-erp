@@ -834,6 +834,11 @@ place on the Thread, but while the gift waits for thanks its thank-you goes on a
   in `STOPPED`, and an admin gets one task. "Slow down" (`rate_limit_exceeded`) isn't a stop: it waits and asks again.
 - **Send the rest and Don't send the rest are a person's press,** by whoever may press Send (`YES.onlyYes`). One from before this build
   kept no list: it shows as stopped after 15 minutes and never starts by itself.
+- **A second ask never leaves a held copy.** It goes only on a plain yes, Campaign emails on included. Otherwise it stays "May have
+  gone", because "Send" on a held copy carries no key (`_stewardNeverHold`).
+- **A used address outlives its person.** Each is kept as a hash beside its row (`campaign_used`, saved in the same statement), so
+  nobody else at the address is mailed when the one who had it is erased or removed. The hashes go when the email is over.
+- **Refused by the service once, it is left** until a person presses again (`campaign_sends.pressed_at`).
 - **"N people haven't had it" is `waiting()`:** one person an address, whatever their marks say today. The row, the rows it opens and
   the box's sum are that one list.
 

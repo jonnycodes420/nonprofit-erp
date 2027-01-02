@@ -1,8 +1,8 @@
 // tests/lib/fix201Checks.js · FIX-201. A CAMPAIGN SOMEBODY SENT REACHES ITS WHOLE LIST ONCE, EVEN WHEN STEWARD RESTARTS PARTWAY.
-// Run by tests/fix132-one-per-address.test.js (§7 to §11), last, because it stops this process's own queue for good: from
+// Run by tests/fix132-one-per-address.test.js (§7 to §12), last, because it stops this process's own queue for good: from
 // then on this process is the web server, and worker.js runs beside it and is stopped the way a deploy or a crash stops it.
 //
-// HOW IT GOES RED: on main nothing carries on, so §7 to §11 fail. Planted, each seen red: a new key each time an email is
+// HOW IT GOES RED: on main nothing carries on, so §7 to §11 fail. §12 is red on this build as it was before its review. Planted, each seen red: a new key each time an email is
 // asked for (§8), the audience read again in place of the kept list (§7), the job queued outside the press's own save (§10).
 "use strict";
 const path = require("path");
@@ -199,6 +199,47 @@ async function server({ ok, api, login, q, wait, mailTypesOn, MAIL, KEYS, ASKED,
       ok(`§11 ${n} people, ${n - done} still to mail: ${turns} turns, and each once`, turns >= 3 && once(o, n - done) && Number((await row(o)).recipient_count) === n && o.press.body.recipientCount === n, [turns, mine(o).length, await row(o)]);
     }
     await stop(K); K = null;
+  });
+  await part("§12 what the separate review found", async () => {
+    require("../helpers").queueAutoDrain(false);   // no worker runs between the two, so nothing here waits for one
+    const dup = o => { const t = mine(o).map(m => m.to); return t.filter((x, i) => t.indexOf(x) !== i); }, hi = h => (/Hello ([^,<]+),/.exec(String(h || "").replace(/<[^>]+>/g, " ")) || [])[1];
+    const share = (o, i, j) => q(`UPDATE donors SET email=(SELECT email FROM donors WHERE id=$2) WHERE id=$1`, [o.d(i), o.d(j)]);
+    const press = o => api("POST", `/campaigns/${o.camp}/send`, o.tok, {});
+    // off (mto): p2's email is taken and never answered, then somebody turns Campaign emails off. rmv, ers: p3 is at p0's address, and p0 has it.
+    const off = await place("mto", 5, { press: false }), rmv = await place("rmv", 6, { press: false }), ers = await place("ers", 6, { press: false });
+    for (const o of [rmv, ers]) await share(o, 3, 0);
+    let hang = true, held = 0;
+    setHook(async m => (hang && /^p2\.(mto|rmv|ers)/.test(m.to) ? () => { held++; return until(() => !hang, 90000); } : null));
+    for (const o of [off, rmv, ers]) await press(o);
+    K = await worker(); await until(() => held === 3); await stop(K, "SIGKILL"); hang = false;
+    await q(`UPDATE org_mail_types SET is_on=false WHERE org_id=$1 AND type_key='campaign'`, [off.id]);
+    await q(`DELETE FROM interactions WHERE donor_id=$1`, [rmv.d(0)]); await q(`DELETE FROM donors WHERE id=$1`, [rmv.d(0)]);
+    const gone = await api("POST", `/donors/${ers.d(0)}/erase`, ers.tok, { confirm: "ERASE", askedBy: "donor_email" });
+    ok("§12 (erased, and its row with it)", gone.status === 200 && !(await whys(ers)).has(ers.d(0)), [gone.status, gone.body]);
+    const kept = await q(`SELECT address_hash AS h FROM campaign_used WHERE campaign_id=$1`, [ers.camp]).catch(() => []);
+    ok("§12 what is kept of a used address can't be read", kept.length >= 3 && kept.every(r => /^[0-9a-f]{64}$/.test(r.h)), kept);
+    // ref: the service refuses p1, over many turns. off2: due with Donor mail off. trio: three at one address, one of them dead.
+    setHook(async m => (/^p1\.ref/.test(m.to) ? { status: 422, body: { statusCode: 422, name: "validation_error", message: "Invalid `to` field." } } : /\.ref/.test(m.to) ? () => wait(100) : null));
+    const ref = await place("ref", 24), due = await place("due", 4, { scheduled: true }), trio = await place("trio", 3, { press: false });
+    await q(`UPDATE orgs SET emails_enabled=false WHERE id=$1`, [due.id]); await require("../../routes/jobs").processScheduledCampaigns();
+    await q(`INSERT INTO households (id,org_id,name,created_by,created_by_name) VALUES ($1,$2,'H',${sys})`, ["h_" + trio.key, trio.id]);
+    for (const [i, n] of ["Kit Moss", "Lee Moss", "Old Moss"].entries()) await q(`UPDATE donors SET name=$2, email=$3, household_id=$4, deceased=$5 WHERE id=$1`, [trio.d(i), n, at(trio, "moss"), "h_" + trio.key, i === 2]);
+    const pv = (await api("POST", `/campaigns/${trio.camp}/preview`, trio.tok, {})).body; await press(trio);
+    K = await worker({ JOB_STALE_MS: "3000", CAMPAIGN_TURN_MS: "400" });
+    for (const o of [off, rmv, ers, ref, trio]) await over(o);
+    await until(async () => (await sends(due))[0].state === "stopped");
+    await stop(K); K = null; setHook(null);
+    const copies = await q(`SELECT id, donor_id FROM mail_blocked WHERE org_id=$1 AND sent_at IS NULL`, [off.id]);
+    ok("§12 Campaign emails off: the rest wait as held copies, and the one that may have gone has none", copies.length === 2 && !copies.some(c => c.donor_id === off.d(2)) && /^(unsure: |$)/.test((await whys(off)).get(off.d(2)).why || ""), copies);
+    for (const c of copies) await api("POST", `/going-out/held/${c.id}/send`, off.tok, { confirm: true });
+    ok("§12 every held copy let go: everybody once", once(off), mine(off).map(m => m.to));
+    await require("../../server/mail/sendGate").recordOrgOff({ _stewardOrgId: off.id, _stewardKind: "campaign", _stewardDonorId: off.d(2), _stewardNeverHold: true, to: at(off, "p2"), subject: "x", html: "x" });
+    ok("§12 nor when Donor mail goes off at that moment", !(await q(`SELECT 1 FROM mail_blocked WHERE org_id=$1 AND donor_id=$2`, [off.id, off.d(2)])).length);
+    for (const [o, how] of [[rmv, "removed for good"], [ers, "erased"]]) ok(`§12 the one who had it is ${how}: nobody else at the address is mailed`, !dup(o).length && mine(o).length === 5, mine(o).map(m => m.to));
+    ok("§12 and the hashes go when the email has", !(await q(`SELECT 1 FROM campaign_used WHERE campaign_id = ANY($1)`, [[off, rmv, ers, ref, trio].map(o => o.camp)]).catch(() => ["no table"])).length);
+    ok(`§12 refused once since the press: asked for once in ${(await jobs(ref)).length} turns, and everybody else has it`, (await jobs(ref)).length >= 3 && ASKED.filter(a => a.to === at(ref, "p1")).length === 1 && mine(ref).length === 23 && !dup(ref).length, [ASKED.filter(a => a.to === at(ref, "p1")).length, mine(ref).length]);
+    const d = (await said(due)).delivery; ok("§12 due with Donor mail off: it counts who it was for", d.sentence === "Stopped · sent to 0 of 4" && d.left === 4, d);
+    ok("§12 three at an address, one of them dead: the email greets who the preview did", mine(trio).length === 1 && hi(mine(trio)[0].html) === hi(pv.html || pv.body) && hi(pv.html || pv.body) === "Kit", [hi(pv.html || pv.body), mine(trio).map(m => hi(m.html))]);
   });
   setHook(null);
   for (const k of kids) if (k.exitCode === null && !k.killed) await stop(k);

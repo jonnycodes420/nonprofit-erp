@@ -328,8 +328,8 @@ async function legacyCampaignBody(body, donor, orgName, year, { text = false } =
 // mails nobody twice.
 // FIX-201: one turn of a campaign's job (server/outreach/campaignSend.js), which keeps the list and says when it is finished.
 // `stop` is asked between two people. Answers { went }, with `cut` when there is more to do, `slowDown` when the email service
-// asked for that, or `stopped`, why it can't go on. `round` is how many times somebody with no answer may have been asked again.
-async function runCampaignSend(campaign, org, aud = null, { stop = () => false, alive, round = 0 } = {}) {
+// asked for that, or `stopped`, why it can't go on. `since`: when a person pressed. An address refused since isn't asked for again. `round` is how many times somebody with no answer may have been asked again.
+async function runCampaignSend(campaign, org, aud = null, { stop = () => false, alive, round = 0, since = null } = {}) {
   const BACKEND_URL = process.env.BACKEND_URL || "https://nonprofit-erp-production.up.railway.app";
   {
     let sentCount = 0;
@@ -370,13 +370,14 @@ async function runCampaignSend(campaign, org, aud = null, { stop = () => false, 
         await beat();
         const same = address.row ? address.people.find(p => p.id === address.row.donor_id) : null;
         if (address.row && !same) continue;
+        if (!same && since && done.no.get(address.key) >= new Date(since).getTime()) continue;
         const people = same ? [same, ...address.people.filter(p => p !== same)] : OPA.left(done, address);
         if (!people.length) { await rows.leaveOut(address.people.map(donor => ({ donor, reason: "same_address" }))); continue; }
         // Asked again for each of them now: somebody may have unsubscribed since the send began.
         const able = [], out = [];
         for (const d of people) {
           const decision = await donorMailDecision("campaign", d.email, org.id, { donorId: d.id, asks });
-          if (decision.send || decision.reason === "type_off") able.push(d);   // TRUST-1: Campaign emails off, so it waits: the send gate holds it (Going out's Held)
+          if (decision.send || (decision.reason === "type_off" && !same)) able.push(d);   // TRUST-1: Campaign emails off, so it waits: the send gate holds it (Going out's Held). Never one that may have gone already
           else out.push({ donor: d, reason: decision.reason });
         }
         if (out.length) console.log(`[campaign:${campaign.id}] leaving out ${out.map(o => `${o.donor.id} (${o.reason})`).join(", ")}`);
@@ -384,7 +385,7 @@ async function runCampaignSend(campaign, org, aud = null, { stop = () => false, 
         if (!able.length) { await rows.leaveOut(out); continue; }
         // Somebody whose row can't be written (their record was removed for good since) is passed over for the next one here.
         let donor = null, claimed = null;
-        if (same) { donor = (await OPA.whoGetsIt(org.id, able, address.at, aud)).person; claimed = donor.id === same.id ? await rows.askOnceMore(address.row) : null; if (!claimed) continue; }
+        if (same) { if (await rows.copyKept(address.row)) continue; donor = (await OPA.whoGetsIt(org.id, able, address.at, aud)).person; claimed = donor.id === same.id ? await rows.askOnceMore(address.row) : null; if (!claimed) continue; }
         else for (const rest = [...able]; rest.length && !claimed; rest.shift()) {
           const who = await OPA.whoGetsIt(org.id, rest, address.at, aud);
           donor = who.person;
@@ -396,7 +397,7 @@ async function runCampaignSend(campaign, org, aud = null, { stop = () => false, 
         const recipientId = claimed.id;
         if (!same) await rows.leaveOut([...out, ...address.people.filter(p => p.id !== donor.id && !out.some(o => o.donor.id === p.id)).map(p => ({ donor: p, reason: "same_address" }))]);
 
-        let unsure = !!same, accepted = false;   // the provider was asked and hasn't said no; it has said yes
+        let unsure = !!same, accepted = false, no = false;   // the provider was asked and hasn't said no; it has said yes; it has said no
         try {   // one person's trouble is that person's row, and never stops the rest
           const pixel    = `<img src="${BACKEND_URL}/track/${recipientId}/open.gif" width="1" height="1" alt="" style="display:none">`;
           const footer   = await unsubscribeEmailFooterHtml(donor.email, org.id, "campaign");
@@ -432,7 +433,7 @@ async function runCampaignSend(campaign, org, aud = null, { stop = () => false, 
             const identity = await donorSendOpts(org.id, donor.email, "campaign");
             unsure = true;
             const ask = () => resend.emails.send({
-              _stewardKey: OPA.keyOf(claimed),
+              _stewardKey: OPA.keyOf(claimed), ...(same ? { _stewardNeverHold: true } : {}),
               // BUILD-88c C.1 — the org's own identity, resolved per recipient
               // so the From, the Reply-To and the List-Unsubscribe mailto
               // cannot disagree about which domain is in force.
@@ -452,7 +453,7 @@ async function runCampaignSend(campaign, org, aud = null, { stop = () => false, 
               if (!same) await rows.didNotGo(recipientId, sendError.message);
               return slow() ? { cut: true, slowDown: true, went: sentCount } : { stopped: full ? "quota" : "mail_off", went: sentCount };
             }
-            if (sendError) throw new Error(sendError.message);
+            if (sendError) { no = !unsure && sendError.name !== "send_gate_unreadable"; throw new Error(sendError.message); }
             accepted = true;
           }
           await rows.went(recipientId);
@@ -485,7 +486,7 @@ async function runCampaignSend(campaign, org, aud = null, { stop = () => false, 
             err.command     ? `cmd=${err.command}`             : "",
           ].filter(Boolean).join(" | ").slice(0, 500);
           console.error(`[campaign:${campaign.id}] SEND FAILED ${donor.id}: ${reason}`);
-          await rows.didNotGo(recipientId, reason, { unsure: unsure || accepted }).catch(() => {});
+          await rows.didNotGo(recipientId, reason, { unsure: unsure || accepted, asked: no }).catch(() => {});
         }
       } catch (err) {   // before anybody at this address was asked for: said on their rows, and the next address goes on
         console.error(`[campaign:${campaign.id}] an address was passed over:`, err.message);

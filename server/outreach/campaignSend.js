@@ -55,13 +55,14 @@ const SAID = ["no_email", "same_address", "type_off"];   // why somebody is left
 
 // Inside the transaction that marks the campaign `sending`. `emails`: what the person pressing said yes to.
 async function keep(campaign, aud, by, emails = null) {
-  if (emails == null) emails = await OPA.toSend(campaign.id, aud);   // a scheduled one: nobody is looking, so it is the count now
+  if (emails == null) emails = await OPA.stillTo(campaign.id, aud);   // a scheduled one: nobody is looking, so it is the count now
   const people = [...new Set([...aud.sharing.values()].flat().map(d => d.id))];
   const leftOut = aud.leftOut.filter(g => !SAID.includes(g.reason)).flatMap(g => g.people.map(d => ({ id: d.id, reason: g.reason })));
   const s = { id: newId("cs"), org_id: campaign.org_id, campaign_id: campaign.id };
   await run("UPDATE campaign_sends SET state = 'done', ended_at = NOW() WHERE campaign_id = ? AND ended_at IS NULL", [campaign.id]);
   await run(`INSERT INTO campaign_sends (id, org_id, campaign_id, people, left_out, words, emails, created_by, created_by_name) VALUES (?,?,?,?::jsonb,?::jsonb,?::jsonb,?,?,?)`,
     [s.id, s.org_id, s.campaign_id, JSON.stringify(people), JSON.stringify(leftOut), JSON.stringify(wordsOf(campaign)), emails + await hadIt(campaign.id), by.id, by.name || null]);
+  await OPA.keepUsed(campaign.id, campaign.org_id, await OPA.already(campaign.id));
   await queue(s);
   return s;
 }
@@ -78,6 +79,8 @@ async function audienceNow(s, campaign) {
   const listed = new Set(all.map(d => d.id)), out = json(s.left_out).filter(l => !listed.has(l.id));
   const byId = new Map((await peopleById(query, s.org_id, "d.*", out.map(l => l.id))).filter(d => !d.erased_at).map(d => [d.id, d]));
   aud.leftOut.push(...out.filter(l => byId.has(l.id)).map(l => ({ reason: l.reason, people: [byId.get(l.id)], atThePress: true })));
+  // Who was at the address at the press still counts there, so the email greets the names the preview did (whoIsGreeted.js).
+  for (const d of byId.values()) { const k = emailKey(d.email); if (k && !d.deleted_at && aud.at.has(k)) aud.at.set(k, [...aud.at.get(k), d]); }
   const trash = all.filter(d => d.deleted_at);
   if (trash.length) aud.leftOut.push({ reason: "in_trash", people: trash });
   return aud;
@@ -141,7 +144,7 @@ JQ.handle(NAME, async ({ orgId, sendId }) => {
   const { org } = await orgRow(query, orgId), why = await whyNot(s, org);
   if (why) return haltFor(s, c, why);
   const campaign = { ...c, ...json(s.words) }, aud = await audienceNow(s, campaign), until = Date.now() + TURN_MS();   // the clock starts once the list is read
-  const r = await S.runCampaignSend(campaign, org, aud, { round: s.asked_again, alive: () => moved(s), stop: () => GATE.isDraining() || Date.now() > until });
+  const r = await S.runCampaignSend(campaign, org, aud, { round: s.asked_again, since: s.pressed_at, alive: () => moved(s), stop: () => GATE.isDraining() || Date.now() > until });
   if (r.stopped) return haltFor(s, c, r.stopped);
   if (r.went) await moved(s);
   if (r.cut) return queue(s, r.slowDown ? SLOW_DOWN_MS : 0);
@@ -161,6 +164,7 @@ async function finishHere(s, c, by = null) {
   const [got] = await query("UPDATE campaigns SET status = ?, sent_at = NOW(), recipient_count = ?, updated_at = NOW() WHERE id = ? AND status = 'sending' RETURNING id", [t.m > 0 && t.n === 0 ? "failed" : "sent", t.n, c.id]);
   if (!got) return false;
   if (s) await run("UPDATE campaign_sends SET state = 'done', ended_at = NOW(), ended_by = ?, ended_by_name = ? WHERE id = ?", [by && by.id, by && by.name, s.id]);
+  if (t.n > 0 || !t.m) await run("DELETE FROM campaign_used WHERE campaign_id = ?", [c.id]);   // one that reached nobody can be pressed again
   await closeTask(s, c, by ? "the rest of the email was ended." : "the rest of the email was sent.");
   return true;
 }
@@ -223,7 +227,7 @@ async function goOn(st, by, count) {
       if (got.length) await run("UPDATE campaign_sends SET task_id = ? WHERE id = ?", [(await openTasks(st.c.org_id, st.c.name))[0] || null, (await keep(st.c, st.aud, by, count)).id]);
       return got.length > 0;
     }
-    const got = await query("UPDATE campaign_sends SET state = 'going', stopped_at = NULL, stopped_why = NULL, asked_again = 0, moved_at = NOW() WHERE id = ? AND state = 'stopped' AND ended_at IS NULL RETURNING id", [st.s.id]);
+    const got = await query("UPDATE campaign_sends SET state = 'going', stopped_at = NULL, stopped_why = NULL, asked_again = 0, moved_at = NOW(), pressed_at = clock_timestamp() WHERE id = ? AND state = 'stopped' AND ended_at IS NULL RETURNING id", [st.s.id]);
     if (got.length) await queue(st.s);
     return got.length > 0;
   });

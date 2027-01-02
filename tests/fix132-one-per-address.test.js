@@ -10,7 +10,7 @@
 //   §4 who the email greets, in the send, the preview, the held copy and the "as sent" page
 //   §5 the true reason somebody was left out, and every reason the send can write has its own words
 //   §6 a journey writes to an inbox once a week, and Going out lists one
-//   §7 to §11 FIX-201: a send that a deploy or a crash cuts off is finished, once each (tests/lib/fix201Checks.js)
+//   §7 to §12 FIX-201: a send that a deploy or a crash cuts off is finished, once each (tests/lib/fix201Checks.js)
 //
 // HOW IT GOES RED: on main the send walks everybody, so §1 mails people twice and §2 sends three where the button
 // said two. Planted: the send walking everybody again while the count stays right (§2, §3).
@@ -24,7 +24,7 @@ const SINK = Number(process.env.SINK_PORT || 5617);
 process.env.PORT = String(PORT);
 process.env.BASE = `http://localhost:${PORT}`;
 process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
-// FIX-201: a database of its own. §7 to §11 stop and start the only worker there is, and the battery's shared server works the
+// FIX-201: a database of its own. §7 to §12 stop and start the only worker there is, and the battery's shared server works the
 // queue of the shared one.
 const ADMIN_URL = process.env.DATABASE_URL, DB = `steward_f132_${require("crypto").randomBytes(4).toString("hex")}`;
 process.env.DATABASE_URL = ADMIN_URL.replace(/\/[^/?]+(\?|$)/, `/${DB}$1`);
@@ -368,7 +368,7 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   ok("§6 and Going out agrees afterwards", !((((later.body.next || {}).groups || []).find(g => g.typeKey === "journey_steps") || { people: [] }).people.length), later.body.next && later.body.next.groups);
 
   await q(`DELETE FROM org_mail_types WHERE org_id=$1`, [ORG]);
-  // ── §7 to §11 a send that was cut off (FIX-201). Last: it stops this process's own queue.
+  // ── §7 to §12 a send that was cut off (FIX-201). Last: it stops this process's own queue.
   await require("./lib/fix201Checks").server({ ok, api, login, q, wait, mailTypesOn, MAIL, KEYS, ASKED, setHook: fn => { onMail = fn; }, NEWS, run, sys, PW });
   sink.close();
   await closeDb();
