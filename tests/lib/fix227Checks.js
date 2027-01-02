@@ -281,6 +281,17 @@ async function fix227Checks({ ok, api, q, freshOrg, TODAY }) {
     holds(w, { Garden: 6000 }); await agrees(w, "a connected company's gift, refunded, then given its fund");
     ok("§8 (the answer was taken)", r.status === 200, r.body);
   }
+  // ── an imported gift that isn't on the books yet, its refund already there ──
+  for (const [label, body, kept, last] of [["another fund", w => ({ fund_id: w.f.Garden, fundLines: null }), { Garden: 6000 }], ["two funds", w => ({ fundLines: parts(w, SIX4) }), { Meals: 3600, Music: 2400 }], ["no fund", () => ({ fund_id: null, fundLines: null }), {}, true]]) {
+    const w = await world({ Meals: 10000 }, { split: false });
+    await q("DELETE FROM fin_transactions WHERE gift_id=$1", [w.g]);
+    await refund(w, 4000); const e = await edit(w, body(w));
+    const p = (await get("/finance/ledger-post")).groups || [], post = await api("POST", "/finance/ledger-post", tok, { groups: p.map(x => ({ key: x.key, rows: x.rows, cents: x.cents })) });
+    const at = await q("SELECT t.fund_id, t.amount FROM fin_transactions t JOIN gifts g ON g.id=t.gift_id WHERE g.id=$1 OR g.refund_of=$1 ORDER BY t.amount", [w.g]);
+    ok(`§8 a waiting gift, refunded, moved to ${label}, then posted: both are on the books, on one fund`, e.status === 200 && post.status < 300 && at.length === 2 && at[0].fund_id === at[1].fund_id, [e.status, post.status, post.body, at]);
+    holds(w, kept); if (last) { ok("§8 …the organization's default fund", at[0] && at[0].fund_id === general, at); await q("DELETE FROM gifts WHERE refund_of=$1", [w.g]); await q("DELETE FROM fin_transactions WHERE gift_id NOT IN (SELECT id FROM gifts) AND org_id=$1", [ORG]); await api("DELETE", `/gifts/${w.g}`, tok); }
+    else await agrees(w, `a waiting gift, refunded, moved to ${label}, then posted`);
+  }
   // ── last year's gift, refunded this year ──
   {
     const w = await world(SIX4), last = `${YEAR - 1}-12-20`;

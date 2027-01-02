@@ -41,14 +41,14 @@ async function transactionLines(query, orgId, { year, fund, account, donor } = {
             a.code AS account_code, a.name AS account_name, a.type AS account_type,
             f.name AS fund_name, f.restricted AS fund_restricted,
             ft.amount AS row_amount,
-            CASE WHEN ft.gift_id IS NULL THEN 1 ELSE GREATEST(1, (SELECT COUNT(*) FROM gift_fund_lines gl WHERE gl.gift_id = COALESCE(g.refund_of, ft.gift_id) AND gl.org_id = ft.org_id))::int END AS split_lines
+            CASE WHEN ft.gift_id IS NULL THEN 1 ELSE GREATEST(1, (SELECT COUNT(*) FROM gift_fund_lines gl WHERE gl.gift_id = COALESCE(g.refund_of, ft.gift_id) AND gl.org_id IS NOT DISTINCT FROM ft.org_id))::int END AS split_lines
        FROM ${LEDGER_FUND_ROWS("?")} l
        JOIN fin_transactions ft ON ft.id = l.id AND ft.org_id = l.org_id
        LEFT JOIN accounts a ON a.id = ft.account_id
        LEFT JOIN donors ed ON ed.id = ft.donor_id AND ed.org_id = ft.org_id   -- SAFE-8: an erased person's line is an anonymous gift
        LEFT JOIN gifts g ON g.id = ft.gift_id AND g.org_id = ft.org_id
        LEFT JOIN ${GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id AND (gf.fund_id IS NOT DISTINCT FROM l.fund_id
-            OR NOT EXISTS (SELECT 1 FROM gift_fund_lines gl2 WHERE gl2.gift_id = ${HOLDS("g")} AND gl2.org_id = g.org_id))
+            OR NOT EXISTS (SELECT 1 FROM gift_fund_lines gl2 WHERE gl2.gift_id = ${HOLDS("g")} AND gl2.org_id IS NOT DISTINCT FROM g.org_id))
        LEFT JOIN fin_funds f ON f.id = (CASE WHEN g.id IS NOT NULL THEN gf.fund_id ELSE l.fund_id END)
        LEFT JOIN fin_funds bf ON bf.id = l.fund_id
       WHERE ft.org_id = l.org_id${where}

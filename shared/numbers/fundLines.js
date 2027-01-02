@@ -101,7 +101,7 @@ const GIFT_FUND_ROWS = (g) => `LATERAL (
            CASE WHEN own_line.gift_id IS NULL THEN own_gift.fund_id ELSE own_line.fund_id END AS fund_id,
            CASE WHEN own_line.gift_id IS NULL THEN own_gift.amount ELSE ${PART("own_gift", "own_line", CENTS_OF("own_gift"))} END AS amount
       FROM gifts own_gift
-      LEFT JOIN gift_fund_lines own_line ON own_line.gift_id = ${HOLDS("own_gift")} AND own_line.org_id = own_gift.org_id
+      LEFT JOIN gift_fund_lines own_line ON own_line.gift_id = ${HOLDS("own_gift")} AND own_line.org_id IS NOT DISTINCT FROM own_gift.org_id
      WHERE own_gift.id = ${g}.id
   )`;
 
@@ -109,13 +109,14 @@ const GIFT_FUND_ROWS = (g) => `LATERAL (
 // sum it (Gifts by fund). Kept beside the shared form on purpose (FIX-228): timed on 35,000 gifts in a year, this is
 // 125 ms and the shared form 189, because this one doesn't read the gift again. Use the alias `fl` and read FUND_OF and
 // AMOUNT_OF in place of gf.fund_id and gf.amount.
-const FUND_LINE_JOIN = (g) => `LEFT JOIN gift_fund_lines fl ON fl.gift_id = ${HOLDS(g)} AND fl.org_id = ${g}.org_id`;
+const FUND_LINE_JOIN = (g) => `LEFT JOIN gift_fund_lines fl ON fl.gift_id = ${HOLDS(g)} AND fl.org_id IS NOT DISTINCT FROM ${g}.org_id`;
 const FUND_OF = (g) => `(CASE WHEN fl.gift_id IS NULL THEN ${g}.fund_id ELSE fl.fund_id END)`;
 const AMOUNT_OF = (g) => `(CASE WHEN fl.gift_id IS NULL THEN ${g}.amount ELSE ${PART(g, "fl", CENTS_OF(g))} END)`;
 
 // fin_transactions with a split gift's row, and the row of a refund of it, cut by the gift's lines. Same columns as
 // fin_transactions (`id` stays the row's own id, so a cut row is still that row), `fund_id` and `amount` replaced.
-// `$ORG` is the caller's org param, asked twice.
+// `$ORG` is the caller's org param, asked twice. The lines are held to the row's own organization, never to the param and never with a
+// plain =, for the reason PART gives: right after 6,000 gifts were split, Finance's fund cards were refused after 10 s.
 const LEDGER_FUND_ROWS = (orgParam = "?") => `(
     SELECT ft.id, ft.org_id, ft.date, ft.type, ft.description, ft.vendor_donor, ft.account_id,
            ft.grant_id, ft.gift_id, ft.donor_id, ft.source,
@@ -123,8 +124,8 @@ const LEDGER_FUND_ROWS = (orgParam = "?") => `(
            CASE WHEN ll.gift_id IS NULL THEN ft.amount ELSE ${PART("lg", "ll", CENTS_OF("ft"))} END AS amount
       FROM fin_transactions ft
       LEFT JOIN gifts lg ON lg.id = ft.gift_id AND lg.org_id = ft.org_id
-      LEFT JOIN gift_fund_lines ll ON ll.gift_id = ${HOLDS("lg")} AND ll.org_id = ${orgParam}
-     WHERE ft.org_id = ${orgParam} AND ${LEDGER_LIVE("ft")}
+      LEFT JOIN gift_fund_lines ll ON ll.gift_id = ${HOLDS("lg")} AND ll.org_id IS NOT DISTINCT FROM ft.org_id
+     WHERE ${orgParam}::text IS NOT NULL AND ft.org_id = ${orgParam} AND ${LEDGER_LIVE("ft")}
   )`;
 
 // The cents of the fund rows above, summed (alias of GIFT_FUND_ROWS's table).

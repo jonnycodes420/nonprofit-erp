@@ -41,15 +41,20 @@ const BOOKS = `SELECT id, gift_id, fund_id FROM ${LEDGER} WHERE org_id = ? AND g
 // FIX-227 · A REFUND SITS WHERE ITS GIFT SITS. A gift's refunds are rows of their own, with a fund of their own, and a gift moved to another
 // fund left them behind. Called where a gift's fund or split changes, in the same transaction, and never by an ordinary save: a refund
 // recorded long ago doesn't move because somebody changed a note. Its books line goes to the fund of the gift's books line, which for a
-// gift with no fund is the organization's default. Which parts a refund of a split gift has is not stored (shared/numbers/fundLines.js).
+// gift with no fund is the organization's default. An imported gift may not be on the books yet, and "Post to the books" will put it on its
+// own fund, or on the default when it has none: its refund's line, already there, goes to that same fund now. Which parts a refund of a split gift has is not stored (shared/numbers/fundLines.js).
 async function refundsFollow(query, run, orgId, giftIds) {
   const ids = [...new Set(giftIds)];
   if (!ids.length) return;
   await run(`UPDATE gifts r SET fund_id = g.fund_id FROM gifts g
               WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND g.id = r.refund_of AND g.org_id = r.org_id AND r.fund_id IS DISTINCT FROM g.fund_id`, [orgId, ids]);
-  await run(`UPDATE ${LEDGER} t SET fund_id = own.fund_id FROM gifts r
-               JOIN (SELECT DISTINCT ON (gift_id) gift_id, fund_id FROM ${LEDGER} WHERE org_id = ? AND gift_id = ANY(?::text[]) ORDER BY gift_id, id) own ON own.gift_id = r.refund_of
-              WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND t.gift_id = r.id AND t.org_id = r.org_id AND t.fund_id IS DISTINCT FROM own.fund_id`, [orgId, ids, orgId, ids]);
+  const waits = await query(`SELECT 1 FROM gifts r JOIN ${LEDGER} t ON t.gift_id = r.id AND t.org_id = r.org_id
+                              WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND r.fund_id IS NULL LIMIT 1`, [orgId, ids]);
+  const general = waits.length ? await require("../../shared/numbers/defaultFund").defaultFundId(query, orgId) : null;
+  const TO = "CASE WHEN own.gift_id IS NULL THEN COALESCE(r.fund_id, ?, t.fund_id) ELSE own.fund_id END";
+  await run(`UPDATE ${LEDGER} t SET fund_id = ${TO} FROM gifts r
+               LEFT JOIN (SELECT DISTINCT ON (gift_id) gift_id, fund_id FROM ${LEDGER} WHERE org_id = ? AND gift_id = ANY(?::text[]) ORDER BY gift_id, id) own ON own.gift_id = r.refund_of
+              WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND t.gift_id = r.id AND t.org_id = r.org_id AND t.fund_id IS DISTINCT FROM ${TO}`, [general, orgId, ids, orgId, ids, general]);
 }
 const refundIds = async (query, orgId, giftIds) => (await query("SELECT id FROM gifts WHERE org_id = ? AND refund_of = ANY(?::text[])", [orgId, giftIds])).map(r => r.id);
 

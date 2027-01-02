@@ -61,7 +61,7 @@ function bridgeRows(kind, orgId, { from = null, to = null, defaultId = null } = 
     SELECT COALESCE(gl.fund_id, rl.fund_id) AS fund_id, g.id AS gift_id, COALESCE(rl.cents, 0) - COALESCE(gl.cents, 0) AS cents,
            CASE WHEN gl.gift_id IS NOT NULL AND rl.gift_id IS NOT NULL THEN 'amount'
                 WHEN gl.gift_id IS NOT NULL AND NOT ${POSTED("g")} THEN 'waiting'
-                WHEN rl.gift_id IS NOT NULL AND COALESCE(g.fund_id, '') = '' AND NOT EXISTS (SELECT 1 FROM gift_fund_lines l WHERE l.gift_id = ${HOLDS("g")} AND l.org_id = g.org_id) THEN 'no_fund'
+                WHEN rl.gift_id IS NOT NULL AND COALESCE(g.fund_id, '') = '' AND NOT EXISTS (SELECT 1 FROM gift_fund_lines l WHERE l.gift_id = ${HOLDS("g")} AND l.org_id IS NOT DISTINCT FROM g.org_id) THEN 'no_fund'
                 WHEN rl.gift_id IS NOT NULL AND (${DAY("g.date")} < ? OR ${DAY("g.date")} > ?) THEN 'other_day'
                 WHEN gl.gift_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM al WHERE al.gift_id = g.id) THEN 'other_day'
                 ELSE 'other_fund' END AS why
