@@ -64,6 +64,6 @@ export {
 export { linkWorkbookGifts } from "./importShape/workbookPeople.js";
 export {
   IMPORT_PROMISE_FIELDS, importPromisedRefusalsByReason, buildImportPromise, importReceiptValue,
-  buildWorkbookSubmission, isPledgePaymentType,
+  buildWorkbookSubmission, pledgesToSend, isPledgePaymentType,
 } from "./importShape/workbookSubmission.js";
 export { extractWorkbookRecurring, matchWorkbookRecurring, recurringMatched } from "./importShape/workbookRecurring.js";

@@ -188,4 +188,17 @@ const writePledge = async (item, opts) => (await writePledges([item], opts))[0];
 // FIX-190: a reminder a person sent was confirmed, so the line saying the last one wasn't has done its job.
 const reminderConfirmed = (run, id, orgId) => run("UPDATE pledges SET reminder_error=NULLIF(split_part(reminder_error, ' | ', 2), '') WHERE id=? AND org_id=? AND reminder_error LIKE 'unsure:%'", [id, orgId]);
 
-module.exports = { reminderConfirmed, writePledge, writePledges, planInstallments, applyPayments };
+// The key that says a pledge in a file is already here: its own ID, otherwise the name as the file spells it, the amount and the day.
+// FIX-194: a workbook sends the name of the person it found, and the row's own spelling beside it (rowName). The key stays the
+// one from the row, so a pledge saved before that build is still known. Two people's rows can read the same there (only an ID,
+// or a shared name), so when somebody else's pledge holds that key, this one's key is its person's.
+async function importKey(orgId, donorId, p) {
+  const key = who => `import:pledge:${p.externalId || `${who}:${p.amount}:${p.date || ""}`}`.slice(0, 200);
+  if (p.externalId || p.rowName === undefined) return key(p.donorName);
+  const row = key(p.rowName), theirs = key(donorId);
+  const here = await query("SELECT idempotency_key AS key, donor_id FROM pledges WHERE org_id=? AND idempotency_key = ANY(?)", [orgId, [row, theirs]]);
+  const mine = here.find(h => h.donor_id === donorId);
+  return mine ? mine.key : here.some(h => h.key === row) ? theirs : row;
+}
+
+module.exports = { importKey, reminderConfirmed, writePledge, writePledges, planInstallments, applyPayments };

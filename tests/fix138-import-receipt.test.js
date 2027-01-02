@@ -71,7 +71,7 @@ async function imp(o, sheets, { opts, lose } = {}) {
     const donors = sub.donors.map(({ _line, _freqMonthlyClaim, _staleChargeClaim, staleFrequency, address1, ...d }) => d);
     c = await api("POST", "/donors/import-combined", o.tok, { donors, gifts: lose ? sub.gifts.slice(lose) : sub.gifts, emailMarks: sub.emailMarks, identityResolved: true, importId: runId });
     sem = await api("POST", "/donors/import-semantics", o.tok, { importId: runId, fileStats: sub.fileStats,
-      pledges: sub.pledges.pledges.map(p => ({ donorExternalId: p.donorExternalId, donorName: p.donorName, donorEmail: p.donorEmail, amount: p.amount, date: p.date, dueDate: p.dueDate, dueStated: p.dueStated, pledgedOn: p.pledgedOn, externalId: p.externalId, status: p.status })),
+      pledges: S.pledgesToSend(sub),
       merges: sub.merges.map(m => ({ surviving: m.surviving, survivingEmail: m.survivingEmail || "", folded: m.folded })) });
   }
   if (c.status !== 200 || (sem && sem.status !== 200)) throw new Error(`import answered ${c.status} ${sem && sem.status}: ${JSON.stringify(c.body).slice(0, 300)}`);

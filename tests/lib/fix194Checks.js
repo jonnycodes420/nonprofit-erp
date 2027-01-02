@@ -78,6 +78,15 @@ async function checks({ org, add, build, imp, undo, GR, W }) {
   await file("a pledge that spells a name another way, or that says only a name somebody here has too, is saved on the person the screen found", { People: P(["Robert Lane", "lane@example.com", ""], ["Dmitri Vance", "lane@example.com", ""]), Gifts: G(g(["Bob Lane", "lane@example.com"], 5)), Pledges: PL(["Bob Lane", "lane@example.com", "2025-09-01", 900, "Open"]) }, ["Dmitri Vance|0", "Robert Lane|5|1"]);
   o = await org(); await add(o, "Marta Quill", "m@example.com");
   await file("...the second of those", { People: P(["Marta Quill", "marta2@example.com", ""]), Gifts: G(g(["Marta Quill", ""], 5)), Pledges: PL(["Marta Quill", "", "2025-09-01", 900, "Open"]) }, ["Marta Quill|0", "Marta Quill|5|1"], { o });
+  // The key that says a pledge is already here stays the one older versions saved: from the row's own words. Somebody else's pledge holding it doesn't hide this one.
+  const PID = (...rows) => [["Donor ID", "Donor Name", "Email", "Pledge Date", "Pledge Amount", "Status"], ...rows.map(x => [...x.slice(0, 2), "", "2025-09-01", x[2], "Open"])];
+  const known = { People: ID(["D1", ...ADA], ["D2", "Robert Lane", "lane@example.com", ""]), Gifts: GI(["D1", ...g(ADA, 1)]), Pledges: PID(["D2", "Bob Lane", 900], ["D1", "", 70], ["D2", "", 70]) }, once = ["Ada Seven|1|1||D1", "Robert Lane|0|2||D2"];
+  o = await org(); await file("two people's pledges given by ID alone, the same amount and day, are both saved", known, once, { o });
+  const keys = async () => (await q("SELECT p.idempotency_key AS k, d.name FROM pledges p JOIN donors d ON d.id = p.donor_id WHERE p.org_id=$1 ORDER BY p.amount DESC, d.name", [o.id])).map(x => `${x.name} ${x.k}`), saved = await keys();
+  ok("§9 ...each under the key older versions used, where it's free", saved[0] === "Robert Lane import:pledge:Bob Lane:900:2025-09-01" && saved[1] === "Ada Seven import:pledge::70:2025-09-01" && saved.length === 3, saved);
+  ({ r } = await file("...so the same file again adds no pledge", known, once, { o }));
+  await q("DELETE FROM pledges WHERE org_id=$1 AND idempotency_key='import:pledge::70:2025-09-01'", [o.id]);
+  await file("...and once Ada's is gone, hers comes back and nobody else's doubles", known, once, { o });
   await file("a gift with only a name two people on People share is listed, never given to the first", { People: P(["John Smith", "j1@example.com", ""], ["John Smith", "j2@example.com", ""]), Gifts: G(g(["John Smith", ""], 20), g(["John Smith", "j2@example.com"], 5)) }, ["John Smith|0", "John Smith|5"], { refusals: "Gifts 2 no_donor_match 20" });
 
   const second = build({ Individuals: P(ADA, BEN), Organizations: P(["Harbor Bank", "giving@example.com", ""], ["Tide Foundation", "t@example.com", ""]), Gifts: G(g(ADA, 10)) }), ask = WP.secondSheets(second.roled);

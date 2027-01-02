@@ -73,6 +73,10 @@ export function importReceiptValue(field, sub, written) {
 //             mappingOverrides: {sheetName: {header: stdKeyOr""}},
 //             customAssignments: {sheetName: {header: {entity, key}}},   // decided in the mapper
 //             includeDecoy: false }
+// The pledges as the screen sends them to be saved, and as the checks do, so neither can leave a field out the other has.
+export const pledgesToSend = sub => sub.pledges.pledges.map(p => ({ donorExternalId: p.donorExternalId, donorName: p.donorName, donorEmail: p.donorEmail, rowName: p.rowName, amount: p.amount,
+  date: p.date, dueDate: p.dueDate, dueStated: p.dueStated, pledgedOn: p.pledgedOn, externalId: p.externalId, status: p.status }));
+
 export function buildWorkbookSubmission(roled = [], opts = {}) {
   const legend = opts.legend !== undefined ? opts.legend : extractWorkbookLegend(roled);
   const donorsSheet = roled.find(s => s.role === "donors") || null;
@@ -221,10 +225,11 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
       refusals: [...pledges.refusals, ...skippedPledges.map(o => ({ sheet: o.sheet, line: o.line, reason: "pledger_skipped_by_choice", detail: o.name || o.email || `ID ${o.donorId}` })),
         ...linked.lostPledges.map(o => ({ sheet: o.sheet, line: o.line, reason: "no_donor_match", detail: o.reason }))] };
   }
-  // the server finds a pledge's person by these, so it's sent as the person it was found to be, not as its row spells them
+  // the server finds a pledge's person by these, so it's sent as the person it was found to be, not as its row spells them.
+  // rowName is that spelling: the server knows a pledge it already has by it (server/pledges/pledgeWrite.js importKey)
   for (const p of pledges.pledges) {
     const d = linked.pledgers && linked.pledgers.get(p); delete p._line;
-    if (d) Object.assign(p, { donorName: d.name, donorEmail: d.email || "", donorExternalId: d.externalDonorId || p.donorExternalId });
+    if (d) Object.assign(p, { rowName: p.donorName, donorName: d.name, donorEmail: d.email || "", donorExternalId: d.externalDonorId || p.donorExternalId });
   }
   pledges.refusals.sort((a, b) => (a.line || 0) - (b.line || 0));
 

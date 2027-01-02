@@ -14,7 +14,7 @@ import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { rethrowProgrammerError, errorMessage } from "../lib/domainError";
 import { T, Spin } from "./shared";
 import {
-  buildWorkbookSubmission, buildStandardMapping, buildWorkbookSignals, extractWorkbookLegend,
+  buildWorkbookSubmission, pledgesToSend, buildStandardMapping, buildWorkbookSignals, extractWorkbookLegend,
   STANDARD_DONOR_FIELDS, STANDARD_GIFT_FIELDS, inferDateConventionCells, recurringMatched,
 } from "../../../shared/importShape";
 import { detectExclusionColumn, proposeCustomField, proposalEvidenceText } from "../../../shared/customFieldShape";
@@ -406,7 +406,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         // FIX-237: the pledges and folds go with the file, so they are kept with it if this screen never gets to ask for them
         const semantics = {
           // IMPORT-13: the name and email ride too, so a Pledges sheet keyed by name finds its person
-          pledges: submission.pledges.pledges.map(p => ({ donorExternalId: p.donorExternalId, donorName: p.donorName, donorEmail: p.donorEmail, amount: p.amount, date: p.date, dueDate: p.dueDate, dueStated: p.dueStated, pledgedOn: p.pledgedOn, externalId: p.externalId, status: p.status })),
+          pledges: pledgesToSend(submission),
           // BUILD-83 FIX — send the fold in the shape the persist path stores:
           // surviving + an ARRAY of folded identities with their source ids and
           // gift ids, so every fold gets an undo record. (The old flat string
