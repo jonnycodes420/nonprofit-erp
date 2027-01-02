@@ -6,39 +6,48 @@
 // (Choir into Garden, Garden into Meals: Meals). A fund that was put away and never merged is left alone, since there is no other to
 // guess, and an id that isn't the organization's comes back as it was, for the caller to refuse as it always has.
 //
-//   awayMap(query, orgId)            Map: a merged fund's id -> the id of the fund kept
-//   keptFund(query, orgId, id)       one id
+// A CAMPAIGN is the same thing (server/outreach/campaignMerge.js), and an id is long and random, so one map holds both: a page is read
+// on its kept fund and its kept campaign at once, with one question.
+//
+//   awayMap(query, orgId)            Map: a merged fund's or campaign's id -> the id of the one kept. `.funds`: the funds alone
+//   keptFund(query, orgId, id)       one id. keptCampaign is the same
 //   ownFund(query, orgId, id)        the same, or null when the id isn't this organization's: one question, for a door a person waits at
 //   keptIds(away, ids)               a list, each fund once, in its order
 //   keptLines(away, lines)           a split: [{ fundId, amount }], parts of one fund now joined
 //   remap(away, doc)                 { doc, changes }: a page's settings, a card, a saved filter. Every place in it that names a merged fund
 //   unmap(doc, changes)              { doc, back, left }: put back, where it still says what the merge wrote
-//   rowOnKept(query, orgId, row)     a giving page or donor portal row, with its fund, form, drafts and cards on the kept funds
-//   holdFor(query, orgId)            inside a transaction: no fund is merged until it ends
-//   giftOnKept(query, o)             what recordGift was asked to save, with its fund and its parts on the kept funds
-//   savedGift(query, orgId, giftId, funds)  { gift, followed }: recordGift's read of the gift it just saved, settle() in the same question
-//   settle(orgId, giftId, funds)     after a gift is saved by itself: if one of its funds was merged at that same moment, it follows
+//   rowOnKept(query, orgId, row)     a giving page or donor portal row, with its fund, campaign, form, drafts and cards on the kept ones
+//   holdFor(query, orgId)            inside a transaction: no fund and no campaign is merged until it ends
+//   giftOnKept(query, o)             what recordGift was asked to save, with its fund, its parts and its campaign on the kept ones
+//   savedGift(query, orgId, giftId, funds, campaignId)  { gift, followed }: recordGift's read of the gift it just saved, settle() in the same question
+//   settle(orgId, giftId, funds, campaignId)  after a gift is saved by itself: if one of these was merged at that same moment, it follows
+//   rowSettles(orgId, table, id, c)  the same for a plan, a pledge or another row that names a campaign
 //
 // JSON is walked by value: a fund's id is long and random, so a string equal to it is the fund. A block is found again by its own
 // `id`, never its position, so a card she moved since is still found. A list that names funds is one place: both its order and
 // the double it loses come back together. A text that is itself JSON (a group's report rule is saved so) is read, and is one place too.
 "use strict";
 const DB = require("../db/query");
+const { CAMPAIGN } = require("../shared/followMerges");   // the campaigns and their merges, by the one name Core has for them
 const { noMergeNow, joinParts, refundsFollow } = require("./splitFunds");
 const { cents } = require("../../shared/numbers/fundLines");
 
 const holdFor = (query, orgId) => noMergeNow(query, orgId);
 
 async function awayMap(query, orgId) {
-  const rows = await query(`SELECT f.id AS was, m.keeper_id AS now FROM fund_merges m
+  const rows = await query(`SELECT f.id AS was, m.keeper_id AS now, TRUE AS fund, m.created_at AS at FROM fund_merges m
       JOIN fin_funds f ON f.org_id = m.org_id AND f.retired_at IS NOT NULL AND m.merged_ids @> to_jsonb(f.id)
-     WHERE m.org_id = ? AND m.undone_at IS NULL ORDER BY m.created_at`, [orgId]);
-  const next = new Map(rows.map(r => [r.was, r.now])), out = new Map();
+     WHERE m.org_id = ? AND m.undone_at IS NULL
+    UNION ALL SELECT c.id, m.keep_id, FALSE, m.created_at FROM ${CAMPAIGN.merges} m
+      JOIN ${CAMPAIGN.things} c ON c.org_id = m.org_id AND c.retired_at IS NOT NULL AND m.merged_ids @> to_jsonb(c.id)
+     WHERE m.org_id = ? AND m.undone_at IS NULL ORDER BY at`, [orgId, orgId]);
+  const next = new Map(rows.map(r => [r.was, r.now])), out = new Map(), funds = new Set(rows.filter(r => r.fund).map(r => r.was));
   for (const was of next.keys()) {
     const seen = new Set(); let at = was;
     while (next.has(at) && !seen.has(at)) { seen.add(at); at = next.get(at); }
     if (at !== was) out.set(was, at);
   }
+  out.funds = new Map([...out].filter(([was]) => funds.has(was)));
   return out;
 }
 const keptFund = async (query, orgId, id) => (id ? (await awayMap(query, orgId)).get(id) || id : id);
@@ -64,10 +73,16 @@ function keptLines(away, lines) {
 async function giftOnKept(query, o) {
   if (DB.inAmbientTransaction()) await holdFor(query, o.orgId);
   const ids = [o.fundId, ...(o.fundLines || []).map(l => l.fundId)].filter(Boolean);
-  if (!ids.length) return o;
-  const own = await query("SELECT id, retired_at FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[])", [o.orgId, ids]);
+  if (!ids.length && !o.campaignId) return o;
+  const own = await query(`SELECT id, retired_at FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[])
+    UNION ALL SELECT id, retired_at FROM ${CAMPAIGN.things} WHERE org_id = ? AND id = ?`, [o.orgId, ids, o.orgId, o.campaignId || null]);
   if (!own.some(f => f.retired_at)) return { ...o, fundOwned: own.some(f => f.id === o.fundId) };   // recordGift needn't ask again whose fund it is
   const away = await awayMap(query, o.orgId);
+  if (away.has(o.campaignId)) {   // and it says the kept one's name, as every gift the merge moved does
+    const [c] = await query(`SELECT id, name FROM ${CAMPAIGN.things} WHERE id = ? AND org_id = ?`, [away.get(o.campaignId), o.orgId]);
+    if (c) o = { ...o, campaignId: c.id, campaign: c.name };
+  }
+  if (!ids.length) return o;
   if (!o.fundLines) return { ...o, fundId: away.get(o.fundId) || o.fundId };
   const parts = keptLines(away, o.fundLines).sort((a, b) => b.cents - a.cents || a.fundId.localeCompare(b.fundId));   // normalLines' order: the largest is the gift's own fund
   return { ...o, fundLines: parts.length > 1 ? parts : null, fundId: parts[0].fundId };
@@ -123,7 +138,7 @@ async function rowOnKept(query, orgId, row, away = null) {
   const map = away || await awayMap(query, orgId);
   if (!map.size) return row;
   const out = { ...row };
-  if (map.has(row.fund_id)) out.fund_id = map.get(row.fund_id);
+  for (const c of ["fund_id", "campaign_id"]) if (map.has(row[c])) out[c] = map.get(row[c]);
   for (const c of PAGE_DOCS) if (row[c]) out[c] = remap(map, row[c]).doc;
   return out;
 }
@@ -131,21 +146,33 @@ async function rowOnKept(query, orgId, row, away = null) {
 // A gift saved by itself (a card payment, a typed gift) never waits for a merge before it is saved: the donor has paid. So the merge may
 // have read its gifts a moment too early to see it. Asked once the gift is in, this waits for that merge, and takes the gift, its
 // parts and its books line to the fund kept. It joins no merge's Undo list: it was given while the two were one.
-async function settle(orgId, giftId, funds) {
+// A campaign is held by its key only, so an email going out, which writes its campaign's row, waits for no gift; a merge takes the whole row.
+const PUT_AWAY = `f AS MATERIALIZED (SELECT retired_at FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR SHARE),
+    c AS MATERIALIZED (SELECT retired_at FROM ${CAMPAIGN.things} WHERE org_id = ? AND id = ? FOR KEY SHARE)`;
+const ANY_AWAY = "(EXISTS (SELECT 1 FROM f WHERE retired_at IS NOT NULL) OR EXISTS (SELECT 1 FROM c WHERE retired_at IS NOT NULL))";
+async function settle(orgId, giftId, funds, campaignId = null) {
   const ids = [...new Set((funds || []).filter(Boolean))];
-  if (!ids.length || DB.inAmbientTransaction()) return null;   // in a transaction, holdFor() came first
-  const put = await DB.query("SELECT id, retired_at FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR SHARE", [orgId, ids]);
-  return put.some(f => f.retired_at) ? followNow(orgId, giftId) : null;
+  if (!(ids.length || campaignId) || DB.inAmbientTransaction()) return null;   // in a transaction, holdFor() came first
+  const [r] = await DB.query(`WITH ${PUT_AWAY} SELECT ${ANY_AWAY} AS away`, [orgId, ids, orgId, campaignId]);
+  return r.away ? followNow(orgId, giftId) : null;
 }
-// The gift as it was saved, on the fund kept. One question where recordGift asked for the gift and settle() asked for its funds.
-async function savedGift(query, orgId, giftId, funds) {
+// The gift as it was saved, on the fund and campaign kept. One question where recordGift asked for the gift and settle() asked for the rest.
+async function savedGift(query, orgId, giftId, funds, campaignId = null) {
   const ids = [...new Set((funds || []).filter(Boolean))];
-  if (!ids.length || DB.inAmbientTransaction()) return { gift: (await query("SELECT * FROM gifts WHERE id=?", [giftId]))[0], followed: null };
-  const [row] = await DB.query(`WITH f AS MATERIALIZED (SELECT retired_at FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR SHARE)
-    SELECT g.*, EXISTS (SELECT 1 FROM f WHERE retired_at IS NOT NULL) AS funds_put_away FROM gifts g WHERE g.id = ?`, [orgId, ids, giftId]);
+  if (!(ids.length || campaignId) || DB.inAmbientTransaction()) return { gift: (await query("SELECT * FROM gifts WHERE id=?", [giftId]))[0], followed: null };
+  const [row] = await DB.query(`WITH ${PUT_AWAY} SELECT g.*, ${ANY_AWAY} AS put_away FROM gifts g WHERE g.id = ?`, [orgId, ids, orgId, campaignId, giftId]);
   if (!row) return { gift: undefined, followed: null };
-  const { funds_put_away: away, ...gift } = row, followed = away ? await followNow(orgId, giftId) : null;
+  const { put_away: away, ...gift } = row, followed = away ? await followNow(orgId, giftId) : null;
   return { gift: followed || gift, followed };
+}
+// A plan, a pledge, a grant, a task: the same look for a row that only names a campaign, once it is saved.
+async function rowSettles(orgId, table, id, campaignId) {
+  if (!campaignId || DB.inAmbientTransaction()) return null;
+  const [c] = await DB.query(`SELECT retired_at FROM ${CAMPAIGN.things} WHERE org_id = ? AND id = ? FOR KEY SHARE`, [orgId, campaignId]);
+  const now = c && c.retired_at ? await keptFund(DB.query, orgId, campaignId) : campaignId;
+  if (now === campaignId) return null;
+  await DB.run(`UPDATE ${table} SET campaign_id = ? WHERE id = ? AND org_id = ? AND campaign_id = ?`, [now, id, orgId, campaignId]);
+  return now;
 }
 async function followNow(orgId, giftId) {
   for (let go = 1; ; go++) {
@@ -160,16 +187,17 @@ const IO = { queryTx: (_, s, p) => DB.query(s, p), runTx: (_, s, p) => DB.run(s,
 async function follow(orgId, giftId) {
   await noMergeNow(DB.query, orgId);
   const away = await awayMap(DB.query, orgId);
-  const [g] = await DB.query("SELECT id FROM gifts WHERE org_id = ? AND id = ? FOR UPDATE", [orgId, giftId]);
+  const [g] = await DB.query("SELECT id, campaign_id FROM gifts WHERE org_id = ? AND id = ? FOR UPDATE", [orgId, giftId]);
   if (!g || !away.size) return null;
-  const by = new Map(); for (const [was, now] of away) by.set(now, [...(by.get(now) || []), was]);
+  const by = new Map(); for (const [was, now] of away.funds) by.set(now, [...(by.get(now) || []), was]);
   for (const [keeperId, mergeIds] of by) {
     await joinParts(null, { orgId, keeperId, mergeIds }, IO, [giftId]);
     for (const [table, key] of [["gifts", "id"], ["gift_fund_lines", "gift_id"], ["fin_transactions", "gift_id"]])
       await DB.run(`UPDATE ${table} SET fund_id = ? WHERE org_id = ? AND ${key} = ? AND fund_id = ANY(?::text[])`, [keeperId, orgId, giftId, mergeIds]);
   }
-  await refundsFollow(DB.query, DB.run, orgId, [giftId]);
+  if (by.size) await refundsFollow(DB.query, DB.run, orgId, [giftId]);
+  if (away.has(g.campaign_id)) await DB.run(`UPDATE gifts g SET campaign_id = c.id, campaign = c.name FROM ${CAMPAIGN.things} c WHERE g.id = ? AND g.org_id = ? AND c.id = ? AND c.org_id = g.org_id`, [giftId, orgId, away.get(g.campaign_id)]);
   return (await DB.query("SELECT * FROM gifts WHERE org_id = ? AND id = ?", [orgId, giftId]))[0] || null;
 }
 
-module.exports = { same, awayMap, keptFund, ownFund, keptIds, keptLines, remap, unmap, rowOnKept, holdFor, giftOnKept, savedGift, settle };
+module.exports = { same, awayMap, keptFund, keptCampaign: keptFund, ownFund, keptIds, keptLines, remap, unmap, rowOnKept, holdFor, giftOnKept, savedGift, settle, rowSettles };

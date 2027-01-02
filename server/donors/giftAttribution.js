@@ -63,6 +63,7 @@ async function lineAttribution(query, orgId, lines, depositDate) {
     if (a.error) return { status: a.status, error: a.error, line: Number(l.line) };
     let campaignId = null, campaignName = "";
     if (l.campaignId) {
+      l.campaignId = await require("../core/keptFund").keptCampaign(query, orgId, String(l.campaignId));   // FIX-170
       const [c] = await query("SELECT id, name, start_date, end_date FROM campaigns WHERE id=? AND org_id=?", [String(l.campaignId), orgId]);
       if (!c) return { status: 404, error: "Campaign not found", line: Number(l.line) };
       const refusal = NUM.campaignWindowRefusal(c, depositDate);
@@ -149,7 +150,7 @@ function mount(ctx) {
   app.post("/gift-attribution/appeal", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const orgId = req.user.orgId, name = cleanName(req.body && req.body.name);
     if (!name) return res.status(400).json({ error: "Name the appeal." });
-    const campaignIn = req.body && req.body.campaignId ? String(req.body.campaignId) : null;
+    const campaignIn = req.body && req.body.campaignId ? await require("../core/keptFund").keptCampaign(query, orgId, String(req.body.campaignId)) : null;   // FIX-170
     if (campaignIn) {
       const [c] = await query("SELECT id FROM campaigns WHERE id=? AND org_id=?", [campaignIn, orgId]);
       if (!c) return res.status(404).json({ error: "Campaign not found" });
