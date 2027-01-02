@@ -66,7 +66,7 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
   const thanks = dispute && full ? [] : kept && await step("its thank-you", g.id, async () => [
     (await require("./refundThanks").onRefund(db, { orgId, g, refundId, cents, full, leftCents: netC, day, who, dispute })).sentence,
     full ? "" : (await require("./refundDraft").onPartialRefund(db, { orgId, giftId: g.id, cents, giftC: toC(g.amount), day, parent, dispute })).sentence]);
-  return { moved: false, duplicate: false, refundId, voided, reissued, receiptLeft: !!rc.left, netC, full, thanksSaid: (thanks || []).filter(Boolean).join(" "), words: [offFunds, rc.words,
+  return { moved: false, duplicate: false, refundId, voided, reissued, receiptLeft: !!rc.left, receiptSaid: rc.left ? rc.words : "", netC, full, thanksSaid: (thanks || []).filter(Boolean).join(" "), words: [offFunds, rc.words,
     kept ? null : "It could not be added to Recent changes.",
     ...(thanks || ["If a thank-you for it is waiting, look at it before it goes: it could not be updated just now."])].filter(Boolean) };
 }

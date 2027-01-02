@@ -127,6 +127,25 @@ async function fix207({ ok, q, api, login, base, secret, stripe }) {
       ok("l the bell says the bank took it, never that it was refunded", bell.some(s => /^The bank took back \$50 from Lou Aspen.s gift/.test(s)) && !bell.some(s => /refunded/.test(s)), bell);
       const m = JSON.stringify((await api("GET", `/finance/overview/month?month=${dayOffset(0).slice(0, 7)}`, tok)).body); ok("l so does Finance's month", m.includes("Taken back by the bank, not counted"), m.slice(0, 400));
     },
+    async m() {   // a gift corrected to less than was refunded, so less than nothing of it is left
+      const g = await gift("Mo Sorrel", { refunded: 30 }), e = await api("PUT", `/gifts/${g.id}`, tok, { amount: 20 }), x = dispute(g, 90), was = (await see(g)).left;
+      const s = [await post("charge.dispute.created", x), await post("charge.dispute.closed", now(x, "lost"))], at = await see(g); s.push(await post("charge.dispute.funds_reinstated", now(x, "won", 90))); const end = await see(g);
+      ok("m nothing is left for the bank to take: every message is answered, staff are asked once, and no amount moves", e.status < 300 && was === -10 && s.join() === "200,200,200" && at.left === -10 && end.left === -10
+        && (await q("SELECT 1 FROM tasks WHERE org_id=$1 AND donor_id=$2 AND title LIKE 'Payment disputed%'", [ORG, g.d])).length === 1, [e.status, was, s, at, end]);
+    },
+    async o() {   // the receipt for what was left had gone to the donor
+      const g = await gift("Oda Linden"), { x } = await lose(g, 50); await q("UPDATE receipts SET sent_at=NOW() + INTERVAL '1 second' WHERE gift_id=$1 AND voided_at IS NULL", [g.id]);
+      await win(x, 50); const r = await see(g), last = (await lines(g)).pop();
+      ok("o won back after the smaller receipt was sent: it stays, and the timeline says to send a corrected one", r.left === 120 && r.receipts.join() === "70" && /^Dispute won: the bank returned \$50\. \$120 of this gift counts again\. Receipt #\S+ already went to Oda Linden, so the receipts stay as they are: issue a corrected one from the gift\.$/.test(last), [r, last]);
+    },
+    async p() {   // the new receipt is refused when the money is back
+      const g = await gift("Pia Rowe"), { x } = await lose(g, 50); await api("POST", `/gifts/${g.id}/refund`, tok, { amount: 20, reason: "Asked for it" });
+      await q(`CREATE OR REPLACE FUNCTION f207_no() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.org_id='${ORG}' AND NEW.amount=100 THEN RAISE EXCEPTION 'f207 refused'; END IF; RETURN NEW; END $$`);
+      await q("CREATE TRIGGER f207_no BEFORE INSERT ON receipts FOR EACH ROW EXECUTE FUNCTION f207_no()");
+      try { await win(x, 50); } finally { await q("DROP TRIGGER f207_no ON receipts"); await q("DROP FUNCTION f207_no()"); }
+      const r = await see(g), last = (await lines(g)).pop();
+      ok("p won back while the new receipt can't be saved: $100 counts, and the timeline says the receipt still says $50", r.left === 100 && r.receipts.join() === "50" && /could not be updated just now, so it still says \$50\./.test(last), [r, last]);
+    },
     async n() {
       const g = await gift("Nan Yew"), x = dispute(g, 120); await post("charge.dispute.created", x); await all("n while the bank decides, nothing comes off", g, 120, "needs_response");
       await post("charge.dispute.closed", now(x, "won", 120)); await all("n won", g, 120, "won");

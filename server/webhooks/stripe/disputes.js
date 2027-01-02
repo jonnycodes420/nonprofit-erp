@@ -68,7 +68,7 @@ async function oneDispute({ orgId, giftId, piId, dispute, day, opened }) {
   const refunds = async () => ch && Number(ch.amount_refunded) > 0 && refundsOnFile({ orgId, giftId, ch });
   await refunds();
   let s = await settle(ctx, { orgId, giftId, dispute, day, who: SYS_STRIPE });
-  if (!s.gone && await refunds()) s = { ...await settle(ctx, { orgId, giftId, dispute, day, who: SYS_STRIPE }), tookBack: s.tookBack, thanks: s.thanks };
+  if (!s.gone && await refunds()) s = { ...await settle(ctx, { orgId, giftId, dispute, day, who: SYS_STRIPE }), tookBack: s.tookBack, thanks: s.thanks, receipt: s.receipt };
   if (s.gone) return console.log(`[stripe] dispute ${dispute.id}: gift ${giftId} is no longer on file, nothing to change`);
   const [g] = await query("SELECT id, donor_id, disputed_at FROM gifts WHERE id=$1 AND org_id=$2", [giftId, orgId]);
   if (!g) return;

@@ -3,7 +3,7 @@
 // Taken out of POST /refunds/:id/undo (refundUndo.js), which says what each step is for, so a dispute the bank gives back
 // (disputeLoss.js) takes its row away by the same steps. The caller holds the gift's lock and has decided that it may go.
 //   refundOf(query, orgId, id)   the refund with its gift, or null
-//   takeBack(ctx, { orgId, refundId, who, reason, why })   → { gone: true }, or { donorName, words, sent }: what became of the receipt, and whether one went to the
+//   takeBack(ctx, { orgId, refundId, who, reason, why })   → { gone: true }, or { donorName, words, sent, receiptLeft }: what became of the receipt, and whether one went to the
 //     donor since, so that the receipts stay.
 //     why: what a receipt voided for it says, when that isn't a person's Undo.
 "use strict";
@@ -35,7 +35,7 @@ async function takeBack(ctx, { orgId, refundId, who, reason, why = null }) {
   const [sent] = await query(
     `SELECT receipt_number, sent_at FROM receipts WHERE org_id=? AND gift_id=? AND type='gift' AND sent_at IS NOT NULL AND sent_at > ?
       ORDER BY sent_at DESC LIMIT 1`, [orgId, giftId, r.recorded_at || r.created_at]);
-  let words = "", gone = false, movedOn = false;
+  let words = "", gone = false, movedOn = false, left = false;
   await withTransaction(async client => {
     const db = WE.onClient(client, queryTx, runTx), parent = { parentKind: "refund", parentId: r.id };
     const leave = note => db.run(`UPDATE write_effects SET undone_at=NOW(), undone_by=?, undone_by_name=?, undo_reason=?
@@ -73,6 +73,7 @@ async function takeBack(ctx, { orgId, refundId, who, reason, why = null }) {
   if (movedOn) {
     const day = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
     const rc = await settleReceipt({ query, run, issueGiftReceipt }, { orgId, g: { id: giftId, donor_name: r.donor_name }, cents, full: false, day, reason, who, undone: true, why });
+    left = !!rc.left;
     if (rc.words) words = ` ${rc.reissued ? `Receipt #${rc.reissued.number} for ${usd(rc.reissued.cents)} is ready.` : rc.words}` + words;
   }
   if (r.gift_pledge_id) {
@@ -82,7 +83,7 @@ async function takeBack(ctx, { orgId, refundId, who, reason, why = null }) {
   await recalcDonorSummary(r.gift_donor_id, orgId).catch(() => {});
   await require("../effects/afterChange").afterChange(orgId, [r.gift_donor_id], { door: "gift_form", recalc: false, starts: false })
     .catch(e => console.error("[refund-undo] after-change:", e.message));
-  return { donorName: r.donor_name, words, sent: !!sent };
+  return { donorName: r.donor_name, words, sent: !!sent, receiptLeft: left };
 }
 
 module.exports = { refundOf, takeBack };
