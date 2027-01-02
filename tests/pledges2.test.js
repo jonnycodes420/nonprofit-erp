@@ -195,6 +195,31 @@ const instRows = id => q(`SELECT seq, LEFT(due_date::text,10) AS due, ROUND(amou
   await api("POST", `/deleted-records/${delE.body.undoId}/restore`, tok);
   ok("§3b Undo brings them back", (await edits()).length === 3, await edits());
 
+  // A pledge part paid: the payment is a row of its own, and a Save of the note alone changes neither it nor the line.
+  const FAY = await person("d_pl2_fay", "Fay Ostrander");
+  const PLF = (await api("POST", `/donors/${FAY}/pledges`, tok, { amount: 500, dueDate: plusDays(20) })).body.id;
+  await api("POST", `/donors/${FAY}/gifts`, tok, { amount: 200, date: TODAY, pledgeId: PLF, idempotencyKey: crypto.randomUUID() });
+  const fayLines = async () => (await q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2 AND metadata->>'via'='pledge_edit' ORDER BY created_at`, [ORG, FAY])).map(r => r.note);
+  // What the edit form sends: every row counted, from the first row's day.
+  const asForm = async (count, firstDue, notes, dueDate = plusDays(20)) => {   // the pledge's own date, until the schedule is touched
+    const saveId = crypto.randomUUID();
+    await api("PUT", `/pledges/${PLF}`, tok, { amount: 500, dueDate, notes, saveId });
+    await api("PUT", `/pledges/${PLF}/installments`, tok, { frequency: "monthly", installmentCount: count, firstDue, saveId });
+  };
+  const opened = await instRows(PLF);
+  await asForm(opened.length, opened[0].due, "the note only");
+  ok("§3b part paid, a note-only Save writes no line", (await fayLines()).length === 0, await fayLines());
+  // Now the payment is a row of its own, and the form shows it first.
+  const rowsWas = await instRows(PLF);
+  ok("fixture: the payment is a row of its own, $300 still to come", rowsWas.length === 2 && !!rowsWas[0].paid_gift_id && rowsWas[1].cents === 30000, rowsWas);
+  await asForm(rowsWas.length, rowsWas[0].due, "the note again");
+  ok("§3b …saved again, the rows are left as they were", JSON.stringify(await instRows(PLF)) === JSON.stringify(rowsWas), [rowsWas, await instRows(PLF)]);
+  ok("§3b …and still no line", (await fayLines()).length === 0, await fayLines());
+  const words = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  await asForm(1, plusDays(30), "one payment, later", plusDays(30));
+  const moved = await fayLines();
+  ok("§3b part paid, moving it says from the day still to come, as one payment", moved.length === 1 && moved[0] === `$500 pledge: due date changed from ${words(plusDays(20))} to ${words(plusDays(30))}.`, moved);
+
   // ── §3 · DELETE LEAVES NOTHING BEHIND ─────────────────────────────────────
   console.log("\n— §3 · deleting a pledge —");
   const DELL = await person("d_pl2_dell", "Delphine Ashgrove");

@@ -896,7 +896,8 @@ app.put("/pledges/:id/installments", requireAuth, checkWriteAccess, wrap(async (
   // FIX-150: what the pledge was, for its timeline line (pledgeLine.js).
   const PL = require("../core/pledgeLines").pledgeLines(), was = await PL.one(req.user.orgId, req.params.id);
   try {
-    const out = await writePledgeInstallments(req.user.orgId, req.params.id, {
+    // A Save that asks for the schedule as it is (only the note changed) leaves its rows as they are.
+    const out = PL.asShown(was, req.body) ? { installments: was.rows.length } : await writePledgeInstallments(req.user.orgId, req.params.id, {
       amountCents: money.toCents(p.amount) ?? 0,
       schedule: req.body.installments, frequency: req.body.frequency,
       count: req.body.installmentCount, firstDue: req.body.firstDue,

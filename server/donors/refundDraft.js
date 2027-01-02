@@ -45,16 +45,28 @@ async function backOnGifts(query, orgId, giftIds) {
   }));
 }
 
+const MANY = { 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine" };
+
 // The note for a draft: one sentence for each gift of it that had part go back (two refunds of one gift are one, summed).
 function noteFor(kind, backs) {
-  const said = backs.filter(b => b.backC > 0 && b.netC > 0).map((b, i) => {
+  // Gifts that had the same go back on the same day are said together, by how many there are.
+  const alike = new Map();
+  for (const b of backs.filter(b => b.backC > 0 && b.netC > 0)) {
+    const key = b.property ? returnedNote(b.day) : [b.backC, b.giftC, b.netC, b.day].join();
+    alike.set(key, { ...b, n: (alike.get(key)?.n || 0) + 1 });
+  }
+  return [...alike.values()].map((b, i) => {
     if (b.property) return returnedNote(b.day);
-    const words = { cents: b.backC, giftC: b.giftC, netC: b.netC, day: b.day };
-    if (i === 0) return noteWords(kind, words);
-    const what = `${GT.usd(b.backC)} of the ${GT.usd(b.giftC)} gift was refunded${b.day ? ` on ${dayWords(b.day)}` : ""}`;
+    const on = b.day ? ` on ${dayWords(b.day)}` : "";
+    if (b.n > 1) {
+      const what = `${GT.usd(b.backC)} of each of the ${MANY[b.n] || b.n} ${GT.usd(b.giftC)} gifts was refunded${on}`;
+      if (i === 0) return kind === "restated" ? `Changed after a refund: ${what}, so this now thanks for ${GT.usd(b.netC)} for each.` : `${CHANGED}: ${what}. Each is now ${GT.usd(b.netC)}.`;
+      return kind === "restated" ? `${what}, so it now thanks for ${GT.usd(b.netC)} for each.` : `${what}. Each is now ${GT.usd(b.netC)}.`;
+    }
+    if (i === 0) return noteWords(kind, { cents: b.backC, giftC: b.giftC, netC: b.netC, day: b.day });
+    const what = `${GT.usd(b.backC)} of the ${GT.usd(b.giftC)} gift was refunded${on}`;
     return kind === "restated" ? `${what}, so it now thanks for ${GT.usd(b.netC)}.` : `${what}. That gift is now ${GT.usd(b.netC)}.`;
-  });
-  return [...new Set(said)].join(" ");
+  }).join(" ");
 }
 
 // After a partial refund of gift `giftId`. db { query, run }; parent: the refund's write_effects header or null.

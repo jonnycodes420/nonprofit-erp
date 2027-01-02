@@ -886,7 +886,7 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
     try {
       const cents = clear ? null : Math.round(Number(match.amount || 0) * 100);
       const out = await apiFetch(`/campaigns/${campaignId}/match`, {
-        method: "PUT", body: JSON.stringify({ matchCents: cents, sponsor: match.sponsor }),
+        method: "PUT", body: JSON.stringify({ matchCents: cents, sponsor: filled.current === campaignId || match.sponsor ? match.sponsor : undefined }),
       });
       setMatchMsg(out.sentence || "");
       if (clear) setMatch({ amount: "", sponsor: "" });

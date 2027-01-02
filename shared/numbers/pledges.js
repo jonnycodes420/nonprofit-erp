@@ -38,6 +38,8 @@ const cmp = (d, day, op) => !!d && (op === "<" ? String(d).slice(0, 10) < day : 
 // MONEY-3 · WHAT IS STILL TO COME on one pledge, in cents: its amount less
 // what has been paid on it (PAID_OF), never below zero. Home's pledge move
 // (insights.js) and dueOf read it; the profile's balance is the same sum.
+// The cents of a pledge's schedule rows ({ cents }), added up.
+const rowsCents = rows => (rows || []).reduce((n, r) => n + (Number(r.cents) || 0), 0);
 const balanceCents = pl => Math.max(0, c(pl.amount) - c(pl.paid));
 function dueOf(pl, day, op = "<=") {
   const balance = balanceCents(pl);
@@ -222,4 +224,4 @@ async function leftByPerson(query, orgId) {
   return new Map(rows.map(r => [r.id, Math.round(Number(r.cents) || 0)]));
 }
 
-module.exports = { leftByPerson, openPledgesOf, dueRowsSql, openRowsSql, summaryOf, summaryWords, SUMMARY_WORDS_SQL, NEXT_INSTALLMENT, NEXT_DUE, OPEN_INSTALLMENTS_SQL, PAID_BY_PLEDGE, PAID_OF, GRANT_RECEIVED, balanceCents, dueOf, installmentsLeft, unpaidCount, dueThisFiscalYear, DUE_SQL };
+module.exports = { leftByPerson, openPledgesOf, dueRowsSql, openRowsSql, summaryOf, summaryWords, SUMMARY_WORDS_SQL, NEXT_INSTALLMENT, NEXT_DUE, OPEN_INSTALLMENTS_SQL, PAID_BY_PLEDGE, PAID_OF, GRANT_RECEIVED, balanceCents, rowsCents, dueOf, installmentsLeft, unpaidCount, dueThisFiscalYear, DUE_SQL };

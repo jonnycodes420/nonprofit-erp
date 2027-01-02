@@ -278,6 +278,16 @@ async function fire(evt) {
     ok("§2d Undo puts the earlier note back", undo.status === 200 && (await draft())[0].amount_note === both, [undo.status, undo.body, (await draft())[0].amount_note]);
   }
 
+  {
+    const TRI = await person("d_m4t_tri", "Tri Alcott"), ids = [];
+    for (let i = 0; i < 3; i++) ids.push((await gift(tok, TRI, { amount: 20, date: TODAY, secondGift: true })).id);
+    const draft = async () => (await q(`SELECT also_gift_ids, amount_note FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL AND skipped_at IS NULL`, [ORG, TRI]));
+    for (let i = 0; i < 40 && ((await draft())[0]?.also_gift_ids || []).length < 2; i++) await new Promise(r => setTimeout(r, 250));
+    for (const id of ids) await api("POST", `/gifts/${id}/refund`, tok, { amount: 5, date: TODAY, reason: "Part was a mistake" });
+    const note = (await draft())[0]?.amount_note || "";
+    ok("§2d three equal gifts, equal refunds: the note says all three", /\$5 of each of the three \$20 gifts was refunded on .+, so this now thanks for \$15 for each\./.test(note), note);
+  }
+
   // ── §2e · FIX-324 item 6: EVERY RUNNING GIFT ON A SCHEDULE, AND WHAT CAME THROUGH EACH ──
   {
     const DEE = await person("d_m4t_dee", "Dee Harrow");
