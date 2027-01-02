@@ -20,7 +20,7 @@
 // this refund first (another press, or Stripe's own message) it is not written again. After Stripe has made a refund every
 // path either writes it or says what will: nothing here ever says "nothing happened" once the card was refunded.
 //   GET  /gifts/:id/refunds   what has been refunded, and what is left to refund
-//   POST /gifts/:id/refund    { amount, date, reason, leftCents?, confirmStripe? }
+//   POST /gifts/:id/refund    { amount, date, reason, leftCents?, confirmStripe?, membership?, asked? }   409 membership_paid asks for `membership`: "cancel" or "keep"
 //   POST /refunds/:id/undo    { reason }   UNDO-1, server/donors/refundUndo.js
 "use strict";
 const express = require("express");
@@ -75,7 +75,7 @@ function mount(ctx) {
   }
 
   // The refund, written down. The card may already be refunded, so each way out says what became of it.
-  async function write({ req, g, k, cents, back, day, reason, seen }) {
+  async function write({ req, g, k, cents, back, day, reason, seen, membership, asked }) {
     const orgId = req.user.orgId, card = !!g.stripe_payment_id, who = actor(req);
     for (let was = k, go = 0; go < 4; go++) {
       if (card) {
@@ -90,7 +90,7 @@ function mount(ctx) {
       } else if (was.gone) return { status: 404, body: { error: "Gift not found" } };
       else if (was !== k) return saw(seen, was);
       let w;
-      try { w = await writeRefund(ctx, { orgId, g, cents, was, day, reason, who }); }
+      try { w = await writeRefund(ctx, { orgId, g, cents, was, day, reason, who, membership, asked }); }
       catch (e) {
         if (!card || !e.notSaved) throw e;
         console.error(`[refund] gift ${g.id}: refunded in Stripe and not saved:`, e.message);
@@ -144,6 +144,14 @@ function mount(ctx) {
       if (cents > k.left) return { status: 409, body: { error: "over_refund", leftCents: k.left,
         sentence: k.left > 0 ? `Only ${usd(k.left)} of this ${usd(k.giftC)} gift is left to refund.` : "This gift is already refunded in full." } };
       const now = { ...k.row, donor_name: g.donor_name };
+      // FIX-272: the last of a gift that paid for a membership asks about it first, before any card is refunded. A window opened before this
+      // reads the question as its error, and nothing was refunded.
+      const membership = ["cancel", "keep"].includes(b.membership) ? b.membership : null;
+      const asked = String(b.asked || "");   // what the question was about: a yes to something else is asked again
+      if (cents === k.left) {
+        const q = await require("../core/renewalBack").ask({ query }, orgId, g.id, "refund", { answer: membership, asked });
+        if (q) return { status: 409, body: { error: "membership_paid", ...q, sentence: q.message } };
+      }
       // A Stripe gift: the money goes back to the card too, and only on a confirm that names the amount.
       let back = null;   // everything Stripe has given back on this charge, once it has made this one
       if (now.stripe_payment_id) {
@@ -171,7 +179,7 @@ function mount(ctx) {
           return { status: 502, body: { error: "stripe_unknown", sentence: UNKNOWN } };
         } finally { sent.delete(key); }
       } else await lockKept();
-      return write({ req, g: now, k, cents, back, day, reason, seen });
+      return write({ req, g: now, k, cents, back, day, reason, seen, membership, asked });
     });
     res.status(out.status).json(out.body);
   }));

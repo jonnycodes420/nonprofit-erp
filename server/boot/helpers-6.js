@@ -251,7 +251,7 @@ async function orgSendClock(orgId, at = new Date()) {
 // ENROLLMENT IS NEVER RETROACTIVE. Every call site passes the event that just
 // happened; nothing here looks backwards.
 async function enrollInSequences(orgId, donorId, triggerKey, context = {}, actor = null) {
-  await SEQ_READY;
+  await SEQ_READY; const GS = require("../core/giftStarts");
   if (await require("../orgs/asleep").isAsleep(query, orgId)) return { enrolled: 0, reason: "org_archived" };   // FIX-203
   const gate = await sequenceTimezoneGate(orgId);
   if (!gate.ok) return { enrolled: 0, reason: gate.reason };
@@ -269,18 +269,18 @@ async function enrollInSequences(orgId, donorId, triggerKey, context = {}, actor
       // that rule — it is a refusal to enroll, logged, never a silent pass.
       if (!track) { console.error(`[seq] ${seq.id}: nobody's track matched — not enrolling ${donorId}`); continue; }
       const steps = await query(
-        `SELECT * FROM sequence_steps WHERE sequence_id = ? AND track_key = ? ORDER BY step_order ASC`,
-        [seq.id, track.key]);
+        `SELECT * FROM sequence_steps WHERE sequence_id = ? AND track_key = ? ORDER BY step_order ASC`, [seq.id, track.key]);
       if (!steps.length) { console.error(`[seq] ${seq.id}: track ${track.key} has no steps`); continue; }
       const [d] = await query(`SELECT gift_count FROM donors WHERE id = ? AND org_id = ?`, [donorId, orgId]);
       const firstDelay = parseInt(steps[0].delay_days, 10) || 0;
+      // FIX-272: a place a gift that went left behind, with nothing sent, makes way for the new gift's in the one statement.
       const r = await run(
-        `INSERT INTO sequence_enrollments
-           (id, sequence_id, org_id, donor_id, current_step, status, next_send_at, track_key,
+        `WITH gone AS (${GS.CLEAR_PLACE()})
+         INSERT INTO sequence_enrollments (id, sequence_id, org_id, donor_id, current_step, status, next_send_at, track_key,
             enrolled_by, enrolled_by_name, gift_count_at_enroll, source_gift_id)
-         SELECT ?::text,?::text,?::text,?::text,0,'active', NOW() + (?::int * INTERVAL '1 day'), ?::text,?::text,?::text,?::int,?::text WHERE ${require("../core/giftStarts").GIFT_HERE}
+         SELECT ?::text,?::text,?::text,?::text,0,'active', NOW() + (?::int * INTERVAL '1 day'), ?::text,?::text,?::text,?::int,?::text WHERE (SELECT COUNT(*) FROM gone) >= 0 AND ${GS.GIFT_HERE}
          ON CONFLICT (sequence_id, donor_id) DO NOTHING`,
-        [newId("se"), seq.id, orgId, donorId, firstDelay, track.key,   // REDTEAM-1: the delay is a parameter
+        [orgId, seq.id, donorId, ...Array(3).fill(context.giftId || null), orgId, newId("se"), seq.id, orgId, donorId, firstDelay, track.key,   // REDTEAM-1: the delay is a parameter
          actor?.id || "system:sequence", actor?.name || null, d ? Number(d.gift_count || 0) : null, ...Array(3).fill(context.giftId || null), orgId]);   // FIX-270: the gift, and only while it is here
       if (r.changes) enrolled++;
     } catch (e) { console.error(`[seq] enroll ${seq.id}/${donorId}:`, e.message); errors.push(`${seq.id}: ${e.message}`); }
