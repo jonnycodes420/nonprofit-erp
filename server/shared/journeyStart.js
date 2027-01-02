@@ -17,6 +17,7 @@ const { withPersonLock } = require("./personLock");
 const raceHold = require("./raceHold");
 // FLOWS-19 item 3 — a paused journey never acts.
 const JP = require("./journeyPaused");
+const SENDS = require("../outreach/sendStates");
 // FIX-116 — a journey that starts from a date the organization keeps itself.
 const FDS = require("./fieldDateStart");
 const DBQ = require("../db/query");
@@ -28,7 +29,7 @@ const beingUndone = planId => require("../outreach/journeys").ADD_SQL.beingUndon
 
 function mount(ctx) {
 const {
-  GR, openThreadTx, orgTime, orgToday, orgTz, query, registerJourneyEngine, run, uuid, withTransaction,
+  GR, openThreadTx, orgTime, orgToday, orgTz, query, registerJourneyEngine, run, uuid,
 } = ctx;
 
 // ── BUILD-99 (major gifts) Part 3 — CULTIVATION PLANS ──────────────────────
@@ -463,7 +464,16 @@ async function donorInAudience(orgId, donorId, audience = {}) {
 // due sooner, the thread is handed to the sooner one and the other step goes
 // back to waiting, so the Thread always shows what is next.
 function advanceCultivationPlan(orgId, donorId, opts = {}) {
-  return withPersonLock("journey", orgId, donorId, () => advanceCultivationPlanNow(orgId, donorId, opts));
+  return withPersonLock("journey", orgId, donorId, () => DBQ.inOneSave(() => advanceCultivationPlanNow(orgId, donorId, opts)));
+}
+// FIX-258: the step that finished, the Thread, the step that opens, its line and its email or draft are one save. So nothing in
+// here asks for a second connection, and what may fail by itself goes in an `aside` (server/db/query.js).
+//
+// How a closed Thread reads on its step: one somebody decided against is skipped, any other way is done.
+async function closedAs(th) {
+  const { DISMISS_REASONS } = await import("../../shared/threadShape.js");
+  const why = th && th.close_kind === "dismissed" && DISMISS_REASONS.find(r => r.key === th.close_reason);
+  return why ? { status: "skipped", why: why.label } : { status: "done", why: null };
 }
 async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, today } = {}) {
   const PL = await planMod();
@@ -493,11 +503,12 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
     // officer did the thing.
     const open = steps.find(s => s.status === "open");
     if (open && open.thread_id) {
-      const [th] = await query("SELECT id, closed_at, close_kind FROM threads WHERE id=? AND org_id=?", [open.thread_id, orgId]);
+      const [th] = await query("SELECT id, closed_at, close_kind, close_reason FROM threads WHERE id=? AND org_id=?", [open.thread_id, orgId]);
       if (!th || th.closed_at) {
-        await run("UPDATE cultivation_plan_steps SET status='done', closed_at=NOW(), closed_by=?, closed_by_name=? WHERE id=? AND status='open'",
-          [actorId || null, actorName || null, open.id]);
-        open.status = "done";
+        const as = await closedAs(th);
+        await run("UPDATE cultivation_plan_steps SET status=?, skip_reason=COALESCE(?, skip_reason), closed_at=NOW(), closed_by=?, closed_by_name=? WHERE id=? AND status='open'",
+          [as.status, as.why, actorId || null, actorName || null, open.id]);
+        open.status = as.status;
       }
     }
     if (steps.some(s => s.status === "open")) { live.push({ plan, steps }); continue; }
@@ -526,12 +537,18 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
   cands.sort((x, y) => String(x.step.due_date).localeCompare(String(y.step.due_date))
     || Number(y.plan.priority) - Number(x.plan.priority));
   const { plan, step } = cands[0];
+  // FIX-258: a thank-you's lock and gifts before any Thread, as everybody else takes them (server/thanks/contactStep.js).
+  const CS = require("../thanks/contactStep"), held = live.map(l => l.steps.find(s => s.status === "open"));
+  if ([step, ...held].some(s => s && CS.isThank(s))) await CS.holdAll(orgId, [donorId]);
   // FIX-85: no "Call" to somebody with no number. The words are chosen once, whoever moved the journey on, so the Thread,
   // the journey's own step and the timeline all say the same one.
   step.label = await require("../insights/channel").stepLabel(query, orgId, donorId, step.label);
 
   // A journey step holding the thread but due LATER than this one hands it over.
   const holder = live.map(l => ({ plan: l.plan, step: l.steps.find(s => s.status === "open") })).find(h => h.step);
+  // FIX-258: a step never opens with neither its email nor its draft. When both failed, only the opening goes back (the step that
+  // finished stays finished), and the next check tries again (server/outreach/firstSteps.js).
+  return DBQ.aside(async () => {
   if (holder && holder.step.thread_id && String(holder.step.due_date) > String(step.due_date)) {
     const { changes } = await run(
       `UPDATE threads SET next_step_type=?, next_step_label=?, due_date=?
@@ -550,22 +567,25 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
   // RACE-1: a suite can stop here, with the plans read and the Thread not yet
   // opened, the moment FLAKE-2's lost step needed (tests/race1-concurrency).
   await raceHold.at(`journey-open:${donorId}:${plan.template_id}`);
-  // FIX-206: inside a caller's transaction (an Undo's group) the step opens on that connection. A second one would wait on the
-  // first for ever. Only a transaction: a job that keeps one connection has none open, and its name in the change log needs one.
-  const here = DBQ.inAmbientTransaction() ? DBQ.ambientClient() : null;
-  const opened = await (here ? f => f(here) : withTransaction)(async client => openThreadTx(client, {
+  // FIX-206, FIX-258: on the save's own connection. A second one would wait on the first for ever.
+  const opened = await openThreadTx(DBQ.ambientClient(), {
     orgId, donorId,
     step: { type: step.step_type, label: step.label, due: step.due_date },
     openedOn: today || step.due_date,
     ownerId: plan.owner_id, ownerName: plan.owner_name,
     actorId: actorId || plan.created_by, actorName: actorName || plan.created_by_name,
-  }));
+  });
   // `openThreadTx` returns null when the donor already has an open thread (the
   // ON CONFLICT is the arbiter, never a check-then-insert). The step waits.
   if (!opened) return plan.id;
   await run("UPDATE cultivation_plan_steps SET status='open', thread_id=?, label=? WHERE id=? AND status='pending'", [opened.id, step.label, step.id]);
   await journeyStepOpened(orgId, donorId, plan, step);
   return plan.id;
+  }).catch(e => {
+    if (!e.nothingToSend) throw e;
+    console.error(`[journey] step not opened, no email or draft could be written: ${e.message}`);
+    return plan.id;
+  });
 }
 
 // A step that opens lands in three places: the Thread (its thread), the
@@ -573,15 +593,16 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
 // person's timeline, one line per step, here. Its template draft, if any, is
 // written for review.
 // FIX-285: when it is the thank-you of the gift that started the journey, it takes the place of that gift's task, and gives it back when it waits again.
-const thanksOf = async (orgId, step, open) => require("../thanks/contactStep").isThank(step) && require("../thanks/contactStep").journeyThanks(orgId, step.id, { open }).catch(e => console.error("[journey] thank-you:", e.message));
+const thanksOf = async (orgId, step, open) => require("../thanks/contactStep").isThank(step) && DBQ.aside(() => require("../thanks/contactStep").journeyThanks(orgId, step.id, { open })).catch(e => console.error("[journey] thank-you:", e.message));
 async function journeyStepOpened(orgId, donorId, plan, step) {
-  await TL.timelineLine({ orgId, donorId, actorId: JOURNEY_ACTOR.id, actorName: JOURNEY_ACTOR.name,
+  await DBQ.aside(() => TL.writeTimelineLine({ orgId, donorId, actorId: JOURNEY_ACTOR.id, actorName: JOURNEY_ACTOR.name, inTurn: true,
     note: `Journey step: ${step.label}, due ${step.due_date} (${plan.template_name}).`,
-    key: `journey-step:${step.id}`, metadata: { via: "journey_step", step_id: step.id, plan_id: plan.id } });
+    key: `journey-step:${step.id}`, metadata: { via: "journey_step", step_id: step.id, plan_id: plan.id } }))
+    .catch(e => console.error("[timeline] line not written:", e.message));
   // AUTO-1: a step whose switch is on is scheduled to send itself instead.
   await thanksOf(orgId, step, true);
-  const auto = await scheduleAutoSend(orgId, donorId, plan, step).catch(e => { console.error("[journey] auto-send schedule:", e.message); return false; });
-  if (!auto) await journeyTemplateDraft(orgId, donorId, step).catch(e => console.error("[journey] template draft:", e.message));
+  const auto = await DBQ.aside(() => scheduleAutoSend(orgId, donorId, plan, step)).catch(e => { console.error("[journey] auto-send schedule:", e.message); return false; });
+  if (!auto) await journeyTemplateDraft(orgId, donorId, step).catch(e => { throw Object.assign(e, { nothingToSend: true }); });
 }
 
 // EMAIL-1 — A STEP THAT NAMES A TEMPLATE GETS ITS WORDS WRITTEN, NOT SENT.
@@ -647,6 +668,9 @@ async function autoStepOn(orgId, templateId, seq) {
 // the switch was turned on for. Returns true when it took the step (so no
 // review draft is written; the step is hers to Skip until it goes).
 async function scheduleAutoSend(orgId, donorId, plan, step) {
+  // FIX-258: a step that opens again (an Undo, or a sooner journey that took its place) keeps the email it has: one that waits still
+  // goes, and one that went, or may have, never goes again. A draft beside it would be a second email.
+  if ((await query(`SELECT 1 FROM journey_sends j WHERE j.step_id=? AND (${SENDS.WENT("j")} OR (${SENDS.WAITS("j")} AND j.attempts < 3))`, [step.id])).length) return true;
   if (!plan.template_id || plan.field_date) return false;   // FIX-116: a file can bring 300 dates at once, so this trigger never sends
   const tid = String(step.draft_kind || "").startsWith("template:") ? String(step.draft_kind).slice(9) : null;
   if (!tid) return false;

@@ -24,6 +24,9 @@ const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
 const TZ = "America/New_York", back = n => dayOffset(-n, testNow(), TZ);
 const us = d => `${d.slice(5, 7)}/${d.slice(8)}/${d.slice(0, 4)}`;
+// The flat company writes its days as 12/30/2026. One that reads two ways (01/02/2027) is asked about, so its gifts are dated on the
+// newest day, three or more back, that reads only one way. What happens to the other kind is checked by name, at the end of §1.
+const FLAT_DAY = back([...Array(20).keys()].map(i => i + 3).find(i => +back(i).slice(8) > 12));
 const TABLES = ["source_message_gifts", "source_messages", "source_mappings", "source_addresses", "source_waiting", "mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
   "interactions", "connection_checks", "thank_you_drafts", "journey_enrollments", "fin_transactions", "gifts", "giving_sources", "write_effects", "gifts_taken_out", "insight_reviews", "donor_merges", "erasure_records", "deleted_records", "donors", "budgets", "accounts", "fin_funds", "users"];
 async function wipe(org) {
@@ -63,13 +66,13 @@ const count = async org => JSON.stringify((await q(`SELECT (SELECT COUNT(*) FROM
 const person = n => [["Dana", "Whitlow"], ["Leo", "Marsh"], ["Ivy", "Cole"], ["Noor", "Haddad"], ["Sam", "Okafor"], ["Pia", "Lund"]][n % 6];
 const mailOf = (tag, n) => `${person(n)[0]}.${person(n)[1]}@${tag}.f111-fixture.org`.toLowerCase();
 const SHAPES = {
-  flat: (n, x = {}) => ({ donation_id: `F-${1000 + n}`, amount: "75.00", date: us(back(3)), donor_name: person(n).join(" "), donor_email: mailOf("flat", n), designation: "Food pantry", status: "paid", ...x }),
+  flat: (n, x = {}) => ({ donation_id: `F-${1000 + n}`, amount: "75.00", date: us(FLAT_DAY), donor_name: person(n).join(" "), donor_email: mailOf("flat", n), designation: "Food pantry", status: "paid", ...x }),
   nested: (n, x = {}) => ({ event: "donation.completed", livemode: true, data: { charge: { chargeId: `ch_${n}`, amount: { value: 40.5, currency: "USD" }, fee: "1.48", created_at: `${back(2)}T23:30:00-05:00`, status: "succeeded", ...x }, supporter: { firstName: person(n)[0], lastName: person(n)[1], email: mailOf("nested", n) } } }),
   list: (n, x = {}) => ({ batch: `b${n}`, donations: [0, 1].map(i => ({ ref: `L${n}-${i}`, total: "25.00", paid_on: back(4), name: person(n + i).join(" "), email: mailOf("list", n + i), ...x })) }),
   form: (n, x = {}) => new URLSearchParams({ txn_id: `T${n}`, payment_gross: "30.00", payment_date: back(1), first_name: person(n)[0], last_name: person(n)[1], payer_email: mailOf("form", n), payment_status: "Completed", ...x }).toString(),
   cents: (n, x = {}) => ({ id: `pay_${n}`, amount_cents: 12345, paid_at: Math.floor((testNow() - 2 * 86400000) / 1000), customer: { name: person(n).join(" "), email: mailOf("cents", n) }, fee_cents: 388, status: "paid", ...x }),
 };
-const IS = { flat: { cents: 7500, on: back(3), gifts: 1 }, nested: { cents: 4050, on: back(2), gifts: 1 }, list: { cents: 2500, on: back(4), gifts: 2 }, form: { cents: 3000, on: back(1), gifts: 1 }, cents: { cents: 12345, on: dayOffset(-2, testNow(), TZ), gifts: 1 } };
+const IS = { flat: { cents: 7500, on: FLAT_DAY, gifts: 1 }, nested: { cents: 4050, on: back(2), gifts: 1 }, list: { cents: 2500, on: back(4), gifts: 2 }, form: { cents: 3000, on: back(1), gifts: 1 }, cents: { cents: 12345, on: dayOffset(-2, testNow(), TZ), gifts: 1 } };
 const FORM = { "Content-Type": "application/x-www-form-urlencoded" }, headersOf = k => (k === "form" ? FORM : undefined);
 
 (async () => {
@@ -99,6 +102,22 @@ const FORM = { "Content-Type": "application/x-www-form-urlencoded" }, headersOf 
 
   await C.flat.send(SHAPES.flat(904, { date: us(back(60)) })); await drainQueue();
   ok("§1 one paid two months ago comes in late, and starts nothing", (await C.flat.gifts()).some(g => g.date === back(60)) && (await q("SELECT COUNT(*)::int AS n FROM thank_you_drafts WHERE org_id=$1", [A.org]))[0].n === 1, await count(A.org));
+
+  // 01/02/2027 is two days. Steward asks which, keeps the gift, counts it nowhere, and one answer reads them all.
+  {
+    const T = await office("t"), two = { at: "03/04/2026", a: "2026-03-04", b: "2026-04-03" }, dated = (n, date) => SHAPES.flat(n, { date, donor_email: mailOf("two", n) });
+    const askCo = await company(T, "Two ways"), t0 = await count(T.org); await askCo.send(dated(700, two.at));
+    const need = (await askCo.get()).missing[0] || {}, no = await askCo.on();
+    ok("§1 a sample dated 03/04/2026: Steward asks which day it is, and won't be turned on by a guess", need.reason === "date_order" && need.detail.a === two.a && need.detail.b === two.b && no.status === 400 && no.body.message === "Say whether 03/04/2026 is Mar 4 or Apr 3." && await count(T.org) === t0, { need, no: no.body });
+    await askCo.on(m => ({ ...m, dateOrder: "dmy" })); await drainQueue();
+    ok("§1 she says the day comes first: the gift is April 3", (await askCo.gifts()).map(g => g.date).join() === two.b, await askCo.gifts());
+    const lateCo = await company(T, "Two ways later"); await lateCo.send(dated(710, "03/03/2026")); await lateCo.on(); await drainQueue();
+    const t1 = await count(T.org); await lateCo.send(dated(711, two.at)); await lateCo.send(dated(712, two.at)); await drainQueue();
+    const held = (await lateCo.get()).waiting;
+    ok("§1 on already, when the first day that reads two ways comes: both gifts wait, in sight, and are counted nowhere", held.length === 1 && held[0].title === "Which day is it?" && held[0].messages === 2 && held[0].options.map(x => x.label).join() === "Mar 4,Apr 3" && await count(T.org) === t1, held);
+    await lateCo.settle("date_order", "mdy"); await drainQueue();
+    ok("§1 …and one answer brings each in once, on March 4", (await lateCo.gifts()).map(g => g.date).sort().join() === `2026-03-03,${two.a},${two.a}` && !(await lateCo.get()).waiting.length, await lateCo.gifts());
+  }
 
   console.log("\n§2 The same message again");
   for (const k of Object.keys(SHAPES)) {
@@ -145,7 +164,7 @@ const FORM = { "Content-Type": "application/x-www-form-urlencoded" }, headersOf 
   console.log("\n§4 A gift that is already here");
   await api("POST", "/donors", A.tok, { name: "Greta Vance", email: "greta@hand.f111-fixture.org" });
   const [greta] = await q("SELECT id FROM donors WHERE org_id=$1 AND name='Greta Vance'", [A.org]);
-  const typed = await api("POST", `/donors/${greta.id}/gifts`, A.tok, { amount: 88, date: back(3) });
+  const typed = await api("POST", `/donors/${greta.id}/gifts`, A.tok, { amount: 88, date: FLAT_DAY });
   ok("§4 (a gift is typed by hand)", typed.status < 300, typed);
   await C.flat.send(SHAPES.flat(20, { amount: "88.00", donor_name: "Greta Vance", donor_email: "greta@hand.f111-fixture.org" }));
   const asks = (await api("GET", "/giving-sources/duplicates", A.tok)).body.questions.filter(x => x.sourceId === C.flat.id);
@@ -392,6 +411,6 @@ const FORM = { "Content-Type": "application/x-www-form-urlencoded" }, headersOf 
   await wipe(D.org);
 
   await assertSurfacesAgree(A.org, { token: A.tok, label: "after everything" }).then(() => ok("every surface agrees on the money", true)).catch(e => ok("every surface agrees on the money", false, e.message));
-  await wipe(A.org); await wipe(B.org);
+  await wipe(A.org); await wipe(B.org); await wipe("org_f111_t");
   await closeDb(); summary();
 })().catch(async e => { console.error(e); ok("the suite ran to its end", false, e.message); await closeDb().catch(() => {}); summary(); });

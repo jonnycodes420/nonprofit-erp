@@ -111,11 +111,11 @@ async function linkedTaskChange(req, taskId, { done, due }) {
   if (done === 1 && !th.closed_at) {
     const intId = newId("int");
     const today = orgToday(await orgTz(orgId));                   // ORG_TZ_SEAM_OK
-    await withTransaction(async client => {
-      await runTx(client, `INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by,logged_by_name,metadata)
+    await require("../db/query").inOneStep(async () => {   // FIX-258: the tick's own save when it is in one
+      await run(`INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by,logged_by_name,metadata)
                            VALUES (?,?,?,?,?,?,?,?,?)`,
         [intId, orgId, th.donor_id, "note", today, `${th.next_step_label}: done.`, who.id, who.name, JSON.stringify({ via: "task_done", threadId: th.id })]);
-      await runTx(client, `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND closed_at IS NULL`,
+      await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND closed_at IS NULL`,
         [intId, th.id, orgId]);
     });
   }
@@ -565,7 +565,7 @@ app.post("/tasks/:id/complete", requireAuth, checkWriteAccess, DONE_UNDO.askFirs
   // meeting is finished the same way: the Calendar's Mark done used to close
   // it with no "How did it go?" and no "What's next?". A deadline's task keeps
   // its plain tick.
-  let viaConversation = false;
+  let viaConversation = null;   // her logged line, when a conversation finished it
   let outcomeKind = !t.link_kind ? ts.kindOf(t) : null;
   if (t.link_kind === "next_step" && t.thread_id) {
     const [th] = await query("SELECT next_step_type FROM threads WHERE id=? AND org_id=?", [t.thread_id, orgId]);
@@ -579,34 +579,37 @@ app.post("/tasks/:id/complete", requireAuth, checkWriteAccess, DONE_UNDO.askFirs
     if (!i) return res.status(422).json({ error: "needs_outcome",
       kind: outcomeKind,
       sentence: `Say how the ${outcomeKind === "call" ? "call" : "meeting"} went and what's next (or "No next step") to finish it.` });
-    viaConversation = true;
+    viaConversation = { id: i.id };
     // FEEL-1: a conversation logged with "No next step" no longer closes the
     // person's open step by itself (a skip skips only its own step); the step
-    // this task belongs to closes here, on her line, as it did before.
-    if (t.link_kind === "next_step" && t.thread_id)
-      await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND donor_id=? AND closed_at IS NULL`,
-        [i.id, t.thread_id, orgId, t.donor_id]);
+    // this task belongs to closes below, on her line, as it did before.
     // JOURNEYS-4 — the outcome she picked rides onto the task, where a
     // task_outcome journey reads it (lifecycleRows).
     const J4 = await journeyMod();
     const picked = J4.TASK_OUTCOME_KEYS.includes(String(i.outcome || "")) ? i.outcome
       : (J4.TASK_OUTCOME_KEYS.includes(String(req.body.outcome || "")) ? String(req.body.outcome) : null);
-    if (picked) await run("UPDATE tasks SET outcome=? WHERE id=? AND org_id=?", [picked, t.id, orgId]);
+    viaConversation.outcome = picked;
   }
   // FIX-31: a next step's or a deadline's task is ticked through that record,
   // and the record's trigger ticks the task: one record, every view. When the
   // conversation already closed the next step, there is nothing left to tick.
-  const fresh = viaConversation ? (await query("SELECT done FROM tasks WHERE id=? AND org_id=?", [t.id, orgId]))[0] : null;
-  const linked = await require("../effects/planEffects").oneMove(orgId, t.donor_id, async () => {   // FIX-62: the close and what it moved, one turn
+  // FIX-62: the close and what it moved, one turn. FIX-258: a tick is one save, and answers once it is saved.
+  const PE = require("../effects/planEffects");
+  const linked = await (done === 1 ? PE.oneSave : PE.oneMove)(orgId, t.donor_id, async () => {
+    if (viaConversation && t.link_kind === "next_step" && t.thread_id)
+      await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND donor_id=? AND closed_at IS NULL`,
+        [viaConversation.id, t.thread_id, orgId, t.donor_id]);
+    if (viaConversation && viaConversation.outcome) await run("UPDATE tasks SET outcome=? WHERE id=? AND org_id=?", [viaConversation.outcome, t.id, orgId]);
+    const fresh = viaConversation ? (await query("SELECT done FROM tasks WHERE id=? AND org_id=?", [t.id, orgId]))[0] : null;
     const linked = fresh && fresh.done === 1 ? { ok: true } : await linkedTaskChange(req, t.id, { done });
     if (linked && linked.refused) return linked;
     if (!linked) await run("UPDATE tasks SET done=?, closed_reason=CASE WHEN ?::int = 0 THEN NULL ELSE closed_reason END, updated_at=NOW() WHERE id=? AND org_id=?", [done, done, t.id, orgId]);
     if (done !== (t.done ? 1 : 0)) await require("./taskTickEffects").afterTick({ query, run, actor, advanceCultivationPlan }, req, t, done);   // UNDO-1 item 3
+    await run(`UPDATE tasks SET completed_at=${done ? "COALESCE(completed_at, NOW())" : "NULL"}, completed_by_name=? WHERE id=? AND org_id=?`,
+      [done ? actor(req).name : null, t.id, orgId]);
     return linked;
   });
   if (linked && linked.refused) return res.status(409).json(linked.refused);
-  await run(`UPDATE tasks SET completed_at=${done ? "COALESCE(completed_at, NOW())" : "NULL"}, completed_by_name=? WHERE id=? AND org_id=?`,
-    [done ? actor(req).name : null, t.id, orgId]);
   // TASKS-2 · A REPEAT. Finishing a repeating task makes the next one, once;
   // taking the tick back takes the untouched next one away again.
   // FLOWS-1: the one place a next repeat is made (repeat.js), for every way a task is finished.
@@ -1165,15 +1168,21 @@ app.post("/threads/:id/dismiss", requireAuth, wrap(async (req, res) => {
         WHERE id = ?`, [on, on, req.params.id]);
     return res.json({ ok: true, snoozedUntil: on, dueDate: on, originalDue: t.original_due_date || t.due_date });
   }
-  await run(
-    "UPDATE threads SET closed_at = NOW(), close_kind = 'dismissed', close_reason = ? WHERE id = ?",
-    [reason, req.params.id]);
+  // FIX-258: the Thread and the journey it moves on are one save, in the person's own turn, and she is answered once it is saved.
+  const shut = await require("../effects/planEffects").oneSave(orgId, t.donor_id, async () => {
+  const { changes } = await run(
+    "UPDATE threads SET closed_at = NOW(), close_kind = 'dismissed', close_reason = ? WHERE id = ? AND org_id = ? AND closed_at IS NULL",
+    [reason, req.params.id, orgId]);
+  if (!changes) return false;   // somebody else closed it a moment ago
   // BUILD-99 Part 3 — a dismissal closes a plan step too. Deciding not to do
   // something is still deciding; the plan moves on rather than sitting on a
   // thread nobody is going to act on.
   await advanceCultivationPlan(orgId, t.donor_id, {
     actorId: actor(req).id, actorName: actor(req).name,
-  }).catch(e => console.error("[plan] advance:", e.message));
+  });
+  return true;
+  });
+  if (!shut) return res.status(400).json({ error: "Thread is already closed" });
   res.json({ ok: true, dismissed: reason });
 }));
 

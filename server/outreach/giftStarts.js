@@ -27,7 +27,7 @@ let takeOutPlans = null, advance = null, sender = null;
 const wire = d => { ({ takeOutPlans, advance, sender } = d); };   // server/outreach/journeys.js, at boot
 
 const KEEP = "Stopped, because the gift that started it was taken back. Steps already done stay done.";
-const WENT = "(s.status IN ('sent','claimed') OR (s.status = 'failed' AND COALESCE(s.error, '') LIKE 'unsure:%'))";   // autoSend.js
+const SENDS = require("./sendStates"), WENT = SENDS.WENT("s");
 const SEQ_WENT = `(s.status IN ('sent','claimed') OR ${MAY_HAVE_GONE.replace(/\b(status|error)\b/g, "s.$1")})`;
 // A sequence these gifts started. One from before the gift was kept counts only when it starts on a first gift, it began once the
 // gift was in, and the person has no other gift.
@@ -69,7 +69,7 @@ async function onePerson(db, orgId, donorId, giftIds, who) {
   if (!running.length) return [];
   // First, so that from here an email either waits no longer or was already on its way.
   await db.run(`UPDATE journey_sends SET status = 'skipped', reason = 'gift_gone', updated_at = NOW()
-    WHERE org_id = ? AND plan_id = ANY(?::text[]) AND (status = 'scheduled' OR (status = 'failed' AND COALESCE(error, '') NOT LIKE 'unsure:%'))`, [orgId, ids]);
+    WHERE org_id = ? AND plan_id = ANY(?::text[]) AND ${SENDS.WAITS()}`, [orgId, ids]);
   const onTheWay = await db.query(`SELECT s.step_id FROM journey_sends s WHERE s.org_id = ? AND s.plan_id = ANY(?::text[]) AND ${WENT}`, [orgId, ids]);
   const steps = onTheWay.length ? await J("stepWent")(db.query, orgId, onTheWay.map(r => r.step_id), sender) : [];
   if (steps.length) await db.run("UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='handled_outside' WHERE org_id=? AND id = ANY(?::text[]) AND closed_at IS NULL", [orgId, steps]);
