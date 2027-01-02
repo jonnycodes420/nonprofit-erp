@@ -61,6 +61,7 @@ const { keptDriftFollowsGifts } = require("./lib/fix140Checks");
 
 const ORG = "org_s2same";
 const ADMIN = "s2same-admin@example.org";
+const FIRST = "org_s2first", FIRST_EMAIL = "s2same-first@example.org";   // FIX-99: who works in ORG and whose login FIRST made
 const ACCT = "acct_s2same";
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 const day = n => civilPlusDays(n);
@@ -82,11 +83,13 @@ const STORED = ["/impact", "/fundraising/overview", "/drift", "/home/calls", "/m
 const ALL = [...HOME_FIRST, ...HOME_SCOPE, ...OTHERS];
 
 async function wipe() {
+  await q(`DELETE FROM org_memberships WHERE id='m_s2same'`).catch(() => {});
+  await q(`DELETE FROM org_summary WHERE org_key=$1`, [FIRST]).catch(() => {});
   const tables = (await q(`SELECT table_name FROM information_schema.columns
                             WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.table_name);
   for (let pass = 0; pass < 4; pass++) {
-    for (const t of tables) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [ORG]).catch(() => {});
-    if (await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).then(() => true).catch(() => false)) return;
+    for (const t of tables) await q(`DELETE FROM "${t}" WHERE org_id = ANY($1)`, [[ORG, FIRST]]).catch(() => {});
+    if (await q(`DELETE FROM orgs WHERE id = ANY($1)`, [[ORG, FIRST]]).then(() => true).catch(() => false)) return;
   }
 }
 const forgetStore = async () => {
@@ -99,6 +102,8 @@ async function seed() {
            VALUES ($1,'Lantern Hill Food Pantry','lantern-hill-pantry',1,'active','team',$2)`, [ORG, ACCT]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_s2same',$1,$2,$3,'Lantern Admin','admin')`,
     [ORG, ADMIN, bcrypt.hashSync("loadtest1234", 10)]);
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'Lantern Hill Annex','lantern-hill-annex',1,'active','team')`, [FIRST]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_s2first',$1,$2,$3,'Annex Admin','admin')`, [FIRST, FIRST_EMAIL, bcrypt.hashSync("loadtest1234", 10)]);
   const donors = [], gifts = [];
   const add = (id, name, email, dates, amount, tags = []) => {
     donors.push([id, name, email, JSON.stringify(tags)]);
@@ -355,6 +360,30 @@ async function fireStripe(evtId, piId, cents, email, name) {
   }
   ok("§4 a planted difference in a stored answer is found and named", c2.status === 200 && r2.differences.length === 1
     && /impact/.test(r2.differences[0].key) && r2.lines.some(l => /DIFFERENCE/.test(l)), r2.differences);
+
+  // FIX-99 · SOMEBODY WHOSE LOGIN WAS MADE BY ANOTHER ORGANIZATION. What is kept for them here is worked out again here: it was
+  // worked out in their first organization, so it was never brought up to date, and the comparison set the two side by side.
+  await q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by) VALUES ('m_s2same','u_s2first',$1,'admin','test')`, [ORG]);
+  const sw = await fetch(BASE + "/auth/switch-org", { method: "POST", headers: { authorization: `Bearer ${await login(FIRST_EMAIL)}`, "content-type": "application/json" }, body: JSON.stringify({ orgId: ORG }) });
+  const there = (await sw.json()).token, THEIRS = ["/org/setup-status", "/dashboard/home?scope=all", "/drift", "/metrics/stewardship-summary?scope=all"];
+  const keptForThem = () => q(`SELECT key, body, computed_at::text AS at FROM org_summary WHERE org_key=$1 AND user_id='u_s2first' ORDER BY key`, [ORG]);
+  let c3, r3 = {}, kept = [];
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await quiet(); await forgetStore(); await readAll(there, THEIRS);
+    kept = await keptForThem();
+    c3 = await fetch(BASE + "/org-summary/check", { method: "POST", headers: { authorization: `Bearer ${there}` } });
+    r3 = c3.status === 200 ? await c3.json() : {};
+    if (c3.status !== 200 || r3.compared >= kept.length || (r3.differences || []).length) break;
+  }
+  ok("§4 what is kept for somebody from another organization is compared with a fresh one here, and agrees",
+    c3.status === 200 && kept.length >= 3 && r3.compared >= kept.length && r3.differences.length === 0, { kept: kept.map(k => k.key), ...r3 });
+  await quiet(); await forgetStore();
+  await readAll(there, THEIRS);
+  const before99 = Object.fromEntries((await keptForThem()).map(r => [r.key, r.at]));
+  const gave = await fetch(BASE + "/donors/d_s2_y1/gifts", { method: "POST", headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: JSON.stringify({ amount: 2, date: TODAY, type: "cash", paymentMethod: "Check" }) });
+  const redone = await waitFor(async () => { const now = await keptForThem(); return now.length && now.every(r => r.at !== before99[r.key]); }, { timeout: 30000, interval: 250 }).then(r => !!r).catch(() => false);
+  ok("§4 and after a gift it is worked out again before they ask", redone, `gift ${gave.status}: ` + (await keptForThem()).filter(r => r.at === before99[r.key]).map(r => r.key.split("|")[0]).join(" "));
+  ok("§4 and nothing is kept for them in their first organization", (await q(`SELECT 1 FROM org_summary WHERE org_key=$1`, [FIRST])).length === 0);
 
   // §5 NIGHTLY-OFF · the store is written before the answer is sent, and an
   // answer marked before a write never comes back after housekeeping.

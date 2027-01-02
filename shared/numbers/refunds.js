@@ -50,6 +50,14 @@ async function refundsIn(query, orgId, from, to) {
   return { rows: Number(r && r.rows) || 0, gifts: Number(r && r.gifts) || 0, cents: Number(r && r.cents) || 0 };
 }
 
+// FIX-227 · what was refunded of one gift between two days, in cents (> 0): a gift that moves to another fund takes this
+// much less with it in that year.
+async function refundedOf(query, orgId, giftId, from, to) {
+  const { MONEY } = require("./money");
+  const [r] = await query(`SELECT COALESCE(-SUM(ROUND(g.amount * 100)), 0)::bigint AS cents FROM gifts g WHERE g.org_id = ? AND g.refund_of = ? AND ${MONEY("g")} AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?`, [orgId, giftId, from, to]);
+  return Number(r.cents);
+}
+
 // ATLAS-22 item 5 (Jarvis: "Refunded-this-year count and total correct (6 rows, $149, though the rows themselves are not
 // listed)") · THE REFUND ROWS THEMSELVES, the same WHERE as refundsIn, newest first: { date, cents (> 0), name, of }
 // where `of` is the refunded gift's own { date, cents } when the row names one. `limit` rows; the count is refundsIn's.
@@ -122,5 +130,5 @@ function stripeGivenBackCents(r, cents) {
   return l.data.reduce((n, x) => n + (x.id === r.id || x.status === "failed" || x.status === "canceled" ? 0 : Number(x.amount) || 0), cents);
 }
 
-module.exports = { stripeGivenBackCents, heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
+module.exports = { stripeGivenBackCents, heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundedOf, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };

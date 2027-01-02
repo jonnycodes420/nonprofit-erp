@@ -11,8 +11,12 @@ const { sumCents } = require("../../shared/numbers/money");
 const TW = require("../../shared/numbers/thankWindow");   // FIX-64 item 5: a count of them says since when
 
 const PW = require("../core/propertyWords");   // FIX-301: words for a donor name stock and goods, never their value
-const usd = c => { const v = (c || 0) / 100; return "$" + v.toLocaleString("en-US", v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); };
-const dayLong = d => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+// FIX-303: the formatters made once. toLocaleString and toLocaleDateString set one up on every call, and a build calls these
+// thousands of times (16% of a busy worker's time).
+const USD_PLAIN = new Intl.NumberFormat("en-US"), USD_CENTS = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const DAY_LONG = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const usd = c => { const v = (c || 0) / 100; return "$" + (v % 1 ? USD_CENTS : USD_PLAIN).format(v); };
+const dayLong = d => DAY_LONG.format(new Date(`${d}T12:00:00Z`));
 const plusDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
 const THANK_TITLE = "Thank them first", NOTE_TITLE = "Show them what their first gift did";
@@ -154,4 +158,4 @@ function cardsWithout(cards, held) {
   }).filter(c => c.items.length);
 }
 
-module.exports = { markedCard, markedMove, CAME_WHY, cardsWithout, thankWhy, THANK_TITLE, NOTE_TITLE, THANK_WHY, NOTE_WHY, NO_ASK_KINDS, allowed, thankWords, thankMove, applyHolds };
+module.exports = { usd, dayLong, markedCard, markedMove, CAME_WHY, cardsWithout, thankWhy, THANK_TITLE, NOTE_TITLE, THANK_WHY, NOTE_WHY, NO_ASK_KINDS, allowed, thankWords, thankMove, applyHolds };

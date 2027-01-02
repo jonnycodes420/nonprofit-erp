@@ -31,6 +31,7 @@ const JOB_WRITES = {
   processEmailMarketing:             "syncs an audience out and campaign activity back in",
   processQboAutoSync:                "sends waiting gifts to QuickBooks for orgs that turned auto-sync on",
   processQboAutoRead:                "reads new gifts from QuickBooks for orgs that turned automatic reading on",
+  readStripePayouts:                 "puts card gifts on the Stripe payout they reached the bank in",
   processBooksMorning:               "checks Steward's deposits against QuickBooks each morning, and only reads QuickBooks",
   processXeroAutoSync:               "sends waiting gifts to Xero for orgs that turned auto-sync on and mapped every fund",
   processTrackedSequences:           "advances a donor through a sequence the org turned on",
@@ -124,6 +125,8 @@ function normalizeJobResult(result) {
       orgs: [...new Set(orgs)],
       summary: typeof result.summary === "string" ? result.summary : null,
       counts: result.counts && typeof result.counts === "object" ? result.counts : null,
+      // FIX-314: each org's own sentence. One sentence for all would tell a customer about the others.
+      ...(result.summaryByOrg && typeof result.summaryByOrg === "object" ? { summaryByOrg: result.summaryByOrg } : {}),
     };
   }
   return { detail: typeof result === "string" ? result : null, orgs: [], summary: null, counts: null };

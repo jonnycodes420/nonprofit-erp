@@ -292,15 +292,20 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   const five = [];
   for (const n of ["q0", "q1", "q2", "q3", "q4"]) { const c = await post(admin, mk(`${n} OLD`, { scheduledAt: T })); five.push(c); await q(`UPDATE campaigns SET scheduled_at=NOW() - INTERVAL '1 minute' WHERE id=$1`, [c.id]); }
   const was0 = MAIL.length; let first = null; const hold = {};
-  onMail = async subject => {   // while the first is going: moved by an admin, new words by an admin, changed by staff, new words with a hole
-    if (first) return; first = subject;
-    const [mv, wd, st, hl] = five.filter(c => c.subject !== subject); Object.assign(hold, { mv, wd, st, hl });
+  // FIX-201: the run only takes each one and leaves the mailing to the worker, so the change is made between two of its turns.
+  const CP = require("../server/outreach/campaignPeople"), turn = CP.oneMoment;
+  const between = async () => {   // after the first is taken: moved by an admin, new words by an admin, changed by staff, new words with a hole
+    const [took] = await q(`SELECT subject FROM campaigns WHERE id = ANY($1) AND status <> 'scheduled'`, [five.map(c => c.id)]);
+    if (first || !took) return; first = took.subject;
+    const [mv, wd, st, hl] = five.filter(c => c.subject !== first); Object.assign(hold, { mv, wd, st, hl });
     await put(admin, mv.id, mk("moved NEW", { scheduledAt: T, status: "scheduled" }));
     await put(admin, wd.id, mk("words NEW", { scheduledAt: T, status: "scheduled" })); await q(`UPDATE campaigns SET scheduled_at=NOW() - INTERVAL '1 minute' WHERE id=$1`, [wd.id]);
     await put(staff, st.id, mk("staff NEW", { scheduledAt: T, status: "scheduled" })); await q(`UPDATE campaigns SET scheduled_at=NOW() - INTERVAL '1 minute' WHERE id=$1`, [st.id]);
     await q(`UPDATE campaigns SET email_blocks=$2::jsonb WHERE id=$1`, [hl.id, JSON.stringify(HOLE)]);
   };
-  await jobs.processScheduledCampaigns(); await wait(150); onMail = null;
+  CP.oneMoment = async fn => { const r = await turn(fn); await between(); return r; };
+  try { await jobs.processScheduledCampaigns(); } finally { CP.oneMoment = turn; }
+  for (let i = 0; i < 200 && (await q(`SELECT 1 FROM campaigns WHERE id = ANY($1) AND status = 'sending'`, [five.map(c => c.id)])).length; i++) await wait(50);
   const went = MAIL.slice(was0).map(m => m.subject).sort();
   ok("§11 only the first, and the one still due, with its new words", went.join("|") === [first, "words NEW"].sort().join("|"), went);
   const now11 = {}; for (const k of Object.keys(hold)) now11[k] = (await row(hold[k].id)).status;
@@ -485,7 +490,7 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   const KNOWN = { "server/outreach/routes.js": 5,   // create, take-template, withdraw, approve, save: each one's status is statusFor's
     "server/outreach/campaignYes.js": 1,            // a rename from Fundraising, statusFor's too
     "routes/jobs.js": 1,                            // a scheduled one that failed its check: a draft, or back where it was
-    "server/boot/helpers-4.js": 1,                  // the end of a send: sent or failed
+    "server/outreach/campaignSend.js": 1,           // the end of a send: sent or failed
     "server/mail/emailCompose.js": 1, "server/reports/reportPeople.js": 1, "server/reports/fundraising.js": 1, "server/donors/giftAttribution.js": 1, "server/give/p2pCampaign.js": 1, "server/give/pages.js": 1, "server/org/data.js": 1 };   // new drafts and fundraising goals
   const seen = asks.reduce((o, f) => ({ ...o, [f]: (o[f] || 0) + 1 }), {});
   ok("§10 and nothing new hands one a status", Object.keys({ ...seen, ...KNOWN }).every(f => seen[f] === KNOWN[f]), seen);

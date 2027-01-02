@@ -78,7 +78,21 @@ async function turnOnAfter(t, id, did) {
 // When what she pressed fails after that, she is told the switch moved.
 const alsoOn = (t, e, what) => { if (t) e.message = `${e.message || "Something went wrong."} Campaign emails are on now, but this email ${what}.`; return e; };
 
-function plainQuestion({ segment, count, at = null, zone, approve = false, passed = false }) {
+// FIX-201: the box for an email that stopped partway. The words and the list of its own press, and only who hasn't had it.
+function restQuestion(count, { had, kept, notNow }) {
+  const out = notNow.reduce((n, r) => n + r.n, 0), num = n => n.toLocaleString("en-US"), word = s => (s === "In the Trash" ? "in the Trash" : lower(s)), said = [];
+  if (had) said.push(`${had === 1 ? "The 1 person who already got it won't" : `The ${num(had)} people who already got it won't`} get it again. The words are the ones you sent.`);
+  else said.push("The words are the ones you sent.");
+  if (out) said.push(`${people(out)} from your list ${out === 1 ? "isn't" : "aren't"} included now: ${notNow.map(r => `${num(r.n)} ${word(r.reason)}`).join(", ")}.`);
+  if (!kept) said.push("Steward didn't keep this one's list, so it goes to everyone this email goes to today who hasn't had it.");
+  if (!(count > 0)) return { title: "There's nobody left to send this to", body: said.slice(1).join("\n\n"), yes: false, no: "Close" };
+  return { title: `Send the rest to ${people(count)}?`, body: said.join("\n\n"), yes: `Send to ${people(count)}` };
+}
+export const endQuestion = ({ left }) => ({ title: "Don't send the rest?", yes: "Don't send the rest", no: "Go back",
+  body: `${left == null ? "Whoever hasn't had this email" : left === 1 ? "The 1 person who hasn't had this email" : `The ${people(left)} who haven't had this email`} won't get it. To write to them later, start a new email.` });
+
+function plainQuestion({ segment, count, at = null, zone, approve = false, passed = false, rest = null }) {
+  if (rest) return restQuestion(count, rest);
   const seg = asGroup(segment);
   if (!(count > 0)) return { title: "Nobody can get this yet", body: "Open it to choose who it goes to.", yes: false, no: "Close" };
   const all = wide(seg), n = people(count), when = passed ? ", within five minutes" : at ? `, on ${whenWords(at, zone)}` : "", last = at && !passed ? "You can change it until then." : "Once it goes, it can't be taken back.";
@@ -160,7 +174,7 @@ async function sendIfYes(id, now, onSending, version) {
   } catch (e) {
     if (e.error === "admin_only") reloadMailTypes();   // an admin approves first now: the button becomes the one that asks
     if (e.error === "others_changed") next = { ...now, turnsOn: e.turnsOn };
-    else if (e.error === "audience_changed") next = { who: e.who, count: e.count, mark: e.mark, segment: e.segment, turnsOn: e.turnsOn, onNow: on && turned };
+    else if (e.error === "audience_changed") next = { who: e.who, count: e.count, mark: e.mark, segment: e.segment, rest: e.rest, turnsOn: e.turnsOn, onNow: on && turned };
     else throw alsoOn(on && turned, e, "wasn't sent");
   } finally { onSending(false); }
   return sendIfYes(id, next, onSending, version);

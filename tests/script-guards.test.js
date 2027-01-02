@@ -616,6 +616,8 @@ const PROD_READONLY = [
   "fix294-joined-readonly",
   // FIX-307: lists, by org and record id, merges whose two first or middle names may be two people's; no names, READ ONLY session, no --apply.
   "fix307-joined-readonly",
+  // FIX-227: counts, by org, split gifts with a refund, split gifts lowered by Stripe, and refunds left behind by a moved gift; no names, no amounts, READ ONLY transaction, no --apply.
+  "fix227-split-refunds-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.
@@ -770,6 +772,7 @@ const EXEMPT = {
   "stagingWalkOrg": "FIX-68 — a module, not a command: exports dressWalkOrg(q, org) and tidyWalkTitles(q, org), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging).",
   "stagingLatePlan": "FIX-274 — a module, not a command: exports run({ q, base, org, env }), called only by staging-donor-links.js after every one of its refusals (writerBase --staging, the server says staging, the same database, a Stripe test key, a fixture organization). No require.main entry; reads no BASE or DATABASE_URL, and its network is the server it is handed and Stripe's test mode",
   "stagingStoppedAdd": "FIX-206 — a module, not a command: exports stoppedAdd({ q, api, token, org }), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
+  "stagingStoppedCampaign": "FIX-201 — a module, not a command: exports stoppedCampaign({ q, org }), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network, and mails nobody",
   "stagingWalkerSeat": "FIX-92 — a module, not a command: exports seatWalker(q), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "sales-staging-seed": "SALES-1 — a module, not a command: exports seedSales(q) and is called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). It has no require.main entry and reads no BASE, DATABASE_URL or network",
   "sales-staging-prospects": "SALES-2 — a module, not a command: exports seedProspects(q, owner) and is called only by sales-staging-seed.js (itself called only by staging-seed.js, which refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",

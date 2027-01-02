@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
+const { withAmbientTransaction } = require("../../db");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { clockAsked } = require("../shared/clockAsked");   // FIX-222: the one reader of a picked time
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
@@ -17,6 +18,7 @@ const VER = require("./campaignVersion");   // FIX-164: which version of the ema
 const { sql } = require("../db/sql");
 const YES = require("./campaignYes");   // FIX-135: whose yes sends a campaign
 const PEOPLE = require("./campaignPeople");   // FIX-181: and who that yes covers
+const SEND = require("./campaignSend");   // FIX-201: a campaign on its way
 const UNFILLED = require("../../shared/numbers/unfilled");   // FIX-277: what counts as a field nobody filled
 
 const routers = {
@@ -30,7 +32,7 @@ const {
   checkWriteAccess, displayNameCase, donorFacingOrgName, escapeHtml, filterBySegment, mailPolicy,
   orgSendingIdentity, orgToday, orgTz, orgTzName, pruneCampaignAssets, query,
   recordAssetPointerHistory, orgMaySendEmail, requireAdmin, requireAuth, resend,
-  resolveOrgBrandTheme, resolveSegmentSpec, run, runCampaignSend, trashRow, unsubscribeEmailFooterHtml, uuid,
+  resolveOrgBrandTheme, resolveSegmentSpec, run, trashRow, unsubscribeEmailFooterHtml, uuid,
   wrap, queryTx, runTx, withTransaction,
 } = ctx;
 let PT = null;
@@ -705,12 +707,22 @@ app.get("/campaigns/:id", requireAuth, wrap(async (req, res) => {
 app.get("/campaigns/:id/who", requireAuth, wrap(async (req, res) => {
   const [campaign] = await query("SELECT * FROM campaigns WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+  // FIX-201: one that stopped partway: the people of its own press who haven't had it, and who of them isn't included now.
+  const rest = campaign.status === "sending" ? await SEND.stopped(req.user.orgId, campaign.id) : null;
+  if (rest) return res.json(await restAnswer(req, rest));
   // FIX-322: an admin whose email waits only on Campaign emails reads who gets it once they are on; the box says it turns them on.
   const turnsOn = await require("./campaignTurnOn").sendTurnsOn(query, req, await orgMaySendEmail(req.user.orgId), campaign.id);
   const { said, aud } = await PEOPLE.together(campaign, req.user.orgId, campaignAudience, { asIfOn: !!turnsOn });
   if (aud.orgGate.reason === "org_gate_unreadable") return res.status(503).json({ error: "who_unreadable", message: "Steward couldn't read who gets this." });   // not "nobody"
   res.json({ ...await require("./whoGetsIt").whoGetsIt(campaign, req.user.orgId, aud, said), ...(turnsOn ? { turnsOn } : {}) });
 }));
+
+// What the box about the rest is asked, and what the press is held to: never the group, which the press has nothing to do with any more.
+async function restAnswer(req, rest) {
+  const turnsOn = await require("./campaignTurnOn").sendTurnsOn(query, req, { send: true }, rest.c.id), WHO = require("./whoGetsIt");
+  const now = await WHO.whoGetsIt(rest.campaign, req.user.orgId, { ...rest.aud, orgGate: { send: true } }, rest.s ? null : undefined);
+  return { ...now, rest: await SEND.restFor(rest), ...(turnsOn ? { turnsOn } : {}) };
+}
 
 // FIX-277: why a draft whose time has gone didn't go, on its row and when it is opened. A read that fails says nothing.
 async function missedNote(c) {
@@ -1156,6 +1168,7 @@ app.post("/campaigns/:id/send", requireAuth, YES.onlyYes, checkWriteAccess, wrap
   const version = VER.sentVersion(req.body && req.body.expect && req.body.expect.version);
   if (!campaigns.length) return version ? VER.refuseDeleted(req, res) : res.status(404).json({ error: "Campaign not found" });
   const campaign = campaigns[0];
+  if (campaign.status === "sending") return sendTheRest(req, res, campaign);
   if (version && VER.hasGone(campaign)) return VER.refuseGone(req, res);
   if (version && version !== await VER.versionOf(campaign)) return VER.refuseOlder(req, res, { query, now: campaign, version });
   if (campaign.status === "sent") return res.status(400).json({ error: "Campaign already sent" });
@@ -1197,29 +1210,61 @@ app.post("/campaigns/:id/send", requireAuth, YES.onlyYes, checkWriteAccess, wrap
   // retry after a lost answer, a second tab) both read 'draft', both marked it
   // sending and both ran the loop below, so every donor got the campaign
   // twice. One UPDATE now decides which press sends; the other is told it is
-  // already going. A send stuck in 'sending' for 15 minutes (the server died
-  // mid-loop) may be pressed again, as before.
+  // already going.
+  // FIX-201: the mark, who it goes to and the worker's job are one save, so it is never "sending" with nobody to send it.
   // FIX-164: what goes is the campaign read above. A save landing since then would be marked sent with words nobody was
   // sent, so with a version the row is asked once more under its lock.
-  const { claimed, newer } = await withTransaction(async client => {
+  const { claimed, newer } = await withAmbientTransaction(async () => {
     if (version) {
-      const [now] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [campaign.id, req.user.orgId]);
+      const [now] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [campaign.id, req.user.orgId]);
       if (now && !VER.hasGone(now) && version !== await VER.versionOf(now)) return { newer: now };
     }
-    return { claimed: await queryTx(client,
+    const claimed = await query(
       `UPDATE campaigns SET status='sending', updated_at=NOW()
-        WHERE id=? AND org_id=? AND status IS DISTINCT FROM 'sent'
-          AND (status IS DISTINCT FROM 'sending' OR updated_at < NOW() - interval '15 minutes')
-        RETURNING id`, [campaign.id, req.user.orgId]) };
+        WHERE id=? AND org_id=? AND COALESCE(status,'') NOT IN ('sent','sending')
+        RETURNING id`, [campaign.id, req.user.orgId]);
+    if (claimed.length) await SEND.keep(campaign, aud, actor(req), recipientCount);
+    return { claimed };
   });
   if (newer) return VER.refuseOlder(req, res, { query, now: newer, version });
-  if (!claimed.length) {
-    req.audit && req.audit.skip && req.audit.skip("a second press of Send changes nothing");
-    return res.status(409).json({ error: "already_sending", message: "This campaign is already going out. Nothing was sent twice." });
-  }
+  if (!claimed.length) return alreadyGoing(req, res);
   res.json({ queued: true, recipientCount });
+}));
 
-  setImmediate(() => runCampaignSend(campaign, org, aud).catch(e => console.error(`[campaign:${campaign.id}] the send could not start:`, e.message)));
+// ── FIX-201 · ONE THAT STOPPED PARTWAY ─────────────────────────────────────
+// Whoever may send an email may send the rest of it, or end it (YES.onlyYes).
+function alreadyGoing(req, res) {
+  req.audit && req.audit.skip && req.audit.skip("a second press of Send changes nothing");
+  return res.status(409).json({ error: "already_sending", message: "This campaign is already going out. Nothing was sent twice." });
+}
+async function sendTheRest(req, res, campaign) {
+  const orgId = req.user.orgId, rest = await SEND.stopped(orgId, campaign.id);
+  if (!rest) return alreadyGoing(req, res);
+  if (campaign.retired_at) return res.status(409).json(RETIRED);
+  const addrGate = await bulkSendAddressGate(orgId);
+  if (!addrGate.ok) return res.status(400).json({ error: addrGate.reason, message: addrGate.message });
+  const gate = await orgMaySendEmail(orgId);
+  if (!gate.send) return res.status(400).json({ error: "mail_off", message: "Donor mail is off in Settings, so nothing was sent. Turn it on, then send the rest." });
+  const now = await restAnswer(req, rest), expect = req.body && req.body.expect;
+  if (!require("./whoGetsIt").stillSo(expect, now)) {
+    req.audit.skip("who gets it changed, so nothing was sent");
+    return res.status(409).json({ error: "audience_changed", message: "Who gets this changed, so nothing was sent.", ...now });
+  }
+  if (req.body && req.body.check === true) { req.audit.skip("asked before it goes, so nothing was sent"); return res.json({ ready: true }); }
+  const TURN = require("./campaignTurnOn");
+  if (await TURN.campaignEmailsOff(query, orgId)) return res.status(400).json({ error: "campaign_emails_off", message: `${TURN.OFF_SENTENCE} ${TURN.ASK}` });
+  if (!(await SEND.goOn(rest, actor(req), now.count))) return alreadyGoing(req, res);
+  res.json({ queued: true, recipientCount: now.count });
+}
+app.post("/campaigns/:id/end-send", requireAuth, YES.onlyYes, checkWriteAccess, wrap(async (req, res) => {
+  const [mine] = await query("SELECT id FROM campaigns WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
+  if (!mine) return res.status(404).json({ error: "Campaign not found" });
+  const rest = await SEND.stopped(req.user.orgId, req.params.id);
+  if (!rest || !(await SEND.end(rest, actor(req)))) {
+    req.audit.skip("it isn't stopped any more");
+    return res.status(409).json({ error: "not_stopped", message: "This email isn't stopped any more, so nothing was changed." });
+  }
+  res.json({ ended: true });
 }));
 }
 

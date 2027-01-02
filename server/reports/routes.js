@@ -302,11 +302,11 @@ const STORED = require("./storedReports");
 // it opens for the same people. Asked before the store, so no kept copy answers for it.
 const MAJOR_GIFTS_REPORTS = new Set(["solicitations"]);
 const majorGiftsReport = (req, res, next) => { if (MAJOR_GIFTS_REPORTS.has(req.params.key) && RR.needsMajorGifts(req, res)) return; next(); };
-// A kept answer lives for the day, across a deploy. The giving summary's shape changed (FIX-243: which days an old total is
-// for), so its key says so: raise it whenever that answer's shape or rule changes, and an earlier build's is never read.
-const GIVING_SUMMARY_V = "v2";
+// A kept answer lives for the day, across a deploy. When a report's shape or rule changes (FIX-243: which days an old total is
+// for; FIX-227: a refund of a split gift comes off each fund), its key says so and an earlier build's is never read
+// (storedReports.VERSION).
 app.get("/reports/:key", LANE.middleware, requireAuth, majorGiftsReport, OS.cached("report", { perUser: false,
-  vary: req => (req.params.key === "giving-summary" ? GIVING_SUMMARY_V : null),
+  vary: req => STORED.VERSION[req.params.key] || null,
   when: req => (req.params.key === "giving-summary" && !req.query.format) || STORED.isStoredAsk(req),
   reads: req => STORED.depsFor(req.params.key), stale: req => STORED.mayBeStale(req.params.key) }), wrap(async (req, res) => {
   const { key } = req.params;

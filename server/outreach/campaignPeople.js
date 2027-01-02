@@ -167,13 +167,13 @@ const changing = (table, held) => async (q, req, id) => {
 
 // ── THE SEND ───────────────────────────────────────────────────────────────
 // What the audience says and who is in it, as one moment of the database. `audience` is the send's own campaignAudience.
-const together = (campaign, orgId, audience, opts = {}) => withAmbientTransaction(async () => {
-  await query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
-  return { said: await says(query, orgId, campaign.segment), yes: (await keptFor(query, orgId, [campaign.id])).get(campaign.id), aud: await audience(campaign, orgId, opts) };
-});
-// A scheduled email's turn: { aud } is who to mail, never to be read again; { off: true } is nobody.
+const oneMoment = fn => withAmbientTransaction(async () => { await query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"); return fn(); });
+const whoNow = async (campaign, orgId, audience, opts = {}) => ({ said: await says(query, orgId, campaign.segment), yes: (await keptFor(query, orgId, [campaign.id])).get(campaign.id), aud: await audience(campaign, orgId, opts) });
+const together = (campaign, orgId, audience, opts = {}) => oneMoment(() => whoNow(campaign, orgId, audience, opts));
+// A scheduled email's turn: { aud } is who to mail, never to be read again; { off: true } is nobody. Called inside oneMoment(),
+// which takes the email and saves who gets it too (FIX-201).
 async function atTheSend(campaign, audience) {
-  const { said, yes, aud } = await together(campaign, campaign.org_id, audience);
+  const { said, yes, aud } = await whoNow(campaign, campaign.org_id, audience);
   if (aud.orgGate.reason === "org_gate_unreadable") throw new Error("who gets it could not be read");
   return yes && differs(yes, said) ? { off: true } : { off: false, aud };
 }
@@ -279,4 +279,4 @@ register("audiences", {
 register("saved_reports", { changing: changing("saved_reports", "FOR NO KEY UPDATE") });
 register("donors", { merged, unmerged });
 
-module.exports = { says, differs, markOf, turn, keepYes, together, atTheSend, heldBack, toDrafts, using };
+module.exports = { says, differs, markOf, turn, keepYes, together, oneMoment, atTheSend, heldBack, toDrafts, using };
