@@ -168,6 +168,7 @@ function dedupeKeyOf(opts) {
     .digest("hex");
 }
 async function recordBlocked(opts, donorId, reason = null, typeKey = null) {
+  if (opts._stewardNeverHold) return;   // FIX-201: this email may have gone already, and a copy somebody can let go would be a second one
   const orgId = opts._stewardOrgId;
   const kind = String(opts._stewardKind || "supporter");
   // FIX-169: the sender said whose it is, and the row keeps that it did. A row from before a sender said so is only the

@@ -21,7 +21,7 @@ const lbl = { fontSize: 11.5, fontWeight: 700, color: T.ink3, marginBottom: 4, d
 const btn = (primary, danger) => ({ background: danger ? T.terracotta : primary ? T.greenDk : T.white, color: primary || danger ? T.onFill : T.ink, border: primary || danger ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 
-// gift: { id, amount, date }; leftCents: what is still refundable.
+// gift: { id, amount, date, fund_lines }; leftCents: what is still refundable. FIX-227: a split gift says where its refund comes off.
 export default function RefundDialog({ gift, leftCents, onClose, onSaved }) {
   const [f, setF] = useState({ amount: String(leftCents / 100), date: orgTodayCivil(), reason: "" });
   const [busy, setBusy] = useState(false);
@@ -30,6 +30,7 @@ export default function RefundDialog({ gift, leftCents, onClose, onSaved }) {
   const [done, setDone] = useState(null);
   const req = useRequired();
   const box = useRef(null);
+  const funds = (gift.fund_lines || []).map(l => l.fundName || "a fund that is gone");
   const send = async (stripeOk) => {
     if (!amountsOk(f.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
@@ -64,6 +65,9 @@ export default function RefundDialog({ gift, leftCents, onClose, onSaved }) {
         <div style={{ fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>
           The {usd(Math.round(Number(gift.amount) * 100))} gift stays on file. The refund is a separate row against it, totals net it out, and its receipt is voided and reissued for what remains.
         </div>
+        {!done && funds.length > 1 && <div data-testid="refund-split" style={{ fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>
+          This gift is split between {funds.slice(0, -1).join(", ")} and {funds[funds.length - 1]}. The refund comes off each of them in the same shares.
+        </div>}
         {done ? <>
           <div role="status" data-testid="refund-done" style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{done}</div>
           <div style={{ display: "flex", justifyContent: "flex-end" }}><button type="button" style={btn(true)} onClick={onClose}>Done</button></div>

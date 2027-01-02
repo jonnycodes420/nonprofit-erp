@@ -32,7 +32,7 @@ export function SplitGiftRow({ v, onDelete }) {
       <td colSpan={3} style={{ padding: "10px 14px" }}>
         <span style={{ fontWeight: 600, color: T.ink }}>{t.description}</span>
         <span style={{ fontSize: 11, color: T.ink3, marginLeft: 8 }}>
-          One gift, split across {t.split_lines} funds{v.lines.length < Number(t.split_lines) ? `. Showing the ${v.lines.map(l => l.fund_name).join(", ")} part.` : ":"}
+          One {t.row_amount < 0 ? "refund" : "gift"}, split across {t.split_lines} funds{v.lines.length < Number(t.split_lines) ? `. Showing the ${v.lines.map(l => l.fund_name).join(", ")} part.` : ":"}
         </span>
       </td>
       <td style={{ padding: "10px 14px" }}>

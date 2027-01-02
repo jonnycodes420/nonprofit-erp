@@ -84,7 +84,7 @@ async function fix237bChecks({ ok, same, q, one, org, boot, kill, freePort, unti
   let tags = 0;
   async function stop(kind, arm, go = bring) {
     const o = await set(), tag = `${kind}${++tags}`, id = `imp_f237b${tag}abcdef`, d = await dying("web", tag, only(arm, o), w => go(kind, w.base, o, id));
-    if (!d.gone) throw new Error(`${tag}: the server was never stopped`);
+    if (!d.gone) throw new Error(`${tag}: the server was never stopped, and it answered ${said(d.r)}`);
     return { o, id, kind, just: await left(o) };
   }
   const SAVED = { workbook: "INSERT INTO donors", notes: "INSERT INTO interactions", older: "INSERT INTO gifts" }, KINDS = Object.keys(SAVED);

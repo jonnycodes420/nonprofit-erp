@@ -24,7 +24,7 @@
 // the double it loses come back together. A text that is itself JSON (a group's report rule is saved so) is read, and is one place too.
 "use strict";
 const DB = require("../db/query");
-const { noMergeNow, joinParts } = require("./splitFunds");
+const { noMergeNow, joinParts, refundsFollow } = require("./splitFunds");
 const { cents } = require("../../shared/numbers/fundLines");
 
 const holdFor = (query, orgId) => noMergeNow(query, orgId);
@@ -168,6 +168,7 @@ async function follow(orgId, giftId) {
     for (const [table, key] of [["gifts", "id"], ["gift_fund_lines", "gift_id"], ["fin_transactions", "gift_id"]])
       await DB.run(`UPDATE ${table} SET fund_id = ? WHERE org_id = ? AND ${key} = ? AND fund_id = ANY(?::text[])`, [keeperId, orgId, giftId, mergeIds]);
   }
+  await refundsFollow(DB.query, DB.run, orgId, [giftId]);
   return (await DB.query("SELECT * FROM gifts WHERE org_id = ? AND id = ?", [orgId, giftId]))[0] || null;
 }
 

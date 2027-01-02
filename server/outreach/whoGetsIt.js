@@ -24,7 +24,7 @@ async function whoGetsIt(campaign, orgId, aud, said) {
   return {
     count: await require("./onePerAddress").toSend(campaign.id, aud),
     who: crypto.createHash("sha256").update(JSON.stringify(plain(audienceOf(campaign.segment)))).digest("hex").slice(0, 24),
-    mark: require("./campaignPeople").markOf(said),
+    ...(said ? { mark: require("./campaignPeople").markOf(said) } : {}),   // FIX-201: none for the rest of an email: its people are kept
     segment: await namedSegment(campaign, orgId),
   };
 }

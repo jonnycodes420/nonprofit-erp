@@ -793,7 +793,7 @@ async function reportBookkeeper(orgId, p) {
   });
   // MOPUP-2: a gift split across funds is one row per fund line (splitGiftRows.js).
   const split = splitGiftRows(giftRows,
-    await NUMBERS.fundLines.linesFor(query, orgId, giftRows.map(r => r.giftId)), bkDollars);
+    await NUMBERS.fundLines.partsFor(query, orgId, giftRows.map(r => r.giftId)), bkDollars);
   // MOPUP-3: filtered to a fund, only that fund's lines are the file.
   const out = fundId ? split.filter(r => r.fundId === fundId) : split;
   const giftCount = giftCountOf(out);

@@ -429,10 +429,10 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
               WHERE sc.gift_id = g.id AND sc.org_id = g.org_id) AS soft_credit_to,
             -- FIX-92: who the tribute tells ("Tell: the Lee family"), on the gift's own row
             ${require("../core/giftTold").TOLD("g")} AS tribute_tell,
-            -- GIFTS-2: a gift split across funds carries its lines, largest first
-            (SELECT json_agg(json_build_object('fundId', l.fund_id, 'fundName', lf.name, 'amount', l.amount) ORDER BY l.amount DESC, l.fund_id)
-               FROM gift_fund_lines l LEFT JOIN fin_funds lf ON lf.id = l.fund_id AND lf.org_id = l.org_id
-              WHERE l.gift_id = g.id AND l.org_id = g.org_id) AS fund_lines
+            -- GIFTS-2: a gift split across funds carries its lines, largest first. FIX-227: as they are now, and a refund of it carries what came off each
+            (SELECT json_agg(json_build_object('fundId', gf.fund_id, 'fundName', lf.name, 'amount', gf.amount) ORDER BY ABS(gf.amount) DESC, gf.fund_id)
+               FROM ${require("../../shared/numbers/fundLines").GIFT_FUND_ROWS("g")} gf LEFT JOIN fin_funds lf ON lf.id = gf.fund_id AND lf.org_id = g.org_id
+              WHERE gf.amount <> 0 AND EXISTS (SELECT 1 FROM gift_fund_lines l WHERE l.gift_id = COALESCE(g.refund_of, g.id) AND l.org_id = g.org_id)) AS fund_lines
        FROM gifts g LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
        LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id
       WHERE g.donor_id = ? AND g.org_id = ? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [d.id, req.user.orgId]);

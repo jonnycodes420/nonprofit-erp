@@ -1124,6 +1124,8 @@ require("../../routes/crm").mount({ buildSha: BUILD_SHA, notifyUserOnce,
 // timer; the worker lanes still run, because an import's recent gifts are
 // queued work, not a tick. STEWARD_PROCESS=web runs no lanes at all.
 DB_READY.then(() => {
+  require("../outreach/campaignSend").wire({ campaignAudience, runCampaignSend, bulkSendAddressGate, getOrgAccessState, orgMaySendEmail, openAdminTask,
+    forgetMailGate: orgId => orgMailGateCache.delete(orgId) });   // FIX-201
   const JQ = require("../jobs/jobQueue");
   JQ.start({ scheduler: !backgroundTicksDisabled(), build: BUILD_SHA });
   const refresh = () => require("../perf/holders").as("tick queue health", () => JQ.refreshHealth()).catch(() => {});   // SCALE-4: named on the card

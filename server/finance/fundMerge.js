@@ -150,6 +150,8 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
     if (back.size) wentBack.set(r.table, back);
   }
   await SPLITS.booksFollow(client, orgId, { gifts: Object.values(split.gifts || {}).flat(), books, funds: [m.keeper_id, ...ids] }, { runTx });
+  // FIX-227: and every refund on its gift's fund, whichever of the two this Undo had to leave where it is
+  await SPLITS.refundsFollow((s, p) => queryTx(client, s, p), (s, p) => runTx(client, s, p), orgId, [...Object.values(split.gifts || {}).flat(), ...joined.map(j => j.gift), ...Object.values(split.of || {})]);
   const inside = await PLACES.moveBack(client, orgId, funds.inside, m.later, { queryTx, runTx });
   await PLACES.freshLines(client, orgId, { runTx });
   const into = (t, k) => (stay.get(t) || stay.set(t, new Set()).get(t)).add(k);

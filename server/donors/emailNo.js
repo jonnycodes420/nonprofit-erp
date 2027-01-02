@@ -30,7 +30,7 @@ const ms = v => (v == null ? 0 : new Date(v).getTime());
 
 // The evidence. `upto`: only what was so by then (a couple's record, the day it was split).
 async function find(q, orgId, id, { upto = null, depth = 0 } = {}) {
-  const [d] = await q(`SELECT id, name, kind, email, do_not_email, created_at, created_by, created_by_name, created_import_id, marks_kept, marks_kept_at FROM donors WHERE id = ? AND org_id = ?`, [id, orgId]);
+  const [d] = await q(`SELECT id, name, kind, email, do_not_email, created_at, created_by, created_by_name, created_import_id, marks_kept, marks_kept_at, list_marks, list_marks_at FROM donors WHERE id = ? AND org_id = ?`, [id, orgId]);
   if (!d) return null;
   const by = upto == null ? Infinity : ms(upto), main = low(d.email), marked = d.do_not_email === true || upto != null;
   const all = await everyAddress(q, orgId, [id]), about = await whose(q, orgId, all);
@@ -97,6 +97,7 @@ async function find(q, orgId, id, { upto = null, depth = 0 } = {}) {
     return say("staff", { at: c.at, by: known ? c.name.replace(/^An /, "an ") : null });
   }
   if (noted) return say("import", { at: noted.at });
+  if (ms(d.list_marks_at) > since && String(d.list_marks || "").split(", ").includes("do not email")) return say("import", { at: d.list_marks_at });   // FIX-189: a list had their email before they were added
   if (d.created_import_id) return say("import", { at: d.created_at });
   // On file since history began, and nothing in it: they were marked as they were added.
   if (!merges.length && ms(d.created_at) > HISTORY_BEGAN && !/^system:/.test(d.created_by || "system:")) return say("staff", { at: d.created_at, by: d.created_by_name || null });

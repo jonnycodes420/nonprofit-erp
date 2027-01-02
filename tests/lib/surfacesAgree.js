@@ -1238,9 +1238,13 @@ async function readOnce(orgId, ctx) {
       if (!g) diffs.push(`the fund ledger holds ${money(Number(s.c))} for gift ${s.gift_id}, which no longer exists${at}`);
       else if (Number(s.c) !== g.cents) diffs.push(`the fund ledger holds ${money(Number(s.c))} for a gift of ${money(g.cents)}${at}`);
     }
-    const byFund = new Map((await q(`SELECT fund_id, (COALESCE(SUM(ROUND(amount * 100)) FILTER (WHERE type = 'income'), 0)
-        - COALESCE(SUM(ROUND(amount * 100)) FILTER (WHERE type = 'expense'), 0))::bigint AS c FROM fin_transactions WHERE org_id = $1 GROUP BY fund_id`, [orgId]))
-      .map(r => [r.fund_id, Number(r.c)]));
+    // FIX-227: the stamp of a split gift, or of a refund of one, is shared out over the gift's funds, by hand (fundShares.js). Held to the
+    // raw stamp, this check wanted the refund on the largest fund alone.
+    const share = await require("./fundShares").fundShares(q, orgId), byFund = new Map();
+    for (const t of await q(`SELECT gift_id, fund_id, type, ROUND(amount * 100)::bigint AS c FROM fin_transactions WHERE org_id = $1 AND type IN ('income', 'expense')`, [orgId])) {
+      const sign = t.type === "expense" ? -1 : 1, parts = (t.gift_id && share(t.gift_id, Number(t.c))) || { [t.fund_id]: Number(t.c) };
+      for (const [f, c] of Object.entries(parts)) byFund.set(f, (byFund.get(f) || 0) + sign * c);
+    }
     for (const f of (fundsDetail && fundsDetail.funds) || [])
       agree(`the ${f.name} fund's balance${at}`, [["its ledger stamps", byFund.get(f.id) || 0], ["Finance's fund card", Number(f.balanceCents)]], money);
   }

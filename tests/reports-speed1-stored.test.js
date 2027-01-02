@@ -138,7 +138,7 @@ const asksFor = () => {
     // SPEED-4: the refresh after a change runs at once, so the next read may already be a stored answer;
     // never the one from before the gift: computed live, or stored by a computation after it.
     const notOld = async (a, path) => !a.stored || rows(await q(`SELECT 1 FROM org_summary WHERE org_key=$1 AND key=$2 AND computed_at >= $3`,
-      [ORG, `report|*|${path.includes("?") ? path : path + "?"}`, tDoor])).length === 1;
+      [ORG, require("../server/reports/storedReports").keyForPath(path), tDoor])).length === 1;
     ok(`§2 ${name}: the next read is fresh, not the stored answer from before`, before.stored && (await notOld(after, P)) && (await notOld(sAfter, S)), { before: before.stored, after: after.stored, sybunt: sAfter.stored });
     ok(`§2 ${name}: and the answer moved with the gift`, after.body !== before.body || sAfter.body !== sBefore.body);
     await drainQueue(q, { orgId: ORG });

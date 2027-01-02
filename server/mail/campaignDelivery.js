@@ -19,6 +19,7 @@ const n = v => Number(v || 0).toLocaleString("en-US");
 // FIX-132: every reason the send can write (`suppressed: <reason>`) has its own true words. It used to say "On your
 // do-not-email list" for all of these, about somebody who had died and somebody who had never given.
 const LEFT_OUT = {
+  ended: "Not sent: the rest of this email was ended",   // FIX-201
   same_address: "Shares an address with someone who got it", deceased: "Marked deceased", do_not_contact: "Marked do not contact", donor_never: "Set to Never",
   no_first_gift_version: "Has never given, and this letter thanks them for giving", blocked_address: "On the list Steward never mails", sample_donor: "A sample record, not a real person",
   in_trash: "In the Trash", nobody_found: "No longer in Steward",   // FIX-169
@@ -53,10 +54,14 @@ function reasonWord(r) {
 
 const NOBODY = "Not sent: nobody could receive it";
 const NOBODY_REASON = "Nobody in its audience had an email address Steward may send to (no address, unsubscribed, bounced, or marked do not email).";
-function sentenceFor(status, sent, total) {
+// `way`: for one on its way, how many its press was for, and whether it stopped (server/outreach/campaignSend.js wayOf, FIX-201).
+function sentenceFor(status, sent, total, way = null) {
   const notSent = Math.max(0, total - sent);
   if (status === "draft" || status === "scheduled" || status === "awaiting_approval") return null;
-  if (status === "sending") return `Sending · ${n(sent)} of ${n(total)} so far`;
+  if (status === "sending") {
+    const of = way && way.emails != null ? ` of ${n(way.emails)}` : "";
+    return way && way.stopped ? `Stopped · sent to ${n(sent)}${of}` : `Sending · ${n(sent)}${of} so far`;
+  }
   if (total > 0 && sent === 0) return "Not sent";
   if (status === "failed") return "Not sent";
   // TRUTH-3 (W-1107-Fundraising-16X): a campaign that reached nobody never says "Sent".
@@ -83,6 +88,7 @@ async function deliveryFor(orgId, campaigns) {
                WHERE b.campaign_id = r.campaign_id AND b.address_key IS NULL AND b.sent_at IS NOT NULL AND ${EMAIL_KEY_SQL("b.email")} = ${EMAIL_KEY_SQL("r.email")})) AS nobody_there
        FROM campaign_recipients r WHERE r.org_id=? AND r.campaign_id IN (${ph}) AND r.sent_at IS NULL
       GROUP BY 1, 2, 4`, [orgId, ...ids]);
+  const ways = await require("../outreach/campaignSend").wayOf(list);
   const byId = new Map(counts.map(r => [r.campaign_id, r]));
   const reasons = new Map();
   for (const r of why) {
@@ -94,12 +100,13 @@ async function deliveryFor(orgId, campaigns) {
   for (const c of list) {
     const k = byId.get(c.id) || { total: 0, sent: 0 };
     const total = k.total, sent = k.sent, notSent = Math.max(0, total - sent);
-    const sentence = sentenceFor(c.status, sent, total);
-    const state = sentence === "Not sent" || sentence === NOBODY ? "not_sent" : (sentence && notSent > 0 && c.status !== "sending") ? "partial"
+    const sentence = sentenceFor(c.status, sent, total, ways.get(c.id)), way = ways.get(c.id);
+    const state = way && way.stopped ? "stopped" : sentence === "Not sent" || sentence === NOBODY ? "not_sent" : (sentence && notSent > 0 && c.status !== "sending") ? "partial"
       : (c.status === "sent" ? "sent" : c.status);
     out.set(c.id, { state, sent, total, notSent, sentence,
       reasons: sentence === NOBODY ? [{ reason: NOBODY_REASON, n: 0 }]
         : [...(reasons.get(c.id) || new Map()).entries()].map(([reason, count]) => ({ reason, n: count })).sort((a, b) => b.n - a.n),
+      ...(way ? { startedAt: way.startedAt } : {}), ...(way && way.stopped ? { stoppedWhy: way.why, left: way.left } : {}),
       ...(sentence === NOBODY ? { why: NOBODY_REASON } : {}) });
   }
   return out;
