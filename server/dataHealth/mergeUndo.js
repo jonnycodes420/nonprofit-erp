@@ -15,7 +15,7 @@
 const DB = require("../../db"), { queryTx, runTx } = DB;
 const { sql } = require("../db/sql");
 const SIG = require("../core/signals"), MG = require("./mergeGifts"), PARTS = require("../donors/mergeParts"), GIFT_ROWS = require("./mergeGiftRows");
-const MARKS = require("./mergeMarks"), TRASH = require("./mergeFromTrash"), KEEPS = require("./mergeUndoKeeps"), { ready } = require("./mergeUndoCopies"), { linesOf } = require("./mergeUndoWords");
+const MARKS = require("./mergeMarks"), TRASH = require("./mergeFromTrash"), KEEPS = require("./mergeUndoKeeps"), { ready, readyUnder } = require("./mergeUndoCopies"), { linesOf } = require("./mergeUndoWords");
 
 const NONE = async () => new Set();   // `hides`: which of these people the one pressing may not see (server/donors/householdSplit.js)
 const ANOTHER = "another record";
@@ -142,6 +142,7 @@ async function undoOne(client, orgId, mergeId, me, { bothLive = false, later = f
         }
       }
       await runTx(client, "UPDATE donor_merges SET undone_at=NOW(), undone_by=?, undone_by_name=?, kept_after=NULL WHERE id=? AND org_id=?", [me.id, me.name, m.id, orgId]);
+      await readyUnder(queryTx, client, orgId, m);
       await require("../core/ownRules").ask("donors", "unmerged", (q, a) => queryTx(client, q, a), orgId, m.id, m.kept_id);   // FIX-181
       await SIG.forget(orgId, "people.merged", m.id, { on: client });
       const t = bothLive ? null : await TRASH.putBack(DB, client, orgId, m, me, later);   // FIX-137: the one who came from the Trash goes back there

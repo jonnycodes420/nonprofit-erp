@@ -163,6 +163,23 @@ async function edits({ api, q, ok, login }) {
   { const f = await family(t, q), [E] = f.people, m = await t.merge(f.K, E), g = await t.give(f.K, 33, { date: "2026-06-01" }), u = await t.undo(m), [r] = await q("SELECT donor_id FROM gifts WHERE id=$1", [g]);
     ok("§10 a gift typed on the kept person stays with them, and the words say so", u.status === 200 && r.donor_id === f.K && u.body.sentence.includes(`Gifts recorded since stay on Kay ${f.S}.`), u.body.sentence); }
 
+  // One merged into another, who was merged into a third, both from before this build: the edit goes all the way back. A third merge in between is made again.
+  { const bad = [], NEW = { phone: "5559998888", email: "new@f275.invalid", employer: "New Co", notes: "Typed since" };
+    for (const other of [false, true]) {
+      const S = surname(), A = await t.person(`Ann ${S}`, { phone: "5551112222", email: `ann.${S}@f275.invalid`, employer: "A Co", notes: "A note" }), B = await t.person(`Bob ${S}`, { email: null }), C = await t.person(`Cam ${S}`, { email: null }), D = await t.person(`Dee ${S}`, { email: null, mobile: "5557770000" });
+      const a = await t.merge(B, A), d = other ? await t.merge(C, D) : null, b = await t.merge(C, B);
+      await form(C, NEW); await q("UPDATE donor_merges SET kept_after=NULL WHERE id=ANY($1)", [[a, b, d].filter(Boolean)]);
+      const us = []; for (const m of [d, b, a].filter(Boolean)) us.push(await t.undo(m));
+      const [x, y, z] = [await row(A), await row(B), await row(C)];
+      for (const c of Object.keys(NEW)) if (x[c] !== NEW[c] || y[c] || z[c]) bad.push([other, c, x[c], y[c], z[c]]);
+      if (us.some(u => u.status !== 200) || /as they were/.test(us[us.length - 1].body.sentence)) bad.push(us.map(u => u.body.sentence || u.body));
+    }
+    // Two people in the one who was merged on: what the newer of them brought isn't taken for an edit when the older one goes.
+    { const S = surname(), A = await t.person(`Ann ${S}`, { email: null, phone: "5551112222" }), E = await t.person(`Eve ${S}`, { email: null, mobile: "5553334444", employer: "E Co" }), B = await t.person(`Bob ${S}`, { email: null }), C = await t.person(`Cam ${S}`, { email: null });
+      const ms = [await t.merge(B, A), await t.merge(B, E), await t.merge(C, B)]; await q("UPDATE donor_merges SET kept_after=NULL WHERE id=ANY($1)", [ms]);
+      const us = []; for (const m of ms.reverse()) us.push(await t.undo(m));
+      if (us.some(u => !/as they were/.test(u.body.sentence || ""))) bad.push(us.map(u => u.body.sentence || u.body)); }
+    ok("§10 a merge of a merge, both from before this build: what was changed since goes all the way back to whoever had it, and the words say so", !bad.length, bad); }
   // A merge from before this build has no copy of what it wrote.
   { const f = await family(t, q), [E, Y] = f.people, was = await snapOf(t, f.ids), m = await t.merge(f.K, E), y = await t.merge(f.K, Y); await t.call("PATCH", `/donors/${f.K}/contact`, { phone: "5559990000" });
     await q("UPDATE donor_merges SET kept_after=NULL WHERE id=ANY($1)", [[m, y]]); const a = await t.undo(m), b = await t.undo(y);
@@ -202,7 +219,7 @@ async function ties({ api, q, ok, login, surfacesAgree }) {
 
   // ── refusals: nothing at all changes ──
   const still = async (words, m, want) => { await t.quiet(); const was = await t.everything(), l = await t.look(m), u = await t.undo(m), now = await t.everything(), changed = t.diff(was, now).filter(k => !AUDIT.has(k));
-    ok(`§12 ${words}: refused in words before the press and after it, and nothing changed`, u.status === 409 && u.body.sentence === want && l.body.can === false && l.body.sentence === want && !changed.length, { u: [u.status, u.body], l: l.body, changed }); };
+    ok(`§12 ${words}: refused in words before the press and after it, and nothing changed`, u.status === 409 && u.body.sentence === want && l.body.can === false && l.body.sentence === want && !changed.length, { changed, u: [u.status, u.body], l: l.body }); };
   { const f = await family(t, q), [E, Y] = f.people, was = await snapOf(t, f.ids), a = await t.merge(Y, E), b = await t.merge(f.K, Y); await still("a merge of a merge, the first one", a, `Yola ${f.S} was later merged into Kay ${f.S}. Undo that merge first, then this one.`);
     await t.undo(b); await t.undo(a); const x = await off(t, f.ids, was); ok("§12 …and in the order it says, everybody is as they were", !x.length, x); }
   { const f = await family(t, q), [E, Y] = f.people, was = await snapOf(t, f.ids), a = await t.merge(f.K, E), b = await t.merge(Y, f.K); await still("the kept person merged into somebody since", a, `Kay ${f.S} was later merged into Yola ${f.S}. Undo that merge first, then this one.`);

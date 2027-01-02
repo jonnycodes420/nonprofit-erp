@@ -15,12 +15,12 @@ const EDITS = `SELECT p.before FROM person_changes p LEFT JOIN fin_audit_log l O
    ORDER BY p.created_at DESC`;
 const CUT = { notes: 500, about_them: 500, deceased_note: 500, funder_notes: 500 };   // History keeps the start of a long text
 
-async function ready(queryTx, client, orgId, m) {
+async function ready(queryTx, client, orgId, m, asOf = null) {
   if (m.kept_after) return;
   const firsts = await queryTx(client, "SELECT kept_before, merged_before FROM donor_merges WHERE org_id = ? AND kept_id = ? AND id <> ? AND undone_at > ? AND created_at < ? ORDER BY created_at DESC",
     [orgId, m.kept_id, m.id, m.created_at, m.created_at]);
   for (const f of firsts) m.kept_before = without(m.kept_before, f);
-  const [{ j: now }] = await queryTx(client, "SELECT to_jsonb(d.*) AS j FROM donors d WHERE id = ? AND org_id = ?", [m.kept_id, orgId]);
+  const now = asOf || (await queryTx(client, "SELECT to_jsonb(d.*) AS j FROM donors d WHERE id = ? AND org_id = ?", [m.kept_id, orgId]))[0].j;
   const after = { ...now }, b = m.kept_before, o = m.merged_before, told = new Set();
   for (const r of await queryTx(client, EDITS, [orgId, m.kept_id, m.created_at])) for (const [c, v] of Object.entries(r.before || {})) {
     told.add(c);
@@ -32,6 +32,19 @@ async function ready(queryTx, client, orgId, m) {
     else if (cols !== K.IMPORTED && cols.every(c => !KEPT_IN_HISTORY.has(c)) && !cols.every(c => same(now[c], b[c])) && !cols.every(c => same(now[c], o[c]) || blank(now[c]))) Object.assign(after, only(b, cols));
   }
   m.kept_after = after;
+}
+// Somebody has just come back from a merge, maybe with an edit that was made while they were in it. The older merges into them are worked
+// out now, from how they were when they went: History lists that edit as the Undo's own, and couldn't say later that somebody made it.
+// Newest first: what an older one left is what the next one found.
+async function readyUnder(queryTx, client, orgId, m) {
+  let asOf = m.merged_before;
+  for (const x of await queryTx(client, "SELECT * FROM donor_merges WHERE org_id = ? AND kept_id = ? AND undone_at IS NULL ORDER BY created_at DESC, id DESC FOR UPDATE", [orgId, m.merged_id])) {
+    if (!x.kept_after) {
+      await ready(queryTx, client, orgId, x, asOf);
+      await queryTx(client, "UPDATE donor_merges SET kept_before = ?::jsonb, kept_after = ?::jsonb WHERE id = ? AND org_id = ?", [JSON.stringify(x.kept_before), JSON.stringify(x.kept_after), x.id, orgId]);
+    }
+    asOf = x.kept_before;
+  }
 }
 const KEPT_IN_HISTORY = new Set(["name", "middle_name", "suffix", "salutation", "spouse_name", "contact_name", "employer", "about_them", "notes", "stage", "status", "donor_type", "assigned_to_name", "birth_month", "birth_day", "birth_year",
   "planned_giving", "board_member", "in_pipeline", "funder_type", "funder_ein", "funder_interests", "funder_cycle", "funder_notes", "wealth_rating"]);
@@ -59,4 +72,4 @@ function without(copy, first) {
   return out;
 }
 
-module.exports = { ready, without };
+module.exports = { ready, readyUnder, without };
