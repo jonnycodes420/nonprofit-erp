@@ -1,7 +1,7 @@
 # Steward's sentences (GATE-1)
 
-**Status: draft.** Jonathan reads this list and approves it before it binds a build
-(`docs/needs-jonathan/GATE-1.md`). Until then it is the proposed list.
+**Status: approved.** Jonathan approved the list on 2 January 2027: the 21 sentences GATE-1 drafted,
+three of them reworded (INV-4, INV-5, INV-12), and five added (INV-22 to INV-26). It binds every build.
 
 Each sentence is one thing Steward always does, said so a person can check it. Each one names
 the tests that guard it, and each of those tests says so in a header line near its top:
@@ -20,7 +20,7 @@ approves or declines the change on /ops (Invariant changes). No build sets that 
 Every brief says which sentences it touches ("Invariants touched: INV-…", `docs/briefs/TEMPLATE.md`).
 
 **The fleet retests a rotating slice every night.** Each sentence has a `Retest:` night, Monday to
-Sunday, three a night, so every sentence is walked on staging once a week and stays true after the
+Sunday, three or four a night, so every sentence is walked on staging once a week and stays true after the
 day it merged (`docs/architecture/HOW-WE-BUILD.md`, rule 7). The fleet reads tonight's slice from
 this file: the sentences whose `Retest:` is tonight's weekday (ET). A new sentence takes the night
 with the fewest.
@@ -45,12 +45,12 @@ Guarded by: `tests/build103-soft-credit.test.js`, `tests/pledge-math.test.js`
 Retest: Wednesday
 From: class 3 (types that can't collapse); ARCHITECTURE.md "Words".
 
-### INV-4 · A gift is written by one path, and it reaches the books exactly once.
+### INV-4 · Every new gift is saved by one path, with imported history the only exception, and no gift reaches the books twice.
 Guarded by: `tests/build88a-one-gift.test.js`, `tests/finance-gift-stamp.test.js`
 Retest: Thursday
-From: "One gift path".
+From: "One gift path". Imported history never goes to the books. Made-up sample data has its own writer.
 
-### INV-5 · Every import balances: rows in = written + set aside + errored, and the dollars agree to the cent across the screen, the receipt, the PDF and the database.
+### INV-5 · Every import balances: rows in the file = saved + already in Steward + set aside with a reason, and the dollars agree to the cent on the screen, the receipt, the PDF and the database.
 Guarded by: `tests/import-invariant.test.js`, `tests/real-shaped.test.js`
 Retest: Friday
 From: class 4 (import invariants).
@@ -64,6 +64,21 @@ From: HARDEN-1 (import, delete, undo, merge).
 Guarded by: `tests/clock-boundaries.test.js`, `tests/ledger2-money-figures.test.js`
 Retest: Sunday
 From: ARCHITECTURE.md "Tests set their own clock"; "one fiscal year".
+
+### INV-22 · A refund is never more than was given, and it comes off every total the gift counted in.
+Guarded by: `tests/money4.test.js`, `tests/ledger1-after-change.test.js`, `tests/campaign2-goal-bar.test.js`, `tests/build103-soft-credit.test.js`
+Retest: Monday
+From: refunds in the rule book; FIX-213, FIX-215.
+
+### INV-23 · The parts of a split gift always add up to the gift.
+Guarded by: `tests/gifts2-split-goal.test.js`, `tests/fix170-merged-funds.test.js`
+Retest: Tuesday
+From: split gifts in the rule book; GIFTS-2, FIX-227.
+
+### INV-25 · Nobody is charged twice for the same thing, or after they stop.
+Guarded by: `tests/plan-changes.test.js`, `tests/give3-pages.test.js`
+Retest: Thursday
+From: charges in the rule book; FIX-199, FIX-235, FIX-247.
 
 ## Who sees what
 
@@ -91,7 +106,7 @@ From: class 6 (no unwired control).
 
 ## Donors and mail
 
-### INV-12 · Nothing reaches a donor without a person clicking send.
+### INV-12 · Nothing reaches a donor unless a person pressed Send or switched that kind of email on.
 Guarded by: `tests/thread2a-no-send.test.js`, `tests/send-gate.test.js`, `tests/auto1-send.test.js`
 Retest: Friday
 From: "The line that is never crossed".
@@ -105,6 +120,16 @@ From: "Never email a prospect".
 Guarded by: `tests/reports6-schedule.test.js`
 Retest: Sunday
 From: "A GET never changes state".
+
+### INV-24 · Merging two people loses no gift, pledge, note or do-not-contact mark.
+Guarded by: `tests/clean1-merge.test.js`, `tests/fix137-merge-keeps-no.test.js`
+Retest: Wednesday
+From: merging in the rule book; CLEAN-1, FIX-137.
+
+### INV-26 · The same message never goes to the same person twice by accident.
+Guarded by: `tests/fix190-sent-once.test.js`, `tests/fix201-campaign-restart.test.js`, `tests/fix132-one-per-address.test.js`, `tests/sends2.test.js`, `tests/fix73-one-thank-you.test.js`
+Retest: Friday
+From: email in the rule book; FIX-190, FIX-201, FIX-308, FIX-232.
 
 ## The record of what happened
 

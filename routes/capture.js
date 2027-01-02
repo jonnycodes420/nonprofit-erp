@@ -307,6 +307,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
         idempotencyKey: "capture:" + c.id, createdBy: who.id, createdByName: who.name,
         plan: count > 1 && freq ? { frequency: freq, count, firstDue: due } : { firstDue: due } }, { door: "capture" });
       atGate.leave();
+      donorId = w.donorId || donorId;   // FIX-251: merged meanwhile
       pledgeId = w.created ? w.id : ((await query("SELECT id FROM pledges WHERE org_id=? AND idempotency_key=?", [orgId, "capture:" + c.id]))[0] || {}).id || w.id;
       sentence = `Logged a ${K.cents$(cents)} pledge${count > 1 ? ` in ${count} ${freq} payments` : ""}. No money is recorded until a payment arrives.`;
     } else if (kind === "matching_gift") {
@@ -317,6 +318,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
       const w = await PW.writePledge({ orgId, donorId, amountCents: cents, dueDate: date, notes: "From a matching-gift letter in To confirm.",
         idempotencyKey: "capture:" + c.id, isMatch: true, matchesGiftId: g.id, createdBy: who.id, createdByName: who.name,
         plan: { firstDue: date } }, { door: "capture" });
+      donorId = w.donorId || donorId;
       pledgeId = w.created ? w.id : ((await query("SELECT id FROM pledges WHERE org_id=? AND idempotency_key=?", [orgId, "capture:" + c.id]))[0] || {}).id || w.id;
       sentence = `Logged a ${K.cents$(cents)} matching gift as a promise from the employer, linked to the gift it matches.`;
     } else {
@@ -374,6 +376,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
           deferTriggers: true, onSaved: atGate.leave,
         });
         atGate.leave();
+        donorId = w.donorId || donorId;
         req.savedMoney = true;   // FIX-283: the database looked at this person as it saved the gift, so the answer needn't
         later = w.later || null; startLater = w.start || null; eventId = w.eventId || null;
         // JOBS-1: she is waiting on the draft (the card shows it), so it is written now.

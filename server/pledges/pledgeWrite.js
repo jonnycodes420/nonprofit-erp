@@ -171,10 +171,14 @@ async function writePledges(items, opts = {}) {
   }
   // FIX-242: a pledge and its payments are saved together or not at all. A stop between the two left a pledge with no
   // payments, and sending it again found the pledge there and did not repair it.
-  const out = await SIG.together(() => writeRows(prepared));
+  // FIX-251: and on the person who was kept, when theirs was merged away this instant. Inside a caller's own transaction nothing is done twice.
+  let sure = prepared;
+  const save = () => SIG.together(async () => { sure = await require("../dataHealth/mergedMeanwhile").holdForPledges(prepared); return writeRows(sure); });
+  const out = await (require("../db/query").inAmbientTransaction() ? save() : require("../shared/againIfStuck").againIfStuck(save));
+  sure.forEach((p, i) => Object.assign(out[i], { donorId: p.it.donorId, savedFor: p.savedFor || null }));
   if (opts.afterChange !== false) {
     const byOrg = new Map();
-    prepared.forEach((pr, i) => { if (out[i].created) (byOrg.get(pr.it.orgId) || byOrg.set(pr.it.orgId, new Set()).get(pr.it.orgId)).add(pr.it.donorId); });
+    sure.forEach((pr, i) => { if (out[i].created) (byOrg.get(pr.it.orgId) || byOrg.set(pr.it.orgId, new Set()).get(pr.it.orgId)).add(pr.it.donorId); });
     for (const [orgId, ids] of byOrg)
       require("../effects/afterChange").afterChangeSoon(orgId, [...ids], { door: opts.door || "pledge", history: !!opts.history, recalc: false });
   }

@@ -1,4 +1,5 @@
 // CAMPAIGN-2 — THE ONE TEST. A campaign page's goal bar equals the sum of the
+// guards: INV-22 (docs/INVARIANTS.md)
 // campaign's recorded gifts, to the cent, including gifts given through a
 // supporter's own peer-to-peer page.
 //

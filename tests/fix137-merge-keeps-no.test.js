@@ -1,4 +1,5 @@
 // tests/fix137-merge-keeps-no.test.js · FIX-137. A MERGE NEVER LOSES A NO, AND NEITHER DOES UNDOING OR CANCELLING ONE.
+// guards: INV-24 (docs/INVARIANTS.md)
 //
 // Do not call and "never send automatic email" were added to donors after the merge's list of marks was typed, so a merge
 // dropped both: a campaign to the kept record sent 0 emails before the merge and 1 after. Undo wrote both records back from

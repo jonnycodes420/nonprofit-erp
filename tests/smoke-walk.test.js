@@ -643,7 +643,7 @@ async function publicPagesUnderTheCsp(browser) {
 // (profileColumnsScroll below). At 390 it is one page again, and checked here.
 //
 // What a red Page Down says, and the wait for a page that draws: tests/lib/pageDraws.js.
-const { drawing, watchKey } = require("./lib/pageDraws");
+const { drawing, watchKey, moves } = require("./lib/pageDraws");
 async function everyPageScrolls(pw, auth) {
   const { q } = require("./helpers");
   const orgId = auth.org && auth.org.id;
@@ -711,7 +711,8 @@ async function everyPageScrolls(pw, auth) {
           else if (draws.ms > 300) console.log(`  note  ${tag} — ${draws.ms} ms before the page drew`);
           await page.evaluate(watchKey);
           await page.keyboard.press("PageDown");
-          const moved = await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 2000 }).then(() => true).catch(() => false);
+          const { moved, late } = await moves(page);
+          if (late) console.log(`  note  ${tag} — nothing drawn for two seconds after the key, then ${late.drew ? `a frame ${late.ms} ms on` : "nothing for ten more"}`);
           await page.evaluate(() => document.body.removeAttribute("tabindex"));
           // A red here says whether the key reached the page, and what the page was then (WebKit, Fundraising, 29 Dec: red once, cause not found).
           ok(`${tag} — Page Down moves the page`, moved, moved ? undefined : await page.evaluate(() => ({ heard: window.__pageDown, focus: document.activeElement && document.activeElement.tagName, docH: document.documentElement.scrollHeight, y: window.scrollY, focused: document.hasFocus(), ...window.__keyWatch() })));

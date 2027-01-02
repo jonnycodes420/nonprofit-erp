@@ -2242,7 +2242,7 @@ app.post("/agent/instructions/:id/confirm", requireAuth, checkWriteAccess, wrap(
   const today = orgToday(await orgTz(orgId));
   for (const [i, s] of ((plan && plan.steps) || []).entries()) {
     if (s.state !== A.STEP_CONFIRM || s.tool !== "record_gift") continue;
-    const [donor] = await query("SELECT id, stage FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [s.donorId, orgId]);
+    let [donor] = await query("SELECT id, stage FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [s.donorId, orgId]);
     if (!donor || !(Number(s.amountCents) > 0)) { confirmed[i] = { reason: "the record is no longer there" }; continue; }
     let written;
     try { written = await recordGift({
@@ -2259,6 +2259,7 @@ app.post("/agent/instructions/:id/confirm", requireAuth, checkWriteAccess, wrap(
     }
     if (!written || written.duplicate || !written.gift) { confirmed[i] = { reason: "it was already recorded" }; continue; }
     confirmed[i] = { giftId: written.gift.id, by: actor(req).name };
+    donor = await require("../server/dataHealth/mergedMeanwhile").nowOn(orgId, donor.id, written) || donor;   // FIX-251
     // What the gift form does after a person records a gift (routes/crm.js
     // giftHooks): the wealth score moves, and a lapsed donor who just gave is
     // not lapsed any more.

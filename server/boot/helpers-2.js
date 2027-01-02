@@ -504,6 +504,7 @@ async function writeSourceRow(orgId, source, plan, ctx) {
     door: "giving_source_read", afterChange: false, onSaved: ctx.onSaved,
   });
   if (written.duplicate) { summary.duplicates++; return; }
+  touchedDonors.add(written.donorId || donor.id);   // FIX-251
   (summary.newGiftIds = summary.newGiftIds || []).push(written.gift.id);
   summary.giftsCreated++;
   summary.centsCreated += row.amountCents;

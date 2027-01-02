@@ -24,7 +24,7 @@ each with its key in the folder's README). Undo each import when you are done.
 - **GATE-1-F2** · Needs a write (org_stagewalk). As the walker, import `tests/fleet/fixtures/messy/14-amounts-as-text.csv`: the preview reads 5 gifts, $3,575.50 ("1k" is $1,000, never $1). Import it, then Undo: the five people (Alma Arnold, Theo Bennett, Priya Castillo, Jonah Dawson, Omar Ellison) are gone and Everyone is back to its count before.
 - **GATE-1-F3** · Needs a write (org_stagewalk). Import `20-pledge-list.csv` from the same folder: 5 pledges, $2,500.00 promised, no gifts; Tamsin Holloway's profile shows her $2,000 pledge and Lifetime $0. Undo it.
 - **GATE-1-F4** · Off the happy path. Import `15-excel-serial-dates.csv`: six gifts dated 2026-02-03 to 2026-02-08, never a year like 46056. Undo it, then try to undo the same import again: it is not offered, or it says the import was already undone, and nothing else changes.
-- **GATE-1-F5** · Read-only. On GitHub, open `docs/INVARIANTS.md`: 21 sentences, each with "Guarded by" and a "Retest" night; each guard file named there opens with a `// guards: INV-…` line naming the sentence back.
+- **GATE-1-F5** · Read-only. On GitHub, open `docs/INVARIANTS.md`: 26 sentences, each with "Guarded by" and a "Retest" night; each guard file named there opens with a `// guards: INV-…` line naming the sentence back.
 - **GATE-1-F6** · Read-only. On GitHub, any open pull request's checks list `invariants/approved`: "No sentence changed" for a PR that leaves `docs/INVARIANTS.md` alone.
 
 ## What could have broken nearby
