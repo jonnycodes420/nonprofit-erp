@@ -23,15 +23,14 @@ const KEPT_AMOUNT = (g = "g") => `(CASE WHEN ${g}.refund_of IS NULL THEN ${NET_A
 const GIVEN = (g = "g") => `${g}.refund_of IS NULL`;
 const WITH_REFUNDS = (g = "g") => `JOIN LATERAL (SELECT ${g}.id, ${g}.date, ${g}.amount UNION ALL
                 SELECT rf.id, rf.date, rf.amount FROM gifts rf WHERE rf.org_id = ${g}.org_id AND rf.refund_of = ${g}.id) r ON true`;
-//   REFUNDS_ONCE()    for many campaigns at once: joins rf(refund_of, back), the organization's refunds added up once (binds org); a gift's
-//                     kept amount is then KEPT_JOINED(g)
 //   PLACE_OF(g, col)  for a read by day, where a refund stays its own row on its own day: the page or event it belongs to is its gift's
-const REFUNDS_ONCE = (g = "g") => `LEFT JOIN (${BACK("rf.org_id = ? AND rf.refund_of IS NOT NULL GROUP BY rf.refund_of", "rf.refund_of, ")}) rf ON rf.refund_of = ${g}.id`;
-const KEPT_JOINED = (g = "g") => `(${g}.amount + COALESCE(rf.back, 0))`;
 const PLACE_OF = (g, col) => `(CASE WHEN ${g}.refund_of IS NULL THEN ${g}.${col} ELSE (SELECT og.${col} FROM gifts og WHERE og.org_id = ${g}.org_id AND og.id = ${g}.refund_of) END)`;
 // FLOWS-9: gift ? (org ?) is marked refunded in full exactly when its refunds net it to $0 or less.
 // Run after a refund row is taken back, so every count (giftCount.js reads the mark) agrees again.
 const REMARK_IN_FULL_SQL = `UPDATE gifts SET refunded_in_full = (${NET_AMOUNT("gifts")} <= 0) WHERE id = ? AND org_id = ?`;
+// The same for many gifts whose amounts were just corrected (gift ids, org). Only a gift that is marked or has a refund can be wrong.
+const REMARK_MANY_SQL = `UPDATE gifts SET refunded_in_full = (${NET_AMOUNT("gifts")} <= 0) WHERE id = ANY(?::text[]) AND org_id = ? AND refund_of IS NULL AND amount > 0
+  AND (refunded_in_full IS TRUE OR EXISTS (SELECT 1 FROM gifts rx WHERE rx.org_id = gifts.org_id AND rx.refund_of = gifts.id))`;
 
 // DEFINE-1 item 6 · REFUNDS COUNTED ONE WAY, AND SAID AS WHICH. Jarvis (22 Nov):
 // "refunded gifts counted three ways on three surfaces". The profile's average
@@ -147,5 +146,5 @@ function stripeGivenBackCents(r, cents) {
   return l.data.reduce((n, x) => n + (x.id === r.id || x.status === "failed" || x.status === "canceled" ? 0 : Number(x.amount) || 0), cents);
 }
 
-module.exports = { stripeGivenBackCents, heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundedOf, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, NET_AMOUNT, KEPT_AMOUNT, GIVEN, WITH_REFUNDS, REFUNDS_ONCE, KEPT_JOINED, PLACE_OF, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
+module.exports = { REMARK_MANY_SQL, stripeGivenBackCents, heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundedOf, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, NET_AMOUNT, KEPT_AMOUNT, GIVEN, WITH_REFUNDS, PLACE_OF, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };

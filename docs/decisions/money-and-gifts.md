@@ -142,6 +142,9 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
 - **Every place a fund is named is one list (FIX-170),** `server/core/fundPlaces.js`, columns and JSON both. The merge, its count, its Undo and
   removing a fund read it. A new column or document that keeps a fund goes there: `tests/fix170-merged-funds.test.js` searches the whole database.
   Locks go funds, the merge, gifts, pages. Undo puts back what still says what the merge wrote, and counts what doesn't. While the kept fund is itself merged away, the older merge can't be undone.
+- **A merged campaign is the one kept, the same way (FIX-170).** `awayMap` holds both, `CAMPAIGN_REFS` and the same documents are its list, and
+  Undo is refused while a later merge holds the kept one. Merges and Undos of campaigns take `campaignTurn` first; `holdFor` shares it. A campaign
+  has one page of its own (`OWN_PAGE` in `give/pages.js`): any other page given that campaign is an ordinary one. Name-tied gifts are FIX-124's.
 - **A fund something still names is retired, never deleted (FIX-170),** and the box says which pages and plans still send gifts to it. Pickers for new gifts use `fundsToOffer`
   (`client/src/lib/fundChoice.js`): no retired fund, except the one already chosen on that record. Filters and reports keep them all.
 - **Every pledge has its installments (SWEEP-4, FIX-60).** A pledge is written only by `writePledges` /

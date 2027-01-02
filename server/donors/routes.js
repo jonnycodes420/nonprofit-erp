@@ -514,6 +514,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
 // empty object, so the client leaves it out. Every number carries the source
 // its rows open from. A read only: nothing here writes or heals.
 const railMeetings = require("./meetings");
+const BACK = require("./addressMark");   // FIX-183
 const MARKS = require("./contactMarks"), { emailNo } = require("./emailNo");   // FIX-123: the five do-not marks, and who said no to email
 // A bounce, a spam mark or an unsubscribe on this address, here or on every org's list.
 const mailStopped = (email, orgId) => query(`SELECT 1 AS y FROM email_suppressions WHERE LOWER(email) = LOWER(?) AND (org_id = ? OR org_id IS NULL) LIMIT 1`, [email, orgId]);
@@ -535,6 +536,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   const [d] = await query(
     `SELECT id, name, email, phone, address, address2, city, state, zip, country, birth_month, birth_day,
             deceased, do_not_contact, do_not_solicit, do_not_mail, do_not_email, email_unreachable, address_unmailable,
+            address_unmailable_reason, ${require("../../shared/numbers/orgTime").orgDayTextSql("address_unmailable_at", "donors.org_id")} AS address_unmailable_day,
             phone_unreachable, do_not_call, is_client, (SELECT client_privacy FROM orgs WHERE id = donors.org_id) AS client_privacy
        FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
@@ -706,7 +708,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   if (d.do_not_call) flags.push({ key: "do_not_call", label: "No calls" });   // CONTACT-1: the import writes it; the rail never said it
   // CLIENT-SAFE-1: the client flag has its own row (ContactExtras), shown when
   // the org's privacy mode is on or the flag is already set.
-  const contact = { email: d.email || null, phone: d.phone || null, address, addressBad: d.address_unmailable === true, preferred: null, flags,
+  const contact = { email: d.email || null, phone: d.phone || null, address, addressBad: d.address_unmailable === true, addressBadWhy: d.address_unmailable_reason || null, addressBadDay: d.address_unmailable_day || null, preferred: null, flags,
     emailLine: no ? no.line : null, isClient: d.is_client === true, privacyOn: d.client_privacy === true };
 
   res.json({ today, rhythm, recurring, thankYous, thankYousSource: thankYous.length ? thankYousSource : null, thankYousWindow: require("../../shared/numbers/thankWindow").sinceWords(since),   // FIX-64 item 5
@@ -757,6 +759,12 @@ app.put("/donors/:id/contact-marks", requireAuth, checkWriteAccess, wrap(async (
   if (out.error) return res.status(out.status).json({ error: out.error, sentence: out.sentence });
   res.json({ changed: out.changed, sentence: out.sentence });
 }));
+// FIX-183: a letter came back from the address on file, or it was the right one after all.
+app.post("/donors/:id/mail-came-back", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const out = await BACK.setByHand(req.user.orgId, req.params.id, req.body || {}, actor(req));
+  if (out.error) return res.status(out.status).json({ error: out.error, sentence: out.sentence });
+  res.json(out);
+}));
 app.post("/donors/:id/email-again", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const out = await require("./emailAgain").allow(req.user.orgId, req.params.id, req.body || {}, actor(req), await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
   if (out.error) return res.status(out.status).json({ error: out.error, sentence: out.sentence });
@@ -795,7 +803,7 @@ app.patch("/donors/:id/contact", requireAuth, checkWriteAccess, wrap(async (req,
     if (cv.error) return res.status(400).json({ error: cv.error, message: cv.error, field: cv.field });
     if (req.body) Object.assign(req.body, cv.values); }
   const orgId = req.user.orgId, b = req.body || {};
-  const [d] = await query("SELECT id, name, email, email2, phone, address, address2, city, state, zip FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
+  const [d] = await query(`SELECT id, name, email, email2, phone, address, address2, city, state, zip, ${BACK.MARK.join(", ")} FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   // FIX-87 item 4: a person makes the second email the main one; the two trade places. The unreachable mark was the
   // old main's, so it goes with it.
@@ -825,11 +833,14 @@ app.patch("/donors/:id/contact", requireAuth, checkWriteAccess, wrap(async (req,
   }
   // REDTEAM-2: each column is one of FIELDS (sql.id throws on anything else), each value bound.
   await run(sql`UPDATE donors SET ${sql.join(keys.map(k => sql`${sql.id(k, FIELDS)} = ${next[k] || null}`))}, updated_at=NOW() WHERE id=${d.id} AND org_id=${orgId}`);
+  // FIX-183: "mail came back" was the old address's. Undo puts back `before`, so the mark goes in it beside the address.
+  const moved = BACK.isMove(d, { ...d, ...next });
+  if (moved) await BACK.clear(run, orgId, d.id);
   if (keys.some(k => ["address", "city", "state", "zip"].includes(k))) {
     try { await markDonorsForGeocoding(orgId, { donorIds: [d.id] }); } catch (e) { console.error("[geocode] mark after contact edit failed:", e.message); }
   }
   const warning = keys.includes("email") ? await require("../dataHealth/integrity").emailWarning(query, orgId, next.email, d.id) : null;   // INTEGRITY-1
-  res.json({ id: d.id, changed: keys, before: Object.fromEntries(keys.map(k => [k, d[k] ?? null])), ...(warning ? { warning } : {}),
+  res.json({ id: d.id, changed: keys, before: Object.fromEntries([...keys, ...(moved ? BACK.MARK : [])].map(k => [k, d[k] ?? null])), ...(warning ? { warning } : {}),
     sentence: `${d.name}'s ${keys.map(k => k === "address2" ? "address" : k).filter((x, i, a) => a.indexOf(x) === i).join(", ")} ${keys.length === 1 ? "is" : "are"} changed.` });
 }));
 
@@ -901,6 +912,7 @@ app.put("/donors/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
       await run(`INSERT INTO donor_address_history (id, org_id, donor_id, source, before, after, created_by, created_by_name) VALUES (?,?,?,?,?::jsonb,?::jsonb,?,?)`,
         [newId("dah"), req.user.orgId, req.params.id, "edit", JSON.stringify(was), JSON.stringify(now), actor(req).id, actor(req).name]);
     }
+    if (BACK.isMove(was, now)) await BACK.clear(run, req.user.orgId, req.params.id);   // FIX-183: "mail came back" was the old address's
   }
   if (birthday !== undefined) {
     await run(`UPDATE donors SET birth_month=?, birth_day=?, birth_year=? WHERE id=? AND org_id=?`,

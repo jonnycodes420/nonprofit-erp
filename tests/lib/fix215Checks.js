@@ -44,7 +44,7 @@ const E = require("../../server/insights/engagement"), ASK = require("../../serv
 const PLACE = /\b(peer_fundraiser_id|giving_page_id|event_id)\s*=(?!\s*\$?\{?NULL)|=\s*\w+\.peer_fundraiser_id\b|\bcampaign_id\s*=\s*\?|(CAMPAIGN|EVENT|PAGE)_GIFT_MATCH\(/;
 const PLAIN = /SUM\s*\(\s*(?:ROUND\s*\(\s*)?(?:\w+\.)?amount\b/i;
 const plainSums = src => require("../../scripts/ci/countsRule").statements(src)
-  .filter(s => /\b(FROM|JOIN)\s+gifts\b/.test(s) && PLACE.test(s) && PLAIN.test(s) && !/KEPT_JOINED\("g"\)\} AS amount/.test(s));   // screenTotals names what was kept "amount" first
+  .filter(s => /\b(FROM|JOIN)\s+gifts\b/.test(s) && PLACE.test(s) && PLAIN.test(s) && !/KEPT_AMOUNT\("g"\)\} AS amount/.test(s));   // screenTotals names what was kept "amount" first
 function readers(ok) {
   const fs = require("fs"), root = require("path").join(__dirname, "../..") + "/", bad = [];
   for (const f of require("child_process").execSync("git ls-files server routes shared", { cwd: root }).toString().split("\n").filter(x => /\.js$/.test(x)))
@@ -58,7 +58,7 @@ const listed = a => (a || []).map(x => String(x.amount)).sort().join(" ");
 // A page of its own, given through a fundraiser on a team, at an event.
 async function pages(ctx) {
   readers(ctx.ok);
-  const { ok } = ctx, K = kit(ctx, "f215p"), { ORG, SLUG, q } = K, T = "f215tok" + Math.random().toString(36).slice(2);
+  const { ok, api, tok } = ctx, K = kit(ctx, "f215p"), { ORG, SLUG, q } = K, T = "f215tok" + Math.random().toString(36).slice(2);
   await q(`INSERT INTO giving_pages (id,org_id,title,slug,status,p2p_enabled,goal_amount,published) VALUES ('gp_f215',$1,'Trail Walk','trail-walk','active',true,1000,$2)`,
     [ORG, JSON.stringify([{ id: "r", type: "recentgifts", count: 8, showAmounts: true }])]);
   await q(`INSERT INTO p2p_teams (id,org_id,giving_page_id,name,slug,goal_amount) VALUES ('tm_f215',$1,'gp_f215','Trail Team','trail',500)`, [ORG]);
@@ -127,6 +127,11 @@ async function pages(ctx) {
   await q(`UPDATE gifts SET amount_asked_at=NULL WHERE id=$1`, [big.id]);
   await q(`UPDATE donors SET deleted_at=NOW() WHERE id=$1`, [big.donor]); await right("its giver is in the Trash: the same", 0, true);
   await q(`UPDATE donors SET deleted_at=NULL WHERE id=$1`, [big.donor]); await right("back again: $90 of it", 9000);
+  // The amount corrected after the refund: all $120 back then really $200, so $80 stands; then really $120 again, so nothing does; then $100.
+  const correct = amount => api("PUT", `/gifts/${big.id}`, tok, { amount });
+  await K.refund(big, 90); await correct(200); await right("refunded in full, then the amount corrected to $200: $80 of it is back on the lists", 8000);
+  await correct(120); await right("corrected back to $120: off the lists again", 0);
+  await K.undo(big); await right("and that refund undone: $90", 9000);
   // The refund row itself naming the page, as an older one can, is never taken off twice.
   await q(`UPDATE gifts SET giving_page_id='gp_f215', peer_fundraiser_id='pf_f215', event_id='ev_f215' WHERE refund_of=$1`, [big.id]); await right("a refund row that names the page too is taken off once", 9000);
 }

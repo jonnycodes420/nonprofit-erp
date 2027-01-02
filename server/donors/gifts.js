@@ -96,7 +96,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   let fundId = G.fundId || null;
   const cc = await GS.chosenCampaign(query, req.user.orgId, G);
   if (cc.error) return res.status(cc.status).json({ error: cc.error, code: cc.code });
-  const campaignId = cc.campaignId || null;
+  const campaignId = await KEPT.keptCampaign(query, req.user.orgId, cc.campaignId || null);   // FIX-170
   const paymentMethodIn = G.paymentMethod || null;
   // MONEY-1: the guard reads the money seam, not Number(): "$6,345.50" typed on
   // the form was refused as "A positive amount is required" (BUILD-88b fixed the
@@ -358,7 +358,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   const editedFrom = await GE.snapshot(req.user.orgId, req.params.id);   // SAFE-2 item 2: what it was, for "Gift edited"
   const cc = await GS.chosenCampaign(query, req.user.orgId, G);
   if (cc.error) return res.status(cc.status).json({ error: cc.error, code: cc.code });
-  const campaignId = cc.campaignId;
+  const campaignId = await KEPT.keptCampaign(query, req.user.orgId, cc.campaignId);   // FIX-170
   // QUICKADD-1's appeal and fundraiser / giving page, editable now as on the form.
   const attrSent = G.appealId !== undefined || G.givingPageId !== undefined || G.peerFundraiserId !== undefined;
   const attr = attrSent ? await require("./giftAttribution").checkAttribution(query, req.user.orgId, G) : null;
@@ -512,8 +512,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     return query("SELECT * FROM gifts WHERE id=?", [req.params.id]);
   }));
   if (refused) return res.status(refused[0]).json(refused[1]);
-  // FIX-170: the fund it was just put on was merged at that same moment
-  const followed = rows[0] && await KEPT.settle(req.user.orgId, req.params.id, [fund_id, rows[0].fund_id, ...(linesOut || []).map(l => l.fundId)]);
+  // FIX-170: the fund or the campaign it was just put on was merged at that same moment
+  const followed = rows[0] && await KEPT.settle(req.user.orgId, req.params.id, [fund_id, rows[0].fund_id, ...(linesOut || []).map(l => l.fundId)], rows[0].campaign_id);
   if (followed) rows[0] = followed;
   // FIX-285: thanked no longer, so it waits again. Once the save is in, never inside it: a meeting's note holds the same step and gift (contactStep.js).
   if (unticked) await require("../shared/outbox").dep("giftWaitsAgain")(req.user.orgId, g.donor_id, g.id, actor(req)).catch(e => console.error("[gift-edit] waits again:", e.message));
@@ -749,7 +749,7 @@ app.get("/donors/:id/pledges", requireAuth, wrap(async (req, res) => {
 
 app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(atTheGate(async (req, res, atGate) => {
   const { amount, dueDate, notes } = req.body;
-  const campaignId = req.body.campaignId || req.body.campaign_id || null;
+  const campaignId = await KEPT.keptCampaign(query, req.user.orgId, req.body.campaignId || req.body.campaign_id || null);   // FIX-170
   // BUILD-88b B.2 — THE GUARD READS THE MONEY SEAM, not `Number()`. A pledge
   // typed as "1,000.00" — which is how a person writes a thousand pounds — was
   // refused as "A positive amount is required", because Number("1,000.00") is
@@ -818,6 +818,7 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(atTheGate(as
     throw e;
   }
   atGate.leave();   // the pledge is in, so the next door's question finds it
+  if (wrote.created) await KEPT.rowSettles(req.user.orgId, "pledges", id, campaignId);   // FIX-170
   if (!wrote.created && idemKey) {
     // A replay. Return the ORIGINAL pledge with 200 — never a second row, and
     // never an error the user has to interpret mid-demo.
@@ -918,8 +919,7 @@ app.put("/pledges/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   if (!(await mayEditLogged(req, p))) return res.status(403).json(NOT_YOURS);
   const { amount, dueDate, notes, status } = req.body;
   // Attribution FIX — set / change / clear (campaignId:"" → NULL), org-scoped.
-  const campaignIdRaw = req.body.campaignId !== undefined ? req.body.campaignId
-    : req.body.campaign_id !== undefined ? req.body.campaign_id : undefined;
+  const campaignIdRaw = await KEPT.keptCampaign(query, req.user.orgId, req.body.campaignId !== undefined ? req.body.campaignId : req.body.campaign_id);   // FIX-170
   let newCampaignId = p.campaign_id;
   if (campaignIdRaw !== undefined) {
     if (campaignIdRaw) {
@@ -989,6 +989,7 @@ app.put("/pledges/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   );
   // SIGNALS-1: a promise whose amount, day or standing moved
   await GSIG.pledgeChanged(req.user.orgId, p, { amount: pledgeNewAmt, due_date: dueDate || p.due_date, status: newStatus }, actor(req)); });
+  await KEPT.rowSettles(req.user.orgId, "pledges", req.params.id, newCampaignId);   // FIX-170
   // FIX-14 Part 2b — "Edited by, when", only when something a person typed moved.
   if (!auditTrailMod.sameValue(p.amount, pledgeNewAmt) || !auditTrailMod.sameValue(p.due_date, dueDate || p.due_date)
       || (notes !== undefined && !auditTrailMod.sameValue(p.notes, notes)) || newStatus !== p.status || newCampaignId !== p.campaign_id) {

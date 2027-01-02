@@ -9,6 +9,14 @@
 // mount() runs once at the end of boot with server.js's ctx and what the modules
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/finance.js") (scripts/lib/readSource.js).
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const clientSafe = lazy(() => require("../shared/clientSafe"));
+const personHas = lazy(() => require("../core/personHas"));
+const signalLines = lazy(() => require("../donors/signalLines"));
+const donorStatus = lazy(() => require("../donors/donorStatus"));
+const orgFacts = lazy(() => require("../orgs/orgFacts"));
+const orgKind = lazy(() => require("../orgs/orgKind"));
+const theirView = lazy(() => require("../donors/theirView"));
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 7b: the after-meeting chips reach the model only through here.
@@ -106,7 +114,7 @@ const eventOut = (c, extra = {}) => ({
 // A calendar meeting counts until it ends; a meeting logged by hand counts
 // when it is dated ahead (one dated today was most likely written after it).
 async function beforeMeeting(orgId, donorId) {
-  const priv = await require("../shared/clientSafe").privacyFor(orgId);
+  const priv = await clientSafe().privacyFor(orgId);
   if (priv.on && priv.clientIds.has(donorId)) return null;   // CLIENT-SAFE-1: never briefed
   const { today } = await meetingTz(orgId);
   const tomorrow = orgTime.addDays(today, 1);
@@ -127,7 +135,7 @@ async function beforeMeeting(orgId, donorId) {
   };
 }
 app.get("/donors/:id/before-meeting", requireAuth, wrap(async (req, res) => {
-  const d = await require("../core/personHas").live(req.user.orgId, req.params.id);
+  const d = await personHas().live(req.user.orgId, req.params.id);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const b = await beforeMeeting(req.user.orgId, d.id);
   res.json(b || { meeting: null, brief: null });
@@ -136,10 +144,10 @@ app.get("/donors/:id/before-meeting", requireAuth, wrap(async (req, res) => {
 // EVERYTHING THE PROFILE NEEDS FROM THE CALENDAR AND THE INBOX, in one read.
 app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId, donorId = req.params.id;
-  const d = await require("../core/personHas").live(orgId, donorId);
+  const d = await personHas().live(orgId, donorId);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const { today, org: tzOrg } = await meetingTz(orgId);
-  const events = await require("../core/personHas").read("outreach.calendar", orgId, donorId, () => query(
+  const events = await personHas().read("outreach.calendar", orgId, donorId, () => query(
     `SELECT c.*, u.name AS owner_name FROM calendar_events c LEFT JOIN users u ON u.id = c.owner_user_id
       WHERE c.org_id=? AND ? = ANY(c.person_ids) ORDER BY c.starts_at DESC LIMIT 200`, [orgId, donorId]));
   const peopleIds = [...new Set(events.flatMap(e => e.person_ids || []))];
@@ -173,7 +181,7 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
   const nextMeeting = soon ? { ...soon, brief } : null;
 
   // SIGNALS-1: what the other products noticed about them, in sentences, for their timeline.
-  const signals = await require("../donors/signalLines").signalLines(orgId, donorId, today)
+  const signals = await signalLines().signalLines(orgId, donorId, today)
     .catch(e => { console.error("[signals] timeline:", e.message); return []; });
 
   // THE RHYTHM: the last twelve calendar months, this one last, each month's
@@ -195,7 +203,7 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
 
   // THIS YEAR, from the same sources the drawer opens. PROFILE-2 Part 4: the
   // org's fiscal year, the year the profile's header counts (it was January 1).
-  const DSy = require("../donors/donorStatus");
+  const DSy = donorStatus();
   const jan1 = DSy.windowsFor(today, await DSy.cutsFor(orgId)).cyFrom;
   const fv = (key, params) => figureSources.figureValue(orgId, { key, params }, {});
   const [emails, fromThem, meetingsY, given] = await Promise.all([
@@ -229,8 +237,8 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
   const boxOf = new Map(boxRows.map(b => [b.user_id + "|" + b.provider, b]));
   // FIX-25: a demo org's emails were seeded, never sent, so there is no
   // message in any mailbox to open. It says so instead of linking to an inbox.
-  const [orgRow] = await require("../orgs/orgFacts").rows(orgId, ["orgs"], `SELECT org_kind FROM orgs WHERE id=?`, [orgId]);
-  const demoOrg = require("../orgs/orgKind").isDemoOrg(orgRow);
+  const [orgRow] = await orgFacts().rows(orgId, ["orgs"], `SELECT org_kind FROM orgs WHERE id=?`, [orgId]);
+  const demoOrg = orgKind().isDemoOrg(orgRow);
   const mailFileOf = (m, meta) => {
     const n = Number(meta.attachments) || 0;
     if (!n || !meta.provider || !meta.message_id) return null;
@@ -255,13 +263,13 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
     threads.set(k, t);
   }
 
-  const [thread] = await require("../core/personHas").read("outreach.threads", orgId, donorId, () => query(
+  const [thread] = await personHas().read("outreach.threads", orgId, donorId, () => query(
     `SELECT id, next_step_label, due_date FROM threads WHERE org_id=? AND donor_id=? AND closed_at IS NULL LIMIT 1`, [orgId, donorId]));
   // WIRE-1: AN EMPLOYER SEES THE GIFTS IT MATCHED. The employee's gift names
   // the employer (gifts.match_employer_id); on the employer's record each one
   // is a timeline line labelled as matched, opening the employee.
-  const TV = require("../donors/theirView");
-  const matchedRows = await require("../core/personHas").read("core.matches", orgId, donorId, () => query(
+  const TV = theirView();
+  const matchedRows = await personHas().read("core.matches", orgId, donorId, () => query(
     `SELECT g.id, g.amount::float AS amount, LEFT(g.date::text,10) AS date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, g.match_pledge_id, d.id AS real
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
       WHERE g.org_id=? AND g.match_employer_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [orgId, donorId])).catch(() => []);

@@ -38,6 +38,8 @@ async function carry(orgId, list, later = null) {
   if (!list.length) return;
   const ids = list.map(x => x.after.id);
   for (const sql of SOFT_CREDIT_RESIZE_MANY) await run(sql, [ids, orgId]);   // NUMBERS-1: a soft credit follows the gift's new amount
+  const resized = list.filter(x => x.amount).map(x => x.after.id);
+  if (resized.length) await run(require("../../shared/numbers/refunds").REMARK_MANY_SQL, [resized, orgId]);   // FIX-215: refunded in full, or not any more, by the new amount
   await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [...new Set(list.map(x => x.after.donor_id).filter(Boolean))]);
   await run(`UPDATE fin_transactions t SET amount = COALESCE(m.amount, t.amount), date = COALESCE(m.date, t.date), fund_id = COALESCE(m.fund, t.fund_id)
       FROM jsonb_to_recordset(?::jsonb) AS m(id text, amount numeric, date text, fund text) WHERE t.gift_id = m.id AND t.org_id = ?`,

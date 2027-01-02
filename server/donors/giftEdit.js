@@ -10,6 +10,11 @@
 // And the tribute's own rule: `tribute: null` takes it off the gift, and a tribute
 // saved with nobody to tell drops the unsent notice to the family.
 "use strict";
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const theirView = lazy(() => require("./theirView"));
+const personHas = lazy(() => require("../core/personHas"));
+const giftPerson = lazy(() => require("../../shared/numbers/giftPerson"));
+const creditKept = lazy(() => require("../../shared/numbers/creditKept"));
 const { query, run } = require("../../db");
 const { inAmbientTransaction } = require("../db/query");
 const TL = require("./timelineLine");
@@ -92,7 +97,7 @@ async function settleTribute(orgId, giftId, body, written) {
 
 // The honoree's own profile: gifts given in their honor or memory, by someone else.
 async function honoredBy(orgId, donorId, viewer = null) {
-  return require("./theirView").honors(viewer, orgId, await require("../core/personHas").read("core.honored", orgId, donorId, () => query(
+  return theirView().honors(viewer, orgId, await personHas().read("core.honored", orgId, donorId, () => query(
     `SELECT g.id, ROUND(g.amount * 100)::int AS amount_cents, LEFT(g.date, 10) AS date, g.tribute_type, d.id AS giver_id, d.name AS giver_name, g.anonymous
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
       WHERE g.org_id = ? AND g.tribute_donor_id = ? AND g.donor_id <> ? AND g.tribute_type IS NOT NULL
@@ -103,14 +108,14 @@ async function honoredBy(orgId, donorId, viewer = null) {
 // FIX-87 item 6: gifts other people gave that are soft-credited to this person, each its own line on their timeline.
 // Recognition, never their giving: the line carries the credited amount and nothing adds it to a total.
 async function creditedTo(orgId, donorId, viewer = null) {
-  const GP = require("../../shared/numbers/giftPerson");
-  return require("./theirView").credits(viewer, orgId, await require("../core/personHas").read("core.credits", orgId, donorId, () => query(
-    `SELECT sc.id, g.id AS gift_id, ${require("../../shared/numbers/creditKept").CREDIT_CENTS()}::int AS amount_cents, ROUND(g.amount * 100)::int AS gift_cents, ${require("../../shared/numbers/creditKept").KEPT_CENTS()}::int AS kept_cents, LEFT(g.date, 10) AS date,
+  const GP = giftPerson();
+  return theirView().credits(viewer, orgId, await personHas().read("core.credits", orgId, donorId, () => query(
+    `SELECT sc.id, g.id AS gift_id, ${creditKept().CREDIT_CENTS()}::int AS amount_cents, ROUND(g.amount * 100)::int AS gift_cents, ${creditKept().KEPT_CENTS()}::int AS kept_cents, LEFT(g.date, 10) AS date,
             ${GP.PERSON_ID("d")} AS giver_id, ${GP.PERSON_NAME("d")} AS giver_name, g.anonymous, true AS credit, d.id AS real
        FROM gift_soft_credits sc JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE sc.org_id = ? AND sc.donor_id = ? AND g.donor_id <> ? AND (d.deleted_at IS NULL OR d.erased_at IS NOT NULL)
-        AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND ${require("../../shared/numbers/creditKept").CREDIT_CENTS()} > 0
+        AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND ${creditKept().CREDIT_CENTS()} > 0
       ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 50`, [orgId, donorId, donorId])));
 }
 

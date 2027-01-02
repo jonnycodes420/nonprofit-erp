@@ -942,7 +942,7 @@ async function writePlan({ req, body, importId, who, report }) {
       if (p.phoneBad && first && after.phone && digits(after.phone) === digits(p.phone) && !after.phone_unreachable) {
         after.phone_unreachable = true; after.phone_unreachable_reason = badWhy(p.phoneBad, body.fileName);
       }
-      if (p.addressBad && after.address && String(after.address).trim().toLowerCase() === String(p.address || "").trim().toLowerCase() && !after.address_unmailable) {
+      if (p.addressBad && after.address && require("../server/donors/addressMark").isTheirs(p, after) && !after.address_unmailable) {
         after.address_unmailable = true; after.address_unmailable_reason = badWhy(p.addressBad, body.fileName); after.address_unmailable_at = new Date().toISOString();
       }
       saidAgain.push({ id, flags: PEOPLE.flagsHeld(c) });

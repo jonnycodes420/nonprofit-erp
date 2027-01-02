@@ -9,7 +9,8 @@ import { displayDate } from "../../../../shared/displayDate";
 import { T, fmtFull } from "../shared";
 import { RecordLink } from "../RecordLink";
 import { ThankYouDrafts } from "../ThankYouDrafts";
-import { useAckBacklog } from "./ackBacklog";
+import { useAckBacklog, noLetterLine, noLetterWhy, startsTicked } from "./ackBacklog";
+import { leftOutWords } from "../../../../shared/leftOut";
 import { ThankClock } from "./ThankClock";
 import { useLetterChoice, LetterBox, LetterChoiceLine, LETTER_GONE } from "../inputs/letterChoice";
 
@@ -25,7 +26,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const [unprinted, setUnprinted] = useState(0);   // FIX-236: letters that weren't printed, whose gifts were unticked
   const [busy, setBusy] = useState(false);
   const load = () => {
-    apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(g => g.hasAddress && !g.deceased && !g.doNotContact && !g.doNotMail).map(g => g.id))); })
+    apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(startsTicked).map(g => g.id))); })
       .catch(e => setMsg(errorMessage(e, "Could not load the gifts waiting for a thank-you.")));
     letters.reload();
   };
@@ -58,7 +59,12 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const leftOff = r => { const s = decodeURIComponent(r.headers.get("X-Labels-Left-Out") || ""); return s && ` ${s}`; };   // FIX-312: labels have no list below, so the names are said here
   const labels = async () => {
     setBusy(true); setMsg("");
-    await file("/acknowledgments/labels/pdf", "mailing-labels.pdf", ids, (n, r) => `Downloaded ${n}, ready to print.${leftOff(r)}`);
+    let out = false, made = false;
+    await file("/acknowledgments/labels/pdf", "mailing-labels.pdf", ids, (n, r) => { made = true; out = !!leftOff(r); return `Downloaded ${n}, ready to print.${leftOff(r)}`; });
+    // FIX-183: whoever has no label is unticked, as with letters, so "Mark as sent" marks only what was printed.
+    if (made && out) await apiFetch("/acknowledgments/letters/preview", { method: "POST", body: JSON.stringify({ giftIds: ids, labels: true }) })
+      .then(p => { const gone = new Set((p.skipped || []).flatMap(s => s.giftIds || [])); setSel(s => new Set([...s].filter(id => !gone.has(id)))); })
+      .catch(() => { setSel(s => new Set([...s].filter(id => !ids.includes(id)))); setMsg(m => `${m} Steward couldn't check which gifts that was, so nothing is ticked. Tick the ones you mail before you mark them.`); });
     setBusy(false);
   };
   // Which letters can be printed is asked first, and only those are: what stays ticked is what is in the file.
@@ -67,11 +73,11 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
     let p, late = false;
     try { p = await look(ids); }
     catch (e) { setMsg(letters.gone(e) ? LETTER_GONE : e && e.status === 400 ? errorMessage(e, "That letter can't be printed.") : "Steward couldn't check which letters can be printed, so nothing was printed. Try again."); setBusy(false); return; }
-    const out = settle(p), can = ids.filter(id => !out.has(id)), left = (p.skipped || []).length;
+    const out = settle(p), can = ids.filter(id => !out.has(id)), left = leftOutWords(p.skipped);
     if (!(p.letters || []).length) setMsg("None of these letters can be printed yet. The list below says why.");
     else await file("/acknowledgments/letters/pdf", "thank-you-letters.pdf", can, (n, r) => {
       late = skips(r) > 0;   // something changed between the look and the file
-      return `Downloaded ${n}, ready to print, written with ${letters.name}.${left ? ` ${left} could not be printed. Check the list below for why.` : ""}`;
+      return `Downloaded ${n}, ready to print, written with ${letters.name}.${left ? ` ${left}` : ""}`;
     });
     if (late) await look(can).then(settle).catch(() => {
       setSel(s => new Set([...s].filter(id => !can.includes(id))));
@@ -93,7 +99,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
     } catch (e) { setMsg(errorMessage(e, "Could not mark them.")); }
     setBusy(false);
   };
-  const gifts = data?.gifts || [];
+  const gifts = data?.gifts || [], noLetter = noLetterLine(gifts, sel);
   const toggle = id => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const btn = (label, onClick, primary, testId, off) => (
     <button onClick={onClick} disabled={busy || off || !ids.length || (isReadOnly && primary)} title={isReadOnly && primary ? roTip : undefined} data-testid={testId}
@@ -129,9 +135,10 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
         </div>
         <LetterChoiceLine letters={letters} />
         {msg && <div role="status" style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
+        {noLetter && <div data-testid="ack-no-letter" style={{ fontSize: 13, color: T.ink }}>{noLetter}</div>}
         <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, overflow: "hidden" }}>
           {gifts.map(g => (
-            <label key={g.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "10px 14px", borderTop: "1px solid " + T.bg3, fontSize: 13, color: T.ink, cursor: "pointer" }}>
+            <label key={g.id} style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", alignItems: "center", padding: "10px 14px", borderTop: "1px solid " + T.bg3, fontSize: 13, color: T.ink, cursor: "pointer" }}>
               <input type="checkbox" checked={sel.has(g.id)} onChange={() => toggle(g.id)} style={{ accentColor: T.greenLine }} />
               <span style={{ fontWeight: 700, minWidth: 160 }}>{g.donorId
                 ? <RecordLink to={giftHref(g.donorId, g.id)} data-record-link="gift" title={`Open ${g.name}`}>{g.name}</RecordLink>
@@ -140,7 +147,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
               <span>{fmtFull(g.amount)}</span>
               {g.fund && <span style={{ color: T.ink3 }}>{g.fund}</span>}
               <span style={{ marginLeft: "auto", color: T.ink3, fontSize: 12 }}>
-                {g.deceased ? "Marked deceased: thank the family by hand" : g.doNotContact ? "Marked do not contact, so no letter" : g.doNotMail ? "Marked do not mail, so no letter" : !g.hasAddress ? "No postal address, so no letter" : ""}
+                {noLetterWhy(g)?.row || ""}
               </span>
             </label>
           ))}

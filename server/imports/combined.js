@@ -958,7 +958,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     if (!HG.isOldHistory(g.date, importToday) || g.pays) {
       if (g.externalId && existingByExternalId.has(g.externalId)) { giftsToInsert.splice(i, 1); alreadyHere(g); continue; }   // FIX-138: the job would have dropped it after it was counted as saved
       recentGiftsToRecord.unshift({ ...g, fundId: (g.fund && fundIdByKey.get(fundKey(g.fund))) || null,
-                                    campaignId: campaignIdOf(g.campaign), eventId: eventIdOf(g.campaign) });
+                                    campaign: campaignIdOf.says(g.campaign), campaignId: campaignIdOf(g.campaign), eventId: eventIdOf(g.campaign) });
       giftsToInsert.splice(i, 1);
       ledger.created(g.amount);
     }
@@ -971,7 +971,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     batch.forEach((g, gi) => {
       const gid = importId("g_");
       rowByGid.set(gid, g);
-      giftParams.push(gid, orgId, g.donorId, g.amount, g.date, g.type, g.campaign, campaignIdOf(g.campaign),
+      giftParams.push(gid, orgId, g.donorId, g.amount, g.date, g.type, campaignIdOf.says(g.campaign), campaignIdOf(g.campaign),
         // A.7 — was a hardcoded NULL. The fund the row named, resolved above.
         (g.fund && fundIdByKey.get(fundKey(g.fund))) || null,
         g.notes, g.externalId || null, actor(req).id, actor(req).name,
