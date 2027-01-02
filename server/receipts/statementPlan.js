@@ -16,6 +16,7 @@
 "use strict";
 const { statementLines, offStatement } = require("./statementTotals");
 const { toCents } = require("../money/cents");
+const AM = require("../donors/addressMark");
 const { canPrint } = require("../shared/pdfDoc");
 const { add, yearGifts, refundParents } = require("../../shared/numbers/statementYear");
 
@@ -24,7 +25,7 @@ const day = d => (d ? String(d).slice(0, 10) : "");
 
 const isGift = l => l.kind === "gift" || l.kind === "property";
 
-const PERSON_COLS = `d.id, d.name, d.email, d.kind, d.deceased, d.household_id, d.address, d.address2, d.city, d.state, d.zip, d.erased_at, d.deleted_at`;
+const PERSON_COLS = `d.id, d.name, d.email, d.kind, d.deceased, d.household_id, d.address, d.address2, d.city, d.state, d.zip, d.address_unmailable, d.updated_at, d.erased_at, d.deleted_at`;
 
 // The one reason a person gets no statement, or null.
 function personReason(d) {
@@ -140,7 +141,7 @@ function entryOf(group, hh, today) {
   for (const p of group) for (const l of p.ST.lines) lines.push(hh ? { ...l, giver: p.d.name, giverId: p.d.id } : l);
   const last = lines.reduce((m, l) => (day(l.date) > m ? day(l.date) : m), "");
   const to = group.find(p => !p.d.died && emailOf(p.d));
-  const post = group.find(p => canMail(p.d));
+  const post = group.find(p => canMail(p.d)), back = !!post && group.some(p => AM.held(p.d));   // FIX-183: one paper goes to one address, so one mark holds it
   const allGifts = group.flatMap(p => p.gifts);
   return {
     key: hh ? `h:${hh.id}` : `d:${group[0].d.id}`, type: hh ? "household_year_end" : "year_end",
@@ -149,7 +150,7 @@ function entryOf(group, hh, today) {
     name: hh ? hh.name : group[0].d.name,
     people: group.map(p => ({ id: p.d.id, name: p.d.name, totalCents: p.ST.totalCents, deductibleCents: p.ST.deductibleCents, gifts: p.ST.lines.filter(isGift).length, property: p.ST.lines.filter(l => l.kind === "property").length })),
     emailTo: to ? { donorId: to.d.id, name: to.d.name, email: emailOf(to.d) } : null,
-    mailable: !!post,
+    mailable: !!post && !back, returned: back,   // `returned`: mail came back from it. It is made like any other; only the paper is held
     lines, totalCents: add(lines, l => l.amountCents), deductibleCents: add(lines, l => l.deductibleCents),
     giftCount: lines.filter(isGift).length,
     holdUntil: today && last > today ? last : null,
