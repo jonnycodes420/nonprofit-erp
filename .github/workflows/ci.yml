@@ -273,6 +273,42 @@ jobs:
         run: node scripts/ci/audit-gate.js client
 
 
+  # ── THE SERVER STARTS ON RAILWAY'S NODE ───────────────────────────────────
+  # The suites run on Node 22 and Railway runs the newest LTS. On 2 Jan 2027 main would not start there and every check
+  # here was green (docs/history/CI-RAILWAY-NODE.md). One start of the web server and one of the worker; `test` waits for it.
+  starts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: [tree-check]
+    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: steward
+          POSTGRES_PASSWORD: steward
+          POSTGRES_DB: steward_starts
+        ports:
+          - 5544:5432
+        options: >-
+          --health-cmd "pg_isready -U steward"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"   # what Railway picks when the repo names no version
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+      - name: Install server deps as Railway does (locked)
+        run: npm ci --omit=dev
+      - name: The web server and the worker start
+        env:
+          DATABASE_URL: postgresql://steward:steward@localhost:5544/steward_starts
+        run: bash scripts/ci/starts.sh
+
   # ── REDTEAM-1 · SEMGREP AS A GATE ─────────────────────────────────────────
   # The JS/Node and OWASP rulesets over app code, failing on any ERROR finding,
   # with no file skipped for time (scripts/ci/semgrep-gate.sh says why and which
@@ -829,7 +865,7 @@ jobs:
     runs-on: ubuntu-24.04
     # FIX-129: 10 for what this job always did, and 20 more for the late check (its last steps), which runs only when main moved.
     timeout-minutes: 30
-    needs: [tree-check, guards, semgrep, plan, shard, marketing]
+    needs: [tree-check, guards, semgrep, starts, plan, shard, marketing]
     if: always() && needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true'
     # FLAKE-4: pull-requests: write is for the flaky list's PR comment, and nothing else.
     permissions:
@@ -868,6 +904,7 @@ jobs:
           echo "guards: ${{ needs.guards.result }} · semgrep: ${{ needs.semgrep.result }} · plan: ${{ needs.plan.result }} · shards: ${{ needs.shard.result }}"
           [ "${{ needs.guards.result }}" = "success" ] && [ "${{ needs.semgrep.result }}" = "success" ] && [ "${{ needs.plan.result }}" = "success" ] \
             || { echo "::error::the guards or the plan did not pass, so the battery is not green"; exit 1; }
+          [ "${{ needs.starts.result }}" = "success" ] || { echo "::error::the server or the worker does not start on the Node Railway runs (the starts job)"; exit 1; }
           # FASTLANE-2: skipped means this change has no marketing job to wait for. Any other answer but success is red.
           case "${{ needs.marketing.result }}" in success|skipped) ;; *) echo "::error::the marketing job did not pass"; exit 1 ;; esac
       - uses: actions/download-artifact@v4
