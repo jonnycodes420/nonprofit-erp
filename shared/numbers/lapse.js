@@ -27,6 +27,9 @@
 // (YYYY-MM-DD text or a DATE), their id expression, and the org's today, and
 // returns { sql, args } with `?` placeholders in the order the text reads them.
 "use strict";
+const { lazy } = require("../../server/shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const money = lazy(() => require("./money"));
+const personHas = lazy(() => require("../../server/core/personHas"));
 const lapseRule = require("./lapseRule");
 const { bounds } = lapseRule;
 
@@ -81,7 +84,7 @@ const LINK_LAST = (lk, today) => {
   const T = civilLiteral(today), stored = `NULLIF(LEFT(${lk}.last_gift_date, 10), '')`, imp = `NULLIF(LEFT(${lk}.imported_last_gift_date, 10), '')`;
   return `GREATEST(CASE WHEN ${stored} <= ${T} THEN ${stored}
                         WHEN ${stored} > ${T} THEN (SELECT MAX(LEFT(lg.date, 10)) FROM gifts lg WHERE lg.org_id = ${lk}.org_id AND lg.donor_id = ${lk}.id
-                                                    AND ${require("./money").GIFT("lg")} AND LEFT(lg.date, 10) <= ${T}) END,
+                                                    AND ${money().GIFT("lg")} AND LEFT(lg.date, 10) <= ${T}) END,
                    CASE WHEN ${imp} <= ${T} THEN ${imp} END)`;
 };
 // The latest last gift among the people linked to `idExpr` (NULL when none), on
@@ -247,8 +250,8 @@ function unitSetsSql(orgId, today) {
 // people's, holdSql's rule); a linked person's overdue pledge is not theirs.
 async function pledgesFor(query, orgId, donorId, today) {
   const t = day(today);
-  const ids = donorId ? [donorId, ...(await require("../../server/core/personHas").read("core.links", orgId, donorId, () => query(`SELECT x.id FROM (SELECT ?::text AS me) m, LATERAL ${LINKED("m.me")} AS x(id)`, [donorId]))).map(r => r.id)] : null;
-  const rows = await require("../../server/core/personHas").read("money.pledges", orgId, ids, () => query(`SELECT pp.donor_id, pp.status, ${PLEDGE_MADE} AS "madeOn", ${PLEDGE_OVERDUE} AS overdue
+  const ids = donorId ? [donorId, ...(await personHas().read("core.links", orgId, donorId, () => query(`SELECT x.id FROM (SELECT ?::text AS me) m, LATERAL ${LINKED("m.me")} AS x(id)`, [donorId]))).map(r => r.id)] : null;
+  const rows = await personHas().read("money.pledges", orgId, ids, () => query(`SELECT pp.donor_id, pp.status, ${PLEDGE_MADE} AS "madeOn", ${PLEDGE_OVERDUE} AS overdue
                   FROM pledges pp WHERE pp.org_id = ?${donorId ? " AND pp.donor_id = ANY(?::text[])" : ""} AND pp.status IN ('open','fulfilled')`,
     [t, t, orgId, ...(donorId ? [ids] : [])]));
   if (donorId) for (const r of rows) if (r.donor_id !== donorId) r.overdue = false;

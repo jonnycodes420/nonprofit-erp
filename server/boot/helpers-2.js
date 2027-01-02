@@ -6,6 +6,8 @@
 // server.js name it reads (bind), and __boot.share() after a declaration or a write, which
 // refreshes every module's copy.
 // eslint-disable-next-line no-var, no-global-assign
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../core/personHas"));
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
 const __boot = require("./share");
 const __share = __boot.share;
@@ -1106,7 +1108,7 @@ function displayNameCase(raw) {
 // columns are nullable) and passes.
 async function orgOwns(table, id, orgId) {
   if (id === undefined || id === null || id === "") return true;
-  if (table === "donors" && require("../core/personHas").isPage(orgId, id)) return !!(await require("../core/personHas").row(orgId, id));   // FIX-96: their own page has the row
+  if (table === "donors" && personHas().isPage(orgId, id)) return !!(await personHas().row(orgId, id));   // FIX-96: their own page has the row
   const rows = await query(`SELECT 1 FROM ${table} WHERE id = ? AND org_id = ?`, [id, orgId]);
   return rows.length > 0;
 }

@@ -21,6 +21,9 @@
 // TEST_MODE only: `?asOf=YYYY-MM-DD` reads as of that day. Everywhere else
 // asOf is the org's own today.
 "use strict";
+const { lazy } = require("../server/shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../server/core/personHas"));
+const nextMoveOf = lazy(() => require("../server/insights/nextMoveOf"));
 const express = require("express");
 const I = require("../server/insights/insights");
 const D = require("../server/insights/insightsData");
@@ -178,12 +181,12 @@ app.get("/insights", requireAuth, wrap(async (req, res) => {
 }));
 
 app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
-  const d = await require("../server/core/personHas").live(req.user.orgId, req.params.id);
+  const d = await personHas().live(req.user.orgId, req.params.id);
   if (!d) return res.status(404).json({ error: "Not found" });
   const asOf = await asOfFor(req);   // PEOPLE-1: no next move is suggested for someone marked deceased (below)
   // ATLAS-10 item 2: the one next move (server/insights/nextMoveOf.js), the one Atlas's brief says.
   // PLEDGES-2: never a pledge collection for a pledge no longer open; INSIGHTS-2: the first build may be queued.
-  const nm = await require("../server/insights/nextMoveOf").nextMoveOf(query, req.user.orgId, d.id, asOf, { explicitDay: explicitDay(req) });
+  const nm = await nextMoveOf().nextMoveOf(query, req.user.orgId, d.id, asOf, { explicitDay: explicitDay(req) });
   if (nm.missing) return res.status(404).json({ error: "Not found" });   // ERASE-3: erased (SAFE-7: no next move), and the profile re-reads this right after the erasure
   const got = nm.got;
   if (nm.preparing) return res.json({ asOf, preparing: true, stale: false, sentence: got.sentence, unit: null, notGifts: [], move: null, combined: null, rungSentence: null });
@@ -191,7 +194,7 @@ app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
   const unit = r.unitOf(d.id);
   const move = nm.move;
   // linked records (a family or network she linked) show what they give together
-  const rel = await require("../server/core/personHas").read("core.links", req.user.orgId, d.id, () => query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?) AND relationship_type IN ('family','network')`,
+  const rel = await personHas().read("core.links", req.user.orgId, d.id, () => query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?) AND relationship_type IN ('family','network')`,
     [req.user.orgId, d.id, d.id]));
   const linkedIds = [...new Set(rel.map(x => (x.donor_id_a === d.id ? x.donor_id_b : x.donor_id_a)))];
   const linked = linkedIds.length ? (await D.insightsForPeople(req.user.orgId, asOf, linkedIds, { explicitDay: explicitDay(req) })).result : null;
@@ -204,7 +207,7 @@ app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
   // what this giver paid that was not a gift (Review), in Finance as revenue
   const ids = unit ? unit.ids : [d.id];
   // (HOME-3: a row marked Partly a gift lists the value received, its part that was not a gift)
-  const notGifts = (await require("../server/core/personHas").read("outreach.notGifts", req.user.orgId, ids, () => query(`SELECT gift_id, decision, as_type, CASE WHEN decision='partly' THEN received::text ELSE row_data->>'amount' END AS amount,
+  const notGifts = (await personHas().read("outreach.notGifts", req.user.orgId, ids, () => query(`SELECT gift_id, decision, as_type, CASE WHEN decision='partly' THEN received::text ELSE row_data->>'amount' END AS amount,
                                         row_data->>'date' AS date FROM insight_reviews
                                   WHERE org_id=? AND decision IN ('not_gift','partly') AND donor_id = ANY(?) ORDER BY row_data->>'date' DESC NULLS LAST`, [req.user.orgId, ids])))
     .map(x => ({ giftId: x.gift_id, as: x.as_type, label: TYPE_LABEL[x.as_type] || x.as_type, partly: x.decision === "partly", cents: Math.round(Number(x.amount) * 100), date: x.date }));
