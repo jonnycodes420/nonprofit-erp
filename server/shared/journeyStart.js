@@ -678,6 +678,8 @@ async function scheduleAutoSend(orgId, donorId, plan, step) {
   const idx = Number(step.seq) - 1;
   const on = await autoStepOn(orgId, plan.template_id, idx);
   if (!on || on.email_template_id !== tid) return false;
+  // FIX-203: this step's day came and went before the organization was restored, so it is a draft a person sends.
+  if ((await query(`SELECT 1 WHERE ${require("../orgs/asleep").SLEPT_ON("?::text", "?::text", { long: true })}`.replace(/\?::text::text/g, "?::text"), [orgId, step.due_date || null, step.due_date || null])).length) return false;
   const today = orgToday(await orgTz(orgId));
   const id = newId("jsend");
   const r = await run(

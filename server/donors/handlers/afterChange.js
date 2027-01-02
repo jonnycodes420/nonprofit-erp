@@ -20,7 +20,7 @@ async function step(deps, orgId, ids, opts) {
 
 OUTBOX.on("gift.recorded", "afterChange", async (p, deps) => {
   await step(deps, p.orgId, [p.donorId], { door: p.door || "gift_form", history: p.history === true, recalc: !p.ready,
-    fire: p.oldHistory || p.fromImport ? null : joinedGroup(deps, p.orgId) });
+    fire: p.oldHistory || p.asleep || p.fromImport ? null : joinedGroup(deps, p.orgId) });
 }, { applies: (p) => p.afterChange !== false });
 
 OUTBOX.on("donor.changed", "afterChange", async (p, deps) => {

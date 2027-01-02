@@ -79,7 +79,7 @@ async function settle(orgId) {
 async function sweep(orgId = null) {
   const GS = require("../figures");
   const orgs = orgId ? [{ id: orgId }]
-    : await query(`SELECT DISTINCT org_id AS id FROM gift_starts WHERE started_at >= NOW() - INTERVAL '${LOOK_BACK}'`);
+    : await query(`SELECT DISTINCT org_id AS id FROM gift_starts WHERE started_at >= NOW() - INTERVAL '${LOOK_BACK}' AND ${require("../orgs/asleep").AWAKE_ORG("org_id")}`);
   let opened = 0, closed = 0;
   const changed = new Set();
   for (const o of orgs) {

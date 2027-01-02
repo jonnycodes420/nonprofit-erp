@@ -17,6 +17,7 @@ import { useState, useEffect } from "react";
 import { apiFetch } from "../api";
 import { useLive } from "../lib/liveRead";
 import { T } from "./shared";
+import { Figure } from "./Figure";
 import { LastChecks } from "./connections/cardParts";
 import { errorMessage } from "../lib/domainError";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
@@ -164,6 +165,8 @@ export default function XeroSync({ card, isReadOnly, isAdmin, onChanged }) {
         <div data-testid="xero-pending" title={d.pending && d.pending.definition} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 4 }}>
           {d.pending && d.pending.count ? `${d.pending.count} ${d.pending.count === 1 ? "gift" : "gifts"}, ${money(d.pending.cents)}.` : "Nothing is waiting to send."}
         </div>
+        {d.pending && d.pending.slept && <div data-testid="xero-pending-slept" style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, marginTop: 8, padding: "9px 12px", borderLeft: "3px solid " + T.brassText, background: T.bg2, borderRadius: 6 }}>
+          <Figure variant="inline" figureKey="xero-pending-slept" value={d.pending.slept.count} label={d.pending.slept.label} definition={d.pending.slept.definition} source={d.pending.slept.source} /> {d.pending.slept.sentence}</div>}
         {d.pending && d.pending.undated && d.pending.undated.sentence && <div data-testid="xero-pending-undated" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{d.pending.undated.sentence}</div>}
         {(d.pending && d.pending.rows || []).slice(0, 10).map(r => (
           <div key={r.giftId} style={row}>

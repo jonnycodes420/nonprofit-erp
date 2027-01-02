@@ -360,6 +360,9 @@ async function seedOrg(o, tag) {
            VALUES ($1,$2,$3,$4,'pending','2026-07-01','2026-07-01',5000,$5,'open','2026-07-01','2026-07-01','system:test','test')`,
     [`sw_${o}`, o, `gsrc_${o}`, `wait_${o}`, `${mark} Waiting`]);
 
+  // FIX-203: it was archived once and came back.
+  await q("INSERT INTO org_sleeps (id,org_id,slept_at,woke_at,first_day,last_day,long,caught_up_at,created_by,created_by_name) VALUES ($1,$2,'2025-01-01','2025-01-20','2025-01-01','2025-01-19',true,'2025-01-20','system:test',$3)", [`slp_${o}`, o, `${mark} Restorer`]);
+
   // FIX-111: a company this org connected itself, its private address and one message that waits, so /giving-sources/custom/:id
   // and its message have real rows to leak.
   await q("INSERT INTO giving_sources (id,org_id,provider,display_name,config) VALUES ($1,$2,$3,$4,'{}'::jsonb)", [`gsc_${o}`, o, `custom-${o}`, `${mark} Till`]);

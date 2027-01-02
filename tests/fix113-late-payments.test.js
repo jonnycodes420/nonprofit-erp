@@ -12,6 +12,7 @@
 // Then: what a check that reads further back must leave alone (`apart`: a gift a person took out, an old failed payment, a
 // Square location off and on, a look back longer than one check, another gift's refund). And a location taken off, a source disconnected and connected again, the alert, who may see the list, the
 // thank-you that never starts, and every surface agreeing on the money.
+// Last, FIX-203 (tests/fix113/asleep.js, a process of its own): an organization that was archived, and what Restore does.
 //
 // HOW IT GOES RED (run against main): docs/history/FIX-113.md has the count per section and source.
 "use strict";
@@ -381,6 +382,17 @@ async function apart() {
   }
 }
 
+// FIX-203. Every check it makes is counted here, and a part that stops early is a check that fails.
+function asleep() {
+  return new Promise(done => {
+    const c = require("child_process").spawn(process.execPath, [require("path").join(__dirname, "fix113/asleep.js")], { stdio: ["ignore", "pipe", "pipe"] });
+    let buf = "", tail = "", n = 0;
+    const line = l => { if (!l.startsWith("@@")) { tail = (tail + l + "\n").slice(-1500); return; } const r = JSON.parse(l.slice(2)); n++; ok(r.name, r.pass, r.detail); };
+    c.stdout.on("data", d => { const a = (buf + d).split("\n"); buf = a.pop(); a.forEach(line); }); c.stderr.on("data", d => { tail = (tail + d).slice(-1500); });
+    c.on("close", code => { ok("an archived organization: every part ran", code === 0 && n >= 40, { code, n, tail }); done(); });
+  });
+}
+
 (async () => {
   const ports = [...new Set([Number(process.env.CALENDAR_MOCK_PORT || 5618), Number(process.env.STRIPE_MOCK_PORT || 5603)])], servers = [];
   for (const p of ports) servers.push(await start(world, p));
@@ -391,6 +403,7 @@ async function apart() {
     await part("rest", theRest);
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));
+    await part("asleep", asleep);   // it needs these ports for stand-ins of its own
     for (const o of orgs) await wipe(o);
     await closeDb();
   }

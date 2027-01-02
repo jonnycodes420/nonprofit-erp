@@ -353,6 +353,7 @@ async function runVolunteerRemindersTick() {
 
 async function maybeStartJourneyFromServer(orgId, donorId, trigger, opts) {
   if (typeof _journeyEngine !== "function") return { started: false, reason: "engine_not_mounted" };
+  if (await require("../orgs/asleep").isAsleep(query, orgId)) return { started: false, reason: "org_archived" };   // FIX-203
   // LIVE-1 — a caller writing many gifts read once which triggers have a
   // journey switched on; a trigger with none cannot start anything, so it is
   // not asked again for every gift.
@@ -396,7 +397,8 @@ async function recordGift(o) {
   // sequence, no thank-you draft. A live gift never sets `history`.
   // An undated gift is history by definition: its day is not known, so it starts nothing.
   // FIX-113: `startsNothing`: one the look back found, whatever its day.
-  const oldHistory = undated || o.startsNothing === true || o.history === true
+  const asleep = (await require("../orgs/asleep").asleepOn(query, orgId))(date);   // FIX-203: recorded while the organization was archived, or made before it came back
+  const oldHistory = undated || o.startsNothing === true || (o.history === true || asleep)
     && HISTORY.isOldHistory(date, o.today || orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
   // FIX-37: an imported gift the organisation says was ALREADY THANKED in the
   // system it came from (importThanks.js) is recorded and counted, and gets no
@@ -545,7 +547,7 @@ async function recordGift(o) {
     giftId, donorId: o.donorId, amount, cents: Math.round(amount * 100), fundId, campaignId: o.campaignId || null,
     importId: o.importId || null, type: giftType, recurring: o.recurring === true,
     recurringSubscriptionId: o.recurringSubscriptionId || null, fundName: o.fundName || null, source: o.source || null,
-    door: o.door || "gift_form", history: o.history === true, oldHistory, thankedElsewhere, fromImport,
+    door: o.door || "gift_form", history: o.history === true, oldHistory, asleep, thankedElsewhere, fromImport,
     thankYou: o.thankYou !== false, afterChange: o.afterChange !== false,
     // BUILD-81: the door's "a live gift opens a thread", opened after the journeys.
     thread: o.thread ? { actorId: o.thread.id || null, actorName: o.thread.name || null } : null,
@@ -1147,6 +1149,7 @@ async function sweepMissedRecurring(orgId, { today = null, sourceId = null } = {
        FROM giving_recurring r
        JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
       WHERE r.org_id=? AND r.status='active' AND r.expected_next IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM org_sleeps zz WHERE zz.org_id=r.org_id AND (s.last_synced_at IS NULL OR s.last_synced_at < zz.woke_at))   -- FIX-203: nothing is missing until this company has been read since Restore
         AND (?::text IS NULL OR r.source_id = ?)`,
     [orgId, sourceId, sourceId]);
   let opened = 0;

@@ -61,17 +61,20 @@ const noId = (w, n) => "noid:" + crypto.createHash("sha256").update(JSON.stringi
  *   found       bring in what the look back found, and nothing else
  *   resumed     the last check stopped at its page limit, and this one carries on from there
  */
-async function track({ query, run }, { orgId, source, day, usual, isBackfill = false, wholeSource = true, readsAll = false, found = false, resumed = false, actor }) {
+async function track({ query, run }, { orgId, source, day, checked = null, usual, isBackfill = false, wholeSource = true, readsAll = false, found = false, resumed = false, actor }) {
   const standing = await query("SELECT external_id, state, look_from::text AS look_from, location_id FROM source_waiting WHERE org_id=? AND source_id=? AND (state <> 'closed' OR outcome='expired')", [orgId, source.id]);
   const open = new Map(standing.filter(r => r.state === "open").map(r => [r.external_id, r]));
   const offered = new Map(standing.filter(r => r.state === "found").map(r => [r.external_id, r]));
   const expired = new Set(standing.filter(r => r.state === "closed").map(r => r.external_id));   // one that cleared after all (Givebutter sends everything) isn't "never cleared"
   const edge = OT.addDays(day, -KEEP_DAYS);
+  // FIX-203: nobody looked while the organization was archived, so look back 60 days from the last good check, once more,
+  // before saying one never cleared.
+  const reach = OT.addDays(earlier(day, checked), -KEEP_DAYS);
   const oldest = rows => [...rows].reduce((a, r) => earlier(a, r.look_from), null);
   const first = oldest(open.values());
   // A day early, for a payment made late in the evening somewhere east or west of the provider's own clock.
   const start = isBackfill ? null : found ? OT.addDays(oldest(offered.values()) || day, -1)
-    : first ? earlier(usual, later(OT.addDays(first, -1), edge)) : usual;
+    : first ? earlier(usual, later(OT.addDays(first, -1), reach)) : usual;
   // A look back that stopped at the page limit is still one when it carries on: from the same day, holding the same things back.
   const carriesOn = resumed ? source.lookback_since || null : null;
   const lookBack = !isBackfill && !found && !source.lookback_at && !readsAll && (!resumed || !!carriesOn);
@@ -154,7 +157,7 @@ async function track({ query, run }, { orgId, source, day, usual, isBackfill = f
       const end = (id, r, outcome) => { if (outcome) close.push({ id, outcome }); };
       const off = r => r.location_id && chosen.length && !chosen.includes(r.location_id);
       for (const [id, r] of open) end(id, r, ended.get(id) || (off(r) ? "location_off"
-        : id.startsWith("noid:") && whole && !waits.has(id) ? "gone" : r.look_from < edge ? "expired" : null));
+        : id.startsWith("noid:") && whole && !waits.has(id) ? "gone" : all && r.look_from < edge ? "expired" : null));
       for (const [id, r] of offered) end(id, r, ended.get(id) || (off(r) ? "location_off" : found && all && !waits.has(id) ? "gone" : null));
       for (const id of expired) if (["came_in", "asked", "taken_out"].includes(ended.get(id))) close.push({ id, outcome: ended.get(id) });
       // The name stays only on one a person may still have to look up.

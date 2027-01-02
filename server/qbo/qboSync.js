@@ -250,7 +250,7 @@ function pendingWhere(orgId, since, { giftIds = null, whollyRefunded = false, be
 function pendingRowsSql(orgId, since, opts = {}) {
   const p = pendingWhere(orgId, since, opts);
   return {
-    sql: `SELECT g.id, g.donor_id, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.name")} AS donor_name, d.email AS donor_email, g.date,
+    sql: `SELECT g.id, ${require("../orgs/asleep").SLEPT_ON("g.org_id", "g.date")} AS slept, g.donor_id, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.name")} AS donor_name, d.email AS donor_email, g.date,
                  ROUND(${RF.NET_AMOUNT("g")}::numeric, 2) AS amount, ROUND(${RF.NET_AMOUNT("g")}::numeric * 100)::bigint AS cents,
                  ROUND(g.amount::numeric * 100)::bigint AS gift_cents, ${KINDS.GIVEN_BACK_SQL("g")} AS fmv_cents, ${KINDS.KIND_SQL("g")} AS kind,
                  ${EN.REFUND_KEYS_SQL("g")} AS refund_keys, g.stripe_payment_id,
@@ -782,7 +782,7 @@ async function readyToSync({ orgId, giftIds = null, all = false, everyFundMapped
 
 // BOOKS-1 item 3: `shown` is the list the person saw ([{ id, sig }], syncPlan.js). Only those gifts go, and the first
 // batch sends nothing at all unless every one of them would still be written exactly as shown.
-async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who, tokenFor, limit = RUN_LIMIT, runStartedAt = null, everyFundMapped = false }) {
+async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who, tokenFor, limit = RUN_LIMIT, runStartedAt = null, everyFundMapped = false, notSlept = false }) {
   const refuse = (error, sentence, status = 409) => ({ ok: false, status, error, sentence });
   if (shown) { all = true; giftIds = null; }
   const ready = await readyToSync({ orgId, giftIds, all, everyFundMapped });
@@ -833,6 +833,16 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
     if (map.mode === "deposit") {
       if (!continuing) await PO.refresh(orgId, since);
       ctx.money = await PO.load({ orgId, realmId: ctx.realmId, since, pending });
+    }
+    // FIX-203: dated before the organization was restored, so its bookkeeper may have typed it in by hand. A person sends those.
+    // In deposit mode the whole payout waits with them, because a deposit with a gift missing doesn't match the bank. A try left
+    // open from before then waits too; one a person made since is finished.
+    const wasAsleep = notSlept ? await require("../orgs/asleep").sleptDays(query, orgId) : null, sleptRefs = new Set();
+    if (wasAsleep) {
+      for (const g of pending) if (g.slept && g.deposit_ref) sleptRefs.add(g.deposit_ref);
+      if (ctx.money) for (const [ref, x] of PO.groupsOf([], { ...ctx.money, waiting: ctx.money.waiting.filter(r => wasAsleep(r.day)) }).groups) if (x.refunds.length) sleptRefs.add(ref);
+      pending = pending.filter(g => !g.slept && !sleptRefs.has(g.deposit_ref));
+      open = open.filter(t => !wasAsleep.wokeAt || new Date(t.lastAt) >= wasAsleep.wokeAt);
     }
     const again = new Map(pending.map(g => [g.id, g]));
     const free = list => list.filter(x => !inOpen.has(x.id));
@@ -948,6 +958,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
       const refunds = money ? PO.groupsOf([], money).alone : free(await EN.refundsWaiting(orgId, ctx.realmId, since));
       const ok = new Map(shown ? shown.map(x => [String(x.id), String(x.sig)]) : []);
       let extra = [...refunds, ...salesNow].filter(x => !told.has(x.id) && !(x.syncStatus === "failed" && runStart && x.syncUpdatedAt && new Date(x.syncUpdatedAt) >= runStart));
+      if (wasAsleep) extra = extra.filter(x => !wasAsleep(x.day));
       if (shown) extra = extra.filter(x => ok.get(x.id) === EN.sigOf(x, map));
       else if (asked) {
         extra = extra.filter(x => asked.includes(x.id));

@@ -57,6 +57,14 @@ if (!backgroundTicksDisabled()) {
   every("processSmartMovesNightly", 60 * 60 * 1000, () => recordTick("processSmartMovesNightly", processSmartMovesNightly), 4 * 60 * 1000, { long: true });
 }
 
+// FIX-203 · AN ORGANIZATION BROUGHT BACK FROM THE ARCHIVE catches up as one job, before anything else runs for it.
+const COME_BACK = require("../server/orgs/comeBack");
+const comeBackDeps = () => ({ processGivingSources,
+  processQboAutoRead: (...a) => financeJobs().processQboAutoRead(...a), processEmailMarketing: (...a) => financeJobs().processEmailMarketing(...a),
+  putAway: (orgId, at) => require("../server/outreach/putAway").putAway(orgId, at, { autoEnroll, openSustainerLapseThread: ctx.openSustainerLapseThread }) });
+Q.handle("comeBack", ({ orgId }) => COME_BACK.comeBack(orgId, comeBackDeps()));
+if (!backgroundTicksDisabled()) every("comeBackSweep", 60 * 60 * 1000, () => recordTick("comeBackSweep", COME_BACK.sweep), 30000);
+
 // ---- THE SCHEDULE --------------------------------------------------------
 // Every six hours per connected source, plus the "Check now" button above.
 // Never the word "live": six hours is six hours, and PayPal itself can take
@@ -161,7 +169,8 @@ async function processScheduledCampaigns() {
       // FIX-135: only which ones. Each is read again at its own turn: a long send ahead of it is time for somebody to change it.
       `SELECT c.id, c.org_id FROM campaigns c JOIN orgs o ON o.id = c.org_id
         WHERE c.status='scheduled' AND c.scheduled_at IS NOT NULL AND c.scheduled_at <= NOW() AND c.retired_at IS NULL
-          AND NOT ${require("../server/orgs/orgKind").demoOrgSql("o")}`, []
+          AND NOT ${require("../server/orgs/orgKind").demoOrgSql("o")}
+          AND (o.archived_at IS NOT NULL OR ${require("../server/orgs/asleep").CAUGHT_UP()})`, []   // FIX-203: just restored, it waits until what was missed is read
     );
     const DUE = "status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= NOW() AND retired_at IS NULL";
     for (const { id, org_id } of due) {
@@ -240,7 +249,7 @@ if (!backgroundTicksDisabled()) {
 }
 
 async function processSavedReportSchedule() {
-  const orgs = await query("SELECT DISTINCT o.id, o.name, o.timezone FROM orgs o JOIN saved_reports r ON r.org_id = o.id WHERE r.schedule='weekly'");
+  const orgs = await query(`SELECT DISTINCT o.id, o.name, o.timezone FROM orgs o JOIN saved_reports r ON r.org_id = o.id WHERE r.schedule='weekly' AND ${require("../server/orgs/asleep").CAUGHT_UP()}`);
   for (const org of orgs) {
     const clock = orgTime.orgClock(org);
     const dow = new Date(clock.date + "T12:00:00Z").getUTCDay();   // the org's civil date's weekday
@@ -263,7 +272,7 @@ async function processBoardPackSchedule() {
     const orgs = await query(
       `SELECT o.id, o.name, o.timezone FROM orgs o
          JOIN board_pack_schedules s ON s.org_id = o.id
-        WHERE s.enabled = true`);
+        WHERE s.enabled = true AND ${require("../server/orgs/asleep").CAUGHT_UP()}`);
     const { reportHooks } = require("./crm");
     for (const org of orgs) {
       const clock = orgTime.orgClock(org);                     // ORG_TZ_SEAM_OK

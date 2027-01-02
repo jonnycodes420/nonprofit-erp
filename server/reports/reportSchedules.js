@@ -345,7 +345,7 @@ async function processReportSchedules({ query, orgTime }) {
   if (!hooks) return { orgs: [] };
   const sentFor = [];   // jobAudit.js: a writing job returns the orgs it sent for
   const orgs = await query(`SELECT DISTINCT o.id, o.name, o.timezone FROM orgs o JOIN report_schedules s ON s.org_id = o.id
-                             WHERE s.enabled = true AND s.deleted_at IS NULL`);
+                             WHERE s.enabled = true AND s.deleted_at IS NULL AND ${require("../orgs/asleep").CAUGHT_UP()}`);
   for (const org of orgs) {
     try { const r = await hooks.runReportSchedulesForOrg(org, { clock: orgTime.orgClock(org) }); if (r.sent) sentFor.push(org.id); }
     catch (e) { console.error("[report-schedules]", org.id, e.message); }

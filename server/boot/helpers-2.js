@@ -172,7 +172,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       let cursor = isBackfill || found ? null : source.sync_cursor || null;
       const resumed = !!cursor;
       // FIX-113: and it starts from the oldest payment still waiting to clear or to be read, when that is earlier.
-      const W = await WAITING.track({ query, run }, { orgId, source, day, usual, isBackfill, wholeSource: !(state.read && state.read.length), readsAll: use.readsAll === true, found, resumed, actor: { id: actorId, name: actorName } });
+      const W = await WAITING.track({ query, run }, { orgId, source, day, checked: isBackfill ? null : lastSyncedDay, usual, isBackfill, wholeSource: !(state.read && state.read.length), readsAll: use.readsAll === true, found, resumed, actor: { id: actorId, name: actorName } });
       const since = W.since, asHistory = isBackfill || found || startsNothing;   // FIX-111: messages that came before somebody turned it on
       let page = 0, done = false;
       const memo = newPlanMemo();

@@ -63,6 +63,7 @@ async function recordGifts(list, deps) {
     if (why) throw new Error(`recordGifts: ${why}`);
   }
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+  const asleepOn = await require("../orgs/asleep").asleepOn(query, orgId);   // FIX-203, as recordGift
 
   // Rule 1 — a fund and a method, always (recordGift's two cases, read once)
   // FIX-170: a fund that was merged away is the one it was merged into, and none is merged until this batch is saved
@@ -92,7 +93,7 @@ async function recordGifts(list, deps) {
     const paymentMethod = String(o.paymentMethod || "").trim() || GIFT_METHOD_UNKNOWN;
     rows.push({ o, id: o.giftId || newId("g"), amount, date, undated, fundId, paymentMethod,
       type: require("./giftTypeStored").storedGiftType(o.type, paymentMethod),   // FIX-130: recordGift's own rule
-      oldHistory: undated || (o.history === true && HISTORY.isOldHistory(date, o.today || today)) });
+      asleep: asleepOn(date), oldHistory: undated || ((o.history === true || asleepOn(date)) && HISTORY.isOldHistory(date, o.today || today)) });
   }
 
   // the gifts, one statement; a key already here is a duplicate, written once only
@@ -164,7 +165,7 @@ async function recordGifts(list, deps) {
       return OUTBOX.rowFor(orgId, "gift.recorded", {
         giftId: r.id, donorId: r.o.donorId, amount: r.amount, cents: Math.round(r.amount * 100), fundId: r.fundId, campaignId: null,
         importId: r.o.importId, type: r.type, recurring: false, recurringSubscriptionId: null, fundName: r.o.fundName || null,
-        source: r.o.source || null, door: r.o.door || "gift_form", history: r.o.history === true, oldHistory: r.oldHistory,
+        source: r.o.source || null, door: r.o.door || "gift_form", history: r.o.history === true, oldHistory: r.oldHistory, asleep: r.asleep,
         thankedElsewhere: r.o.alreadyThanked === true, fromImport: true, thankYou: r.o.thankYou !== false, afterChange: r.o.afterChange !== false,
         thread: null, tribute: null, armedSequences: null, armedJourneys: null,
         giftCount: f.gift_count != null ? Number(f.gift_count) : null, status: f.status || null, stage: f.stage || null,

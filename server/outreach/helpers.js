@@ -49,6 +49,7 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
   let fired = 0;
   for (const orgId of due) {
     try {
+      if (!(await require("../orgs/asleep").isCaughtUp(query, orgId))) continue;   // FIX-203: archived, or just restored and still reading what it missed
       // FLAKE-2: one sweep of an org at a time. The hourly job and a person's
       // run of the sweep at the same moment both found a person due and both
       // enrolled them: the second hit cultivation_plans_one_active_per_journey,
@@ -409,6 +410,7 @@ async function runYearlyDates(orgId, today) {
   return fired;
 }
 async function runLifecycleTriggers(orgId, today) {
+  if (!(await require("../orgs/asleep").isCaughtUp(query, orgId))) return 0;   // FIX-203
   const J = await journeyMod();
   const armed = await query(
     `SELECT DISTINCT trigger_key FROM cultivation_templates
@@ -416,7 +418,7 @@ async function runLifecycleTriggers(orgId, today) {
     [orgId, J.SWEEP_TRIGGER_KEYS]);
   let fired = 0;
   for (const { trigger_key: key } of armed) {
-    const rows = await lifecycleRows(orgId, key, today);
+    const rows = await require("./putAway").sinceRestore(orgId, await lifecycleRows(orgId, key, today));   // FIX-203: what happened before a long sleep ended isn't news
     // FIX-261: lapsing because Steward put a stored day right is not news
     for (const r of key === "lapsing" ? await require("./lapsingKnown").newsStarts(orgId, rows) : rows) {
       const out = await maybeStartJourney(orgId, r.donor_id, key, { today, eventKey: r.event_key, crossed: r.crossed, outcome: r.outcome })
@@ -426,6 +428,7 @@ async function runLifecycleTriggers(orgId, today) {
   }
   return fired;
 }
+require("./putAway").registerRows(lifecycleRows);   // FIX-203
 require("./lapsingKnown");   // FIX-261: hands its part to server/effects/lapsingKnown.js
 require("./handlers/customFieldUse").mount({ fieldDates, firstSteps, orgToday, orgTz });   // FIX-116: Settings asks before a date a journey uses is archived
 return { fieldDates, firstSteps, lifecycleRows, runJourneySweep: sweepOutsideRequest, runLifecycleTriggers };

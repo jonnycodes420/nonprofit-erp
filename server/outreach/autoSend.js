@@ -43,6 +43,7 @@ const AUTO_SKIP_WORDS = {
   email_off: "email is off for your organization, so it waits as a draft for you to send",
 };
 const AUTO_ORG_REASONS = new Set(["not_onboarded", "org_emails_disabled", "demo_org", "org_not_found", "org_gate_unreadable", "no_org"]);
+Object.assign(AUTO_SKIP_WORDS, { org_archived: "it was due while your organization was archived" });   // FIX-203
 Object.assign(AUTO_SKIP_WORDS, { do_not_ask: "they are marked do not ask for money, and this email asks" });   // FIX-125
 Object.assign(AUTO_SKIP_WORDS, { address_touched_this_week: "someone at the same address had a journey email this week" });   // FIX-132
 Object.assign(AUTO_SKIP_WORDS, { blocked_address: "the address is on Steward's never-mail list", sample_donor: "they are sample data" });
@@ -121,6 +122,9 @@ const skipToDraft = (orgId, send, step, reason, byName = null) => DBQ.inOneSave(
   if (step) await journeyTemplateDraft(orgId, send.donor_id, step);
   return true;
 });
+
+// FIX-203: due while the organization was archived. It goes back to a draft, as every skip that leaves the step open does.
+_putAway = async (orgId, send) => { const step = await stepOf(orgId, send); return skipToDraft(orgId, send, step && step.status === "open" ? step : null, "org_archived"); };
 
 // FIX-258 · ASKED JUST BEFORE IT GOES: is this step still waiting for its email? Steward never writes to somebody whose step a
 // person already finished or skipped. A step that reads open while its Thread is closed was finished by a door that moved no
@@ -517,4 +521,5 @@ if (process.env.DISABLE_BACKGROUND_TICKS !== "1") {
 }
 }
 
-module.exports = { routers, mount };
+let _putAway = null;
+module.exports = { routers, mount, putAway: (...a) => _putAway(...a) };   // FIX-203: comeBack puts away what came due while archived

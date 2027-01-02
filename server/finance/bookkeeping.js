@@ -396,7 +396,7 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
   // HARDEN-1: undated gifts are never pending; say how many and why.
   const undated = await QS.undatedWaiting(orgId);
   res.json({
-    since, mode: map.mode, count: rows.length, shown: shown.length, undated,
+    since, mode: map.mode, count: rows.length, shown: shown.length, undated, slept: await require("../orgs/asleep").sleptWaiting(query, orgId, rows, "quickbooks", org.qbo_auto_sync === true, since),
     standing: { sentence: s.sentence, all: ST.figure(s, "all"), figures: ["in", "waiting", "needs", "not"].map(k => ST.figure(s, k)) },
     changed: s.changed.slice(0, show).map(x => ({ giftId: x.id, donorName: x.donor_name, date: x.date || null, cents: x.cents, amount: x.cents / 100, reason: x.reason, act: x.act, ask: x.ask ? askOf(x.ask) : null,
       link: QS.txnLink(x.txn_type, x.qbo_id), source: { key: "one-gift", params: { id: x.id } } })),
@@ -631,13 +631,13 @@ sharedProcessQboAutoSync = async function processQboAutoSync(onlyOrgId = null) {
   const orgs = await query(
     `SELECT o.id FROM orgs o
        JOIN bookkeeping_connections c ON c.org_id = o.id AND c.vendor='quickbooks' AND c.status <> 'disconnected'
-      WHERE o.qbo_sync_enabled = true AND o.qbo_auto_sync = true AND NOT ${require("../orgs/orgKind").demoOrgSql("o")}
+      WHERE o.qbo_sync_enabled = true AND o.qbo_auto_sync = true AND ${require("../orgs/asleep").CAUGHT_UP()} AND NOT ${require("../orgs/orgKind").demoOrgSql("o")}
         AND (?::text IS NULL OR o.id = ?::text)`, [onlyOrgId, onlyOrgId]);
   const touched = [];
   let sent = 0, waiting = 0;
   for (const { id } of orgs) {
     // FIX-34 Q: the tick sends nothing while any fund is unmapped.
-    const r = await QS.syncGifts({ orgId: id, all: true, limit: 50, tokenFor: qboTokenFor(id), everyFundMapped: true,
+    const r = await QS.syncGifts({ orgId: id, all: true, limit: 50, notSlept: true, tokenFor: qboTokenFor(id), everyFundMapped: true,
       who: { id: "system:qbo/auto-sync", name: "Steward (QuickBooks auto-sync)" } })
       .catch(e => { console.error("[qbo-auto-sync]", id, e.message); return null; });
     if (r && r.ok && (r.synced || r.failed)) { touched.push(id); sent += r.synced; waiting += r.failed; }
@@ -801,12 +801,12 @@ app.post("/qbo/read/undo", requireAuth, requireAdmin, checkWriteAccess, wrap(asy
 // "Read new gifts automatically": after the first reviewed save, the hourly
 // tick reads and saves what is matched, as Steward's own entry. Lines that
 // need a person (ambiguous, unmatched) wait on that read's review, listed.
-sharedProcessQboAutoRead = async function processQboAutoRead(onlyOrgId = null) {
+sharedProcessQboAutoRead = async function processQboAutoRead(onlyOrgId = null, { catchingUp = false } = {}) {
   const R = qboReadMod();
   const orgs = await query(
     `SELECT o.id, c.id AS conn_id FROM orgs o
        JOIN bookkeeping_connections c ON c.org_id = o.id AND c.vendor='quickbooks' AND c.status <> 'disconnected'
-      WHERE o.qbo_sync_enabled = true AND NOT ${require("../orgs/orgKind").demoOrgSql("o")}
+      WHERE o.qbo_sync_enabled = true AND ${require("../orgs/asleep")[catchingUp ? "AWAKE" : "CAUGHT_UP"]()} AND NOT ${require("../orgs/orgKind").demoOrgSql("o")}
         AND c.mapping->'qbo'->'read'->>'auto' = 'true' AND (c.mapping->'qbo'->'read'->>'firstSavedAt') IS NOT NULL
         AND (?::text IS NULL OR o.id = ?::text)`, [onlyOrgId, onlyOrgId]);
   const who = { id: "system:qbo/auto-read", name: "Steward (QuickBooks read)" };
@@ -880,7 +880,7 @@ app.get("/xero", requireAuth, wrap(async (req, res) => {
     mapping: { startDate: since, bankAccount: map.bankAccount, feeAccount: map.feeAccount, funds: map.funds },
     funds: [...funds.map(f => ({ id: f.id, name: f.name, restricted: f.restricted === true })),
             { id: XS.NO_FUND, name: "Unrestricted (no fund)", restricted: false }],
-    pending: { count: pending.length, cents: pendingCents, undated,
+    pending: { count: pending.length, cents: pendingCents, undated, slept: await require("../orgs/asleep").sleptWaiting(query, orgId, pending, "xero", !!(org && org.xero_auto_sync === true), since),
       definition: `Every gift dated on or after ${since} that has not been sent to this Xero organization. Real money only: never a sample, a refund, stock or in-kind.`,
       rows: pending.slice(0, 50).map(r => ({ giftId: r.id, donorName: r.donor_name, date: String(r.date instanceof Date ? orgTime.civilOf(r.date) : r.date).slice(0, 10),
         cents: Number(r.cents), fund: r.fund_name || null, problem: r.sync_status === "failed" ? (r.sync_error || "The last try did not finish.") : r.sync_status === "sending" ? XS.plainError({ kind: "network" }) : null })) },
@@ -984,11 +984,11 @@ sharedProcessXeroAutoSync = async function processXeroAutoSync(onlyOrgId = null)
   const orgs = await query(
     `SELECT o.id FROM orgs o
        JOIN bookkeeping_connections c ON c.org_id = o.id AND c.vendor='xero' AND c.status <> 'disconnected'
-      WHERE o.xero_auto_sync = true AND NOT ${require("../orgs/orgKind").demoOrgSql("o")}
+      WHERE o.xero_auto_sync = true AND ${require("../orgs/asleep").CAUGHT_UP()} AND NOT ${require("../orgs/orgKind").demoOrgSql("o")}
         AND (?::text IS NULL OR o.id = ?::text)`, [onlyOrgId, onlyOrgId]);
   let sent = 0, waiting = 0, found = 0;
   for (const { id } of orgs) {
-    const r = await XS.syncGifts({ orgId: id, all: true, limit: 50, tokenFor: xeroTokenFor(id), everyFundMapped: true,
+    const r = await XS.syncGifts({ orgId: id, all: true, limit: 50, notSlept: true, tokenFor: xeroTokenFor(id), everyFundMapped: true,
       who: { id: "system:xero/auto-sync", name: "Steward (Xero auto-sync)" } })
       .catch(e => { console.error("[xero-auto-sync]", id, e.message); return null; });
     if (r && r.ok) { sent += r.synced; waiting += r.failed; found += r.found; }

@@ -604,7 +604,7 @@ async function processAuctionUnpaid(onlyOrgId = null) {
   const out = { auctions: 0, opened: 0, waiting: 0, orgs: [] };
   const auctions = await query(
     `SELECT a.id, a.org_id, a.title, a.closes_at FROM auctions a
-      WHERE (?::text IS NULL OR a.org_id = ?)
+      WHERE (?::text IS NULL OR a.org_id = ?) AND ${require("../orgs/asleep").AWAKE_ORG("a.org_id")}
         AND a.closes_at > NOW() - INTERVAL '90 days'
         AND (a.closes_at <= NOW() - INTERVAL '2 days'
              OR EXISTS (SELECT 1 FROM auction_items i WHERE i.org_id = a.org_id AND i.auction_id = a.id AND i.closed_at <= NOW() - INTERVAL '2 days'))`,
@@ -655,7 +655,7 @@ async function processUnansweredMail(onlyOrgId = null, { now = new Date() } = {}
             d.name, d.assigned_to, d.assigned_to_name
        FROM interactions i
        JOIN donors d ON d.erased_at IS NULL AND d.id = i.donor_id AND d.org_id = i.org_id
-      WHERE (?::text IS NULL OR i.org_id = ?)
+      WHERE (?::text IS NULL OR i.org_id = ?) AND ${require("../orgs/asleep").AWAKE_ORG("i.org_id")}
         AND i.type = 'email' AND i.metadata->>'direction' = 'inbound' AND i.metadata->>'mail_kind' = 'personal'
         AND i.created_at > ?::timestamptz - (? || ' days')::interval
         AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE AND d.deceased IS NOT TRUE

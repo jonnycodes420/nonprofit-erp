@@ -258,7 +258,7 @@ async function processGivingSources({ orgId = null } = {}) {
   try {
     const sources = await query(
       `SELECT id, org_id FROM giving_sources
-        WHERE status <> 'disconnected' AND credentials_sealed IS NOT NULL
+        WHERE ${require("../orgs/asleep").AWAKE_ORG("org_id")} AND status <> 'disconnected' AND credentials_sealed IS NOT NULL
           AND (?::text IS NULL OR org_id = ?)
         ORDER BY COALESCE(last_synced_at, '1970-01-01'::timestamptz) ASC`, [orgId, orgId]);
     for (const s of sources) {
@@ -266,7 +266,7 @@ async function processGivingSources({ orgId = null } = {}) {
         .catch(e => console.error("[giving-source] sync", s.id, e.message));
     }
     const orgs = await query(
-      `SELECT DISTINCT org_id FROM giving_recurring WHERE status='active' AND (?::text IS NULL OR org_id = ?)`,
+      `SELECT DISTINCT org_id FROM giving_recurring WHERE ${require("../orgs/asleep").CAUGHT_UP_ORG("org_id")} AND status='active' AND (?::text IS NULL OR org_id = ?)`,
       [orgId, orgId]);
     let opened = 0;
     for (const o of orgs) {
@@ -753,7 +753,7 @@ async function openSustainerLapseThread(orgId, donorId, { amount = null, interva
     const amt = amount != null && Number(amount) > 0
       ? "$" + Number(amount).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " " : "";
     const per = interval === "year" ? "yearly" : "monthly";
-    const label = sanitizeStepLabel(`Call about their ${amt}${per} gift: the card failed and our emails did not reach them`)
+    const label = sanitizeStepLabel(`Call about their ${amt}${per} gift: the card failed${reason === "org_archived" ? " while your organization was archived" : " and our emails did not reach them"}`)
       || "Call about their recurring gift";
     // Due TODAY: by the time this fires the gift has already been failing for
     // a fortnight. A +N-day default would be the automation stalling twice.

@@ -75,12 +75,12 @@ __boot.register(c => {
 
 // SPLIT-2 server.js piece 532
 
-async function autoEnroll({ orgId = null } = {}) {
+async function autoEnroll({ orgId = null, passOver = null } = {}) {   // FIX-203: `passOver`, the last day before a Restore: who already fits is written down and gets nothing (putAway.js)
   try {
     await ensureMilestoneSequences({ orgId });
     await ensureAtRiskSequence({ orgId });
     const seqs = await query(
-      `SELECT * FROM sequences WHERE status = 'active' AND trigger NOT IN ('manual', 'stage_change', 'onboarding')${orgId ? " AND org_id = ?" : ""}`,
+      `SELECT * FROM sequences WHERE status = 'active' AND trigger NOT IN ('manual', 'stage_change', 'onboarding') AND ${require("../orgs/asleep")[passOver ? "AWAKE_ORG" : "CAUGHT_UP_ORG"]("org_id")}${orgId ? " AND org_id = ?" : ""}`,
       orgId ? [orgId] : []
     );
     for (const seq of seqs) {
@@ -96,7 +96,7 @@ async function autoEnroll({ orgId = null } = {}) {
         );
       } else if (seq.trigger === "new_donor") {
         donors = await query(
-          `SELECT id FROM donors d WHERE org_id = ? AND gift_count = 1 AND deleted_at IS NULL AND deceased IS NOT TRUE AND do_not_contact IS NOT TRUE AND last_gift_date IS NOT NULL AND last_gift_date::date > NOW() - INTERVAL '7 days'`,
+          `SELECT id, last_gift_date FROM donors d WHERE org_id = ? AND gift_count = 1 AND deleted_at IS NULL AND deceased IS NOT TRUE AND do_not_contact IS NOT TRUE AND last_gift_date IS NOT NULL AND last_gift_date::date > NOW() - INTERVAL '7 days'`,
           [seq.org_id]
         );
       } else if (seq.trigger === "at_risk") {
@@ -117,53 +117,50 @@ async function autoEnroll({ orgId = null } = {}) {
         const candidates = await computeMilestoneCandidates(seq.org_id);
         for (const c of candidates) {
           const existing = await query(
-            "SELECT id, metadata FROM sequence_enrollments WHERE sequence_id = ? AND donor_id = ?",
+            "SELECT id, status, metadata FROM sequence_enrollments WHERE sequence_id = ? AND donor_id = ?",
             [seq.id, c.donorId]
           );
           const existingMeta = existing[0]?.metadata
             ? (typeof existing[0].metadata === "string" ? JSON.parse(existing[0].metadata) : existing[0].metadata)
             : null;
           if (existing.length && existingMeta?.milestone_key === c.milestoneKey) continue;
-          const metaJson = JSON.stringify({
+          // Partway through an earlier one, with its next email still to come: that carries on, and this one is passed over.
+          const going = passOver && existing.length && existing[0].status === "active";
+          const metaJson = JSON.stringify(going ? { ...existingMeta, milestone_key: c.milestoneKey } : {
             milestone_key: c.milestoneKey, milestone_type: c.milestoneType,
             threshold: c.threshold || null, label: c.label || null,
           });
           if (existing.length) {
             await run(
-              `UPDATE sequence_enrollments SET status='active', current_step=0, enrolled_at=NOW(), completed_at=NULL, next_send_at=NOW(), metadata=? WHERE id=?`,
+              `UPDATE sequence_enrollments SET ${going ? "status=status" : passOver ? "status='stopped', stop_reason='org_archived', completed_at=NOW()" : "status='active', current_step=0, enrolled_at=NOW(), completed_at=NULL, next_send_at=NOW()"}, metadata=? WHERE id=?`,
               [metaJson, existing[0].id]
             );
           } else {
             await run(
-              `INSERT INTO sequence_enrollments (id, sequence_id, org_id, donor_id, current_step, status, next_send_at, metadata)
-               VALUES (?, ?, ?, ?, 0, 'active', NOW(), ?)`,
+              `INSERT INTO sequence_enrollments (id, sequence_id, org_id, donor_id, current_step, status, stop_reason, next_send_at, metadata)
+               VALUES (?, ?, ?, ?, 0, ${passOver ? "'stopped', 'org_archived', NULL" : "'active', NULL, NOW()"}, ?)`,
               [newId("se"), seq.id, seq.org_id, c.donorId, metaJson]
             );
           }
         }
         continue;
       }
+      if (passOver && seq.trigger === "new_donor") donors = donors.filter(d => String(d.last_gift_date).slice(0, 10) <= passOver);   // one from Restore day on is welcomed
       for (const donor of donors) {
-        const existing = await query(
-          "SELECT id FROM sequence_enrollments WHERE sequence_id = ? AND donor_id = ?",
-          [seq.id, donor.id]
-        );
+        const existing = await query("SELECT id FROM sequence_enrollments WHERE sequence_id = ? AND donor_id = ?", [seq.id, donor.id]);
         if (existing.length) continue;
-        const steps = await query(
-          "SELECT delay_days FROM sequence_steps WHERE sequence_id = ? ORDER BY step_order ASC LIMIT 1",
-          [seq.id]
-        );
+        const steps = await query("SELECT delay_days FROM sequence_steps WHERE sequence_id = ? ORDER BY step_order ASC LIMIT 1", [seq.id]);
         const firstDelay = parseInt(steps[0]?.delay_days || 0, 10);
         const enrId = newId("se");
         await run(
-          `INSERT INTO sequence_enrollments (id, sequence_id, org_id, donor_id, current_step, status, next_send_at)
-           VALUES (?, ?, ?, ?, 0, 'active', NOW() + (?::int * INTERVAL '1 day'))
+          `INSERT INTO sequence_enrollments (id, sequence_id, org_id, donor_id, current_step, status, stop_reason, completed_at, next_send_at)
+           VALUES (?, ?, ?, ?, 0, ${passOver ? "'stopped', 'org_archived', NOW(), NULL::timestamptz" : "'active', NULL, NULL, NOW()"} + (?::int * INTERVAL '1 day'))
            ON CONFLICT (sequence_id, donor_id) DO NOTHING`,
           [enrId, seq.id, seq.org_id, donor.id, firstDelay]   // REDTEAM-1: the delay is a parameter, not pasted into SQL
         );
       }
     }
-  } catch (e) { console.error("[seq] autoEnroll:", e.message); }
+  } catch (e) { if (passOver) throw e; console.error("[seq] autoEnroll:", e.message); }
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 535
@@ -255,6 +252,7 @@ async function orgSendClock(orgId, at = new Date()) {
 // happened; nothing here looks backwards.
 async function enrollInSequences(orgId, donorId, triggerKey, context = {}, actor = null) {
   await SEQ_READY;
+  if (await require("../orgs/asleep").isAsleep(query, orgId)) return { enrolled: 0, reason: "org_archived" };   // FIX-203
   const gate = await sequenceTimezoneGate(orgId);
   if (!gate.ok) return { enrolled: 0, reason: gate.reason };
   const seqs = await query(
@@ -594,7 +592,7 @@ async function refreshCardsOnFile({ limit = CARD_CHECK_BUDGET, orgId = null } = 
   const rows = await query(
     `SELECT rs.id, rs.org_id, rs.stripe_subscription_id, o.stripe_account_id
        FROM recurring_subscriptions rs JOIN orgs o ON o.id = rs.org_id
-      WHERE rs.status IN ('active','past_due','recovering')
+      WHERE rs.status IN ('active','past_due','recovering') AND ${require("../orgs/asleep").AWAKE()}
         AND rs.stripe_subscription_id IS NOT NULL
         AND o.stripe_account_id IS NOT NULL
         AND (rs.card_checked_at IS NULL OR rs.card_checked_at < NOW() - (? || ' days')::interval)${scope}

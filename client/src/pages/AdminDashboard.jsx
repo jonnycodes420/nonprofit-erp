@@ -938,7 +938,7 @@ function OrgPanel({ org, onClose, onRefresh }) {
               <button data-testid="admin-org-archive" onClick={() => setArchived(!org.archived)} disabled={working} style={{ ...PBTN }}>
                 {org.archived ? "Restore (un-archive)" : "Archive"}
               </button>
-              <span style={{ fontSize: 11.5, color: A.secondary }}>{org.archived ? "Archived: hidden from the list and Metrics." : "Hides it from the list and Metrics. Restore undoes it."}</span>
+              <span style={{ fontSize: 11.5, color: A.secondary }}>{org.archived ? "Archived. Steward does nothing for it by itself. Gifts by card are still recorded. Restore first reads what was missed; emails that came due meanwhile don't go." : "Hides it from the list and Metrics, and Steward stops working for it by itself: no automatic emails, no reports, nothing read from or sent to its connected companies. Donors' cards still charge, and those gifts are still recorded. Restore undoes it."}</span>
             </div>
             {blockers.length > 0 ? (
               <div data-testid="admin-delete-blocked" style={{ fontSize: 12, color: A.secondary, lineHeight: 1.5 }}>

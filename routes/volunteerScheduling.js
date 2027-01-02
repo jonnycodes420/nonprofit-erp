@@ -1436,7 +1436,8 @@ async function runVolunteerReminders(onlyOrgId = null) {
   const out = { orgsConsidered: 0, drafted: 0 };
   const orgs = onlyOrgId ? [{ id: onlyOrgId }] : await query(
     `SELECT DISTINCT s.org_id AS id FROM volunteer_slots s
-      WHERE s.cancelled_at IS NULL AND s.date BETWEEN to_char(NOW() - INTERVAL '1 day','YYYY-MM-DD') AND to_char(NOW() + INTERVAL '3 days','YYYY-MM-DD')`, []);
+      WHERE s.cancelled_at IS NULL AND s.date BETWEEN to_char(NOW() - INTERVAL '1 day','YYYY-MM-DD') AND to_char(NOW() + INTERVAL '3 days','YYYY-MM-DD')
+        AND ${require("../server/orgs/asleep").AWAKE_ORG("s.org_id")}`, []);
   // SENDS-2 item 3: every org with a reminder waiting sets aside the ones whose shift is not tomorrow.
   const withReminders = onlyOrgId ? [onlyOrgId] : await TO_SEND.orgsWithReminders({ query });
   for (const id of withReminders) {
