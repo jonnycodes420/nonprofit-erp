@@ -901,7 +901,7 @@ require("../../routes/historyImport").mount({ query, runTx, queryTx, withAdvisor
 // SPLIT-2 end
 // SPLIT-2 server.js piece 778
 require("../../routes/sheetImport").mount({ query, run, requireAuth, checkWriteAccess, wrap, uuid, actor, recordGift, recalcPledgePayment,
-  withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, orgToday, orgTz, recalcDonorSummary, getOrgAccessState, notifyUserOnce, ensureOrgLedger, recordGifts: list => require("../money/recordGifts").recordGifts(list, { query, run, ensureOrgLedger, onPledgeSettled, applyGiftAsMembershipRenewal, orgToday, orgTz, GIFT_METHOD_UNKNOWN }) });   // IMPORT-7: recordGift's batch form
+  withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, orgToday, orgTz, recalcDonorSummary, getOrgAccessState, notifyUserOnce, ensureOrgLedger, recordGifts: list => require("../money/recordGifts").recordGifts(list, { query, run, ensureOrgLedger, onPledgeSettled, recalcPledgePayment, applyGiftAsMembershipRenewal, orgToday, orgTz, GIFT_METHOD_UNKNOWN }) });   // IMPORT-7: recordGift's batch form
 // SPLIT-2 end
 // SPLIT-2 server.js piece 779
 require("../../routes/groups").mount({

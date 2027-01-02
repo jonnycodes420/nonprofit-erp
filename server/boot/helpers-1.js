@@ -546,7 +546,7 @@ async function recordGift(o) {
     giftId, donorId: o.donorId, amount, cents: Math.round(amount * 100), fundId, campaignId: o.campaignId || null,
     importId: o.importId || null, type: giftType, recurring: o.recurring === true,
     recurringSubscriptionId: o.recurringSubscriptionId || null, fundName: o.fundName || null, source: o.source || null,
-    door: o.door || "gift_form", history: o.history === true, oldHistory, thankedElsewhere, fromImport,
+    door: o.door || "gift_form", history: o.history === true, oldHistory, thankedElsewhere, fromImport, paysPledge: o.applyInstallment === false ? "no" : typeof o.applyInstallment === "string" ? o.applyInstallment : null,
     thankYou: o.thankYou !== false, afterChange: o.afterChange !== false,
     // BUILD-81: the door's "a live gift opens a thread", opened after the journeys.
     thread: o.thread ? { actorId: o.thread.id || null, actorName: o.thread.name || null } : null,
@@ -650,10 +650,11 @@ async function recordGift(o) {
       // and that she confirmed onto it names the instalment; the amount may
       // differ from the schedule, because she said which one it is.
       appliedInstallment = await require("../core/pledgePaid").payInstallment({ query, run }, { orgId, donorId: o.donorId, giftId, cents: Math.round(amount * 100),
-        pledgeId: o.pledgeId || null, namedId: o.applyToInstallmentId || null });
+        pledgeId: o.pledgeId || null, namedId: o.applyToInstallmentId || null,
+        history: o.history === true ? { importId: o.importId || null, date: undated ? null : date, today: o.today || orgToday(await orgTz(orgId)), which: typeof o.applyInstallment === "string" ? o.applyInstallment : "open", part: o.pledgePart || null } : null });
       if (appliedInstallment) {
         await recalcPledgePayment(appliedInstallment.pledgeId, orgId).catch(e => console.error("[pledge] recalc:", e.message));
-        await onPledgeSettled(orgId, appliedInstallment.pledgeId).catch(e => console.error("[pledge] settle:", e.message));
+        await onPledgeSettled(orgId, appliedInstallment.pledgeId, { thank: !(o.history === true && (o.alreadyThanked === true || require("../money/historyGifts").isOldHistory(date, o.today || orgToday(await orgTz(orgId))))) }).catch(e => console.error("[pledge] settle:", e.message));
       }
     } catch (e) { console.error("[pledge] installment auto-apply:", e.message); }
   } else if (o.pledgeId && !slip) {   // a slip marks the installment and works the pledge out itself, after its gifts

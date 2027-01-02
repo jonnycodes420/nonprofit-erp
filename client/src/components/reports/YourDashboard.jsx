@@ -23,10 +23,10 @@ function TileFigures({ t, onOpen }) {
         <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>{f.label}</div>
         <div style={{ fontSize: i === 0 ? 22 : 15, fontFamily: "var(--font-serif)", fontWeight: 800, color: T.ink }}>
           {f.source
-            ? <Figure variant="inline" kind={f.kind} value={f.value} label={f.label} definition={f.definition} source={f.source} blank={f.blank} />
+            ? <Figure variant="inline" kind={f.kind} value={f.value} label={f.label} definition={f.definition} source={f.source} blank={f.blank} blankWords={f.blankWords} />
             : <button type="button" style={{ ...LINK, color: T.ink, fontSize: "inherit", fontWeight: "inherit", textDecoration: "underline dotted" }}
                 title="Opens the report, which lists every row behind this number" onClick={onOpen}>
-                {f.value === null || f.value === undefined ? "None yet" : f.kind === "money" ? fmtFull(f.value) : f.kind === "percent" ? `${f.value}%` : Number(f.value).toLocaleString("en-US")}
+                {f.value === null || f.value === undefined ? f.blankWords || "None yet" : f.kind === "money" ? fmtFull(f.value) : f.kind === "percent" ? `${f.value}%` : Number(f.value).toLocaleString("en-US")}
               </button>}
         </div>
         {f.value === null && f.blank && <div style={{ fontSize: 11.5, color: T.ink3 }}>{f.blank}</div>}
@@ -122,7 +122,7 @@ function Gallery({ onClose }) {
                 <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{c.title}</div>
                 <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.4 }}>{c.description}</div>
                 <div data-testid="yd-preview" style={{ fontSize: 12.5, color: T.ink2, minHeight: 18 }}>
-                  {!p ? "Preview loading…" : p.error ? p.error : (p.figures || []).slice(0, 1).map((f, i) => <span key={i}>{f.label}: <strong>{f.value === null || f.value === undefined ? "None yet" : f.kind === "money" ? fmtFull(f.value) : f.kind === "percent" ? `${f.value}%` : Number(f.value).toLocaleString("en-US")}</strong></span>)}
+                  {!p ? "Preview loading…" : p.error ? p.error : (p.figures || []).slice(0, 1).map((f, i) => <span key={i}>{f.label}: <strong>{f.value === null || f.value === undefined ? f.blankWords || "None yet" : f.kind === "money" ? fmtFull(f.value) : f.kind === "percent" ? `${f.value}%` : Number(f.value).toLocaleString("en-US")}</strong></span>)}
                 </div>
                 <button type="button" data-testid="yd-toggle" disabled={busy === c.key} onClick={() => toggle(c)}
                   style={{ ...GHOST, alignSelf: "flex-start", ...(c.added ? { color: T.ink, borderColor: T.bg3 } : {}) }}>{c.added ? "Take it off" : "Add it"}</button>

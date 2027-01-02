@@ -142,7 +142,7 @@ export function planSentence(p, templateName) {
   if (!p || !p.total) return `${name} has no steps.`;
   if (p.done + p.skipped === p.total) {
     const tail = p.skipped ? `, ${p.skipped} of them skipped` : "";
-    return `${name} is finished, all ${p.total} steps${tail}.`;
+    return `${name} is finished, ${p.total === 1 ? "its 1 step" : `all ${p.total} steps`}${tail}.`;
   }
   const pos = p.done + p.skipped + 1;
   if (p.open === 0) {

@@ -2,7 +2,11 @@
 // one of exactly this amount on an open pledge. Moved from recordGift, so that a gift a restart stopped is finished by the same
 // rule (server/core/pledgePaid.js). The pledge's own standing is worked out after it, by the caller.
 "use strict";
-async function pay({ query }, { orgId, donorId, giftId, cents, pledgeId = null, namedId = null }) {
+async function pay({ query }, { orgId, donorId, giftId, cents, pledgeId = null, namedId = null, history = null }) {
+  if (history && !namedId && !pledgeId) {   // FIX-269: a gift from the past pays only a pledge that was there
+    const paid = await require("./openPledges").payOpen({ query }, { orgId, gifts: [{ giftId, donorId, cents, date: history.date, part: history.part || null }], today: history.today, which: history.which || "open", exceptImport: history.importId || null, putOnPledge: async () => {} });
+    return paid.get(giftId) || null;
+  }
   const [inst] = namedId
     ? await query(
       `SELECT i.id, i.pledge_id FROM pledge_installments i
@@ -36,4 +40,4 @@ async function paidBy({ query }, orgId, giftId) {
 const stands = async ({ query }, orgId, pledgeId, donorId) => (await query(
   "SELECT 1 FROM pledges WHERE id=? AND org_id=? AND donor_id=? AND status IN ('open','fulfilled')", [pledgeId, orgId, donorId])).length > 0;
 
-module.exports = { pay, paidBy, stands };
+module.exports = { get rule() { return require("./openPledges"); }, relay: (...a) => require("../donors/pledgePayments").relay(...a), payOpen: (...a) => require("./openPledges").payOpen(...a), finished: (...a) => require("./openPledges").finished(...a), pay, paidBy, stands };

@@ -495,15 +495,17 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       },
     };
     await kill(w);   // so nothing but the press itself puts her totals right
+    askedBy["a file with no gift IDs, and a pledge promised after its gift"] = askedBy["a file with no gift IDs"];
     for (const [what, bringIt] of Object.entries(askedBy)) {
-      const o = await org();
+      const o = await org(), late = /promised after/.test(what);
       const made = (await api("POST", "/donors", o.tok, { name: "Lu Recent", email: o.mail("lu") })).body, lu = (made.donor || made).id;
       await api("POST", `/donors/${lu}/gifts`, o.tok, { amount: 211, date: back(60), type: "cash" });
       const im = await bringIt(o);
       const asked = await until(async () => (await one("SELECT id FROM gift_duplicate_questions WHERE org_id=$1", [o.id])), 30000);
       const x = await one("SELECT id FROM gift_duplicate_questions WHERE org_id=$1", [o.id]);
       if (!asked) { ok(`§7 ${what}: it is asked about`, false, [im.status, im.text.slice(0, 400)]); continue; }
-      await api("POST", `/donors/${lu}/pledges`, o.tok, { amount: 211, dueDate: back(1) });   // the second gift pays it, and an overdue pledge reminds by itself
+      // The second gift pays it, and an overdue pledge reminds by itself. FIX-269: it was due before that gift was given; one promised since stays open.
+      await api("POST", `/donors/${lu}/pledges`, o.tok, { amount: 211, dueDate: back(late ? 1 : 70) });
       const press = base => fetch(`${base}/giving-sources/duplicates/${x.id}/keep-both`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + o.tok }, body: "{}" })
         .then(async r => ({ status: r.status, body: await r.json() }), () => ({ status: "no answer" }));
       const doomed = await boot("web", await freePort(), { JOBS_TEST_CRASH_AFTER_OUTBOX: "1" });
@@ -515,7 +517,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       same(`§7 ${what}: pressed again, there are two gifts and the question is answered`, r, { gifts: 2, dollars: 422, lifetime: 422, counted: 2, question: "kept_both" });
       const rest = await one(`SELECT (SELECT string_agg(p.amount::float || ' ' || p.status || ' ' || (SELECT COALESCE(SUM(x.amount), 0)::float FROM gifts x WHERE x.pledge_id=p.id), ', ' ORDER BY p.amount) FROM pledges p WHERE p.org_id=$1) AS pledges,
         (SELECT COUNT(*)::int FROM interactions WHERE org_id=$1 AND gift_id=$2) AS lines, (SELECT bool_and(ready) FROM events_outbox WHERE org_id=$1 AND type='gift.recorded' AND payload->>'giftId'=$2) AS finished`, [o.id, again.body.giftId || ""]);
-      same(`§7 ${what}: …paid onto the pledge an answer nobody stopped pays, and one line on the timeline`, rest, { pledges: what === "the spreadsheet reader" ? "211 open 0, 844 open 211" : "211 fulfilled 211", lines: 1, finished: true });
+      same(`§7 ${what}: …paid onto the pledge an answer nobody stopped pays, and one line on the timeline`, rest, { pledges: what === "the spreadsheet reader" ? "211 open 0, 844 open 211" : late ? "211 open 0" : "211 fulfilled 211", lines: 1, finished: true });
       ok(`§7 ${what}: …and the answer names the second gift`, again.status === 200 && !!again.body.giftId && (await one("SELECT COUNT(*)::int AS n FROM gifts WHERE id=$1 AND org_id=$2", [again.body.giftId, o.id])).n === 1, again);
     }
   } catch (e) { if (e) ok("the suite ran to its end", false, e.stack); }

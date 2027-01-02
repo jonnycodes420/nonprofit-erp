@@ -652,6 +652,9 @@ app.post("/tasks/:id/thank", requireAuth, checkWriteAccess, wrap(async (req, res
   const g = await taskGiftToThank(orgId, t, req.body && req.body.giftId);
   if (!g) return res.status(409).json({ error: "no_gift", sentence: "There is no gift on file to thank this person for yet." });
   const mode = req.body && req.body.mode === "send" ? "send" : "mark";
+  // FIX-232: the gift's own letter goes (a thank-you card), and one letter can thank for several of the same person's gifts: all of them are thanked.
+  const own = req.body && req.body.ownLetter === true ? await require("../../routes/crm").reportHooks.letterFor(orgId, g.id) : null;
+  const ids = [g.id, ...((own && own.others) || [])];
   if (mode === "send") {
     const subject = String((req.body && req.body.subject) || "").trim().slice(0, 200);
     const body = String((req.body && req.body.body) || "").trim().slice(0, 8000);
@@ -668,12 +671,12 @@ app.post("/tasks/:id/thank", requireAuth, checkWriteAccess, wrap(async (req, res
     acknowledged_by: g.acknowledged_by || null, acknowledged_by_name: g.acknowledged_by_name || null, acknowledged_via: g.acknowledged_via || null };
   const [u] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
   const whoName = u?.name || actor(req).name;
-  await require("../donors/giftSignals").thanked(orgId, g.id, { id: actor(req).id, name: whoName }, () => run(   // SIGNALS-1
+  await require("../donors/giftSignals").thanked(orgId, ids, { id: actor(req).id, name: whoName }, () => run(   // SIGNALS-1
     `UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
                       acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?),
                       acknowledged_via=COALESCE(acknowledged_via, 'email')
-      WHERE org_id=? AND id=?`, [actor(req).id, whoName, orgId, g.id]), { keepTask: t.id, keepThread: t.thread_id });   // FIX-70: this task's own Done is below
-  const drafts = (await require("../outreach/draftGifts").settle(query, orgId, [g.id])).map(id => ({ id }));
+      WHERE org_id=? AND id = ANY(?)`, [actor(req).id, whoName, orgId, ids]), { keepTask: t.id, keepThread: t.thread_id });   // FIX-70: this task's own Done is below
+  const drafts = (await require("../outreach/draftGifts").settle(query, orgId, ids)).map(id => ({ id }));
   const linked = await linkedTaskChange(req, t.id, { done: 1 });
   if (linked && linked.refused) return res.status(409).json(linked.refused);
   if (!linked) await run("UPDATE tasks SET done=1, updated_at=NOW() WHERE id=? AND org_id=?", [t.id, orgId]);
@@ -1316,14 +1319,13 @@ app.get("/digests/preview", requireAuth, wrap(async (req, res) => {
     // preview (their own gifts/portfolio — a pure read), flagged locked so the
     // client dims it behind LockedFeature instead of a bare 403 card.
     const mo = monthBounds(-1, await orgTz(org.id));   // ORG_TZ_SEAM_OK
-    const report = await composeOfficerMonthly(org.id, mo, { id: me.id, name: me.name });
+    const report = await composeOfficerMonthly(org.id, mo, { id: me.id, name: me.name }, await require("../auth/portfolioMail").mailFor(org.id, req.user.userId));
     return res.json({ type, window: mo, report, locked: tier !== "team" });
   }
   const wk = weekBounds(-1, await orgTz(org.id));   // ORG_TZ_SEAM_OK
-  const isOfficerScope = tier === "team" && !(await require("../auth/access").isAdminHere(req));
-  const sections = await composeWeekInReview(org.id, wk, isOfficerScope ? me.id : null);
-  const teamRollup = isOfficerScope ? (await composeWeekInReview(org.id, wk, null)).totals : null;
-  res.json({ type, window: wk, scope: isOfficerScope ? "officer" : "org", tier, sections, teamRollup });
+  const { scope, sections, teamRollup } = await require("../reports/weekFor").weekFor({ compose: composeWeekInReview, orgId: org.id, win: wk, userId: me.id,
+    admin: await require("../auth/access").isAdminHere(req), team: tier === "team", orgWide: () => composeWeekInReview(org.id, wk, null) });   // FIX-232: what the Monday email says
+  res.json({ type, window: wk, scope, tier, sections, teamRollup });
 }));
 
 // POST /digests/run — actually reserve + send the caller's org digests now
