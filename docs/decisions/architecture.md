@@ -470,6 +470,7 @@ Steward pivoted from a full 11-tab nonprofit ERP to a focused **retention/stewar
 - `RECOVERY_SECRET` — optional; signs the donor card-update link token (see "Recurring gift recovery"). Falls back to `JWT_SECRET` if unset — not a hard requirement to add, just lets that token family be rotated independently later
 
 - `HUBSPOT_PRIVATE_APP_TOKEN` — optional; a HubSpot private app token with deal read and write (CLOSE-1). Set, the worker reads deals in the stage "Send close link" every three minutes and mints their close links (`server/billing/hubspotClose.js`). Unset, nothing is read. `HUBSPOT_API_BASE` is the test stand-in seam (tests/shard.sh points it at the calendar mock's port under `/hubspot`); never set it on Railway.
+- `DB_WALLS` — optional. `off` stops the watch on statements that name no organization (FIX-99); unset, it runs.
 
 ### Frontend (Vercel / client/vercel.json)
 - `VITE_API_URL` — Railway backend URL
@@ -717,6 +718,27 @@ Diagnostic tooling added after manually deleting test-user rows in Supabase's Ta
 - All donor/grant/task/volunteer/board endpoints use AND org_id = ? on SELECT, UPDATE, DELETE
 - calcWealthScore scopes gifts and interactions queries by both donor_id AND org_id
 - Stripe webhook looks up org by stripe_account_id (per-org), then inserts scoped records
+
+### Which organization a piece of work is for (FIX-99, part 1: it only watches)
+`server/db/orgScope.js` keeps the organization a piece of work is for, beside the request or job it belongs to. It blocks nothing
+and changes no statement and no answer. The next part makes the database itself hold the wall, so new code should say it now.
+
+- **It is named where somebody is let in:** `requireAuth` (a support session too), the API key's door, the donor portal's session.
+  A job is named from its queue row by `jobQueue.runOne`, always: one whose row has none names none, and never inherits the
+  organization of whoever was clicking.
+- **`forOrg(org, fn)`** when code outside those doors works for one organization: a sweep reaching each one in turn, a public page
+  once its organization is known. **`acrossOrgs("why", fn)`** when the work is meant to cross them, with the reason in words. Never
+  use `acrossOrgs` to quiet the list or to make a test pass.
+- **Reading the list.** `/ops`, "Places that name no organization": each line is a file and line, the first table with `org_id` in the
+  statement, and how often in the last 14 days. Most are right as they are (sign-in, a webhook's first lookup, the queue's own
+  upkeep). Line numbers belong to the build named beside them. Each process saves its share every five minutes
+  (`server/admin/unnamedList.js`, rows `walls:…` in `ops_snapshots`).
+- **"An answer held another organization's rows"** is the serious one: code working for one organization was given another's. One ops
+  alert a day for a place. It is an urgent fix of its own, and its details never go in a public PR.
+- **What it can't see:** a total, a change, or an answer without `org_id` in it. A zero is not proof.
+- `/health` is public, so it has `walls` ("watching", "starting" until the tables are known, or "off") and two counts, never a place. `DB_WALLS=off` turns the watch off at a restart.
+- **Every new connection in both pools first sends `SET ROLE NONE`** (`pools.js` `asItself`). Today it does nothing. When the next part
+  works as a weaker database user, a rollback to this build could be handed a pooled connection still set to that user, and see no rows.
 
 ## Files and assets are private unless placed on a public page (FIX-20)
 - `portal_assets.is_public` is set ONLY where an admin places an image on a public page: the logo and header, impact, widget, campaign, event, auction and recruitment page images (`putThemeAsset({ ..., isPublic: true })`). Everything else is private: waivers and application uploads (`volapply`), conversation attachments (`ixfile`), grant documents, cheques and faces (`person`), video thank-yous.
