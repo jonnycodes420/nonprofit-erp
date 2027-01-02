@@ -2,7 +2,8 @@
 // beside its pretend Stripe: `stripeSays(account, { payouts, parts })` sets what it answers, `asked()` what it was asked.
 //
 // What would make it fail: a card gift left "not matched to a deposit" after its payout came (main, for everyone without
-// QuickBooks deposits); a day or a deposit name a person set, or an imported gift, changed; Stripe asked when nobody waits.
+// QuickBooks deposits); a day or a deposit name a person set, or an imported gift, changed; Stripe asked when nobody waits;
+// one payout Stripe won't answer about, or hasn't finished listing, costing any gift its match.
 "use strict";
 const bcrypt = require("bcryptjs");
 const Stripe = require("stripe");
@@ -74,6 +75,33 @@ async function run({ stripeSays, asked }) {
     await q("DELETE FROM gifts WHERE id='g_f314_late'");
     await hour("2026-07-03");
     is("§5 a gift given two days before the fiscal year ended still finds its payout", (await marks()).june, ["po_f314_2", "2026-07-02"]);
+
+    // One payout Stripe never answers about, and one it hasn't finished listing, hold up nobody else (the money review's two).
+    const looked = async () => (await q("SELECT stripe_money->>'payoutsAskedOn' AS d FROM orgs WHERE id=$1", [ORG]))[0].d;
+    for (const id of ["p", "r", "s1", "s2", "s3", "s4"]) await gift(id, 10, "2026-10-01", { created_at: "2026-10-01T15:00:00Z" });
+    const of = (n, ...ids) => ids.map(x => bt("z" + n + x, "charge", 1000, 0, "pi_f314_" + x));
+    const trio = [payout("po_f314_bad", 1000, "2026-10-03"), payout("po_f314_r", 1000, "2026-10-04")], had = await looked();
+    const lists = { po_f314_bad: of(1, "p"), po_f314_r: of(2, "r") };
+    stripeSays(ACCT, { payouts: trio, parts: lists, silent: ["po_f314_bad"] });
+    const first = await hour("2026-10-20");
+    is("§5 a payout Stripe doesn't answer about is passed over: the next one's gift is matched, and today's look isn't done", [first.orgs, (await marks()).r, (await marks()).p, await looked()], [[ORG], ["po_f314_r", "2026-10-04"], ["", ""], had]);
+    await q("UPDATE gifts SET deposit_ref=NULL, deposited_on=NULL WHERE id='g_f314_r'");
+    stripeSays(ACCT, { down: true });
+    await hour("2026-10-20");
+    is("§5 Stripe doesn't answer at all: a gift in a payout already kept is still matched", (await marks()).r, ["po_f314_r", "2026-10-04"]);
+
+    const half = { ...payout("po_f314_half", 2000, "2026-10-05"), reconciliation_status: "in_progress" };
+    stripeSays(ACCT, { payouts: [half], parts: { po_f314_half: of(3, "s1") } });
+    await hour("2026-10-20");
+    is("§5 a payout Stripe is still listing is left for later, and today's look isn't done", [(await marks()).s1, await looked()], [["", ""], had]);
+    stripeSays(ACCT, { payouts: [{ ...half, reconciliation_status: "completed" }], parts: { po_f314_half: of(3, "s1", "s2") } });
+    await hour("2026-10-20");
+    is("§5 once it is listed, every gift in it is matched, and today's look is done", [(await marks()).s1, (await marks()).s2, await looked()], [["po_f314_half", "2026-10-05"], ["po_f314_half", "2026-10-05"], "2026-10-20"]);
+
+    // Three in a row without an answer: it stops there, and the next hour starts with the ones it hasn't tried.
+    const bad = ["b1", "b2", "b3"].map((x, i) => payout("po_f314_" + x, 1000, "2026-10-0" + (6 + i)));
+    stripeSays(ACCT, { payouts: [...bad, payout("po_f314_s3", 1000, "2026-10-09")], parts: { po_f314_s3: of(4, "s3") }, silent: bad.map(x => x.id) });
+    is("§5 three payouts in a row without an answer: the rest wait an hour, not for ever", [(await hour("2026-10-21")).asked, (await marks()).s3, (await hour("2026-10-21")).orgs, (await marks()).s3], [4, ["", ""], [ORG], ["po_f314_s3", "2026-10-09"]]);
 
     await gift("gone", 10, "2026-12-09"); await q("UPDATE orgs SET archived_at=NOW() WHERE id=$1", [ORG]);
     is("§5 an archived organization is left alone", await hour("2026-12-10"), { asked: 0, orgs: [] });

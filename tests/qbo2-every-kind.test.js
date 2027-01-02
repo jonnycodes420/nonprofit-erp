@@ -50,7 +50,7 @@ const stripe = rq => {
   const u = new URL(rq.url, "http://x"), own = others[rq.headers["stripe-account"]];
   if (own) {
     asks.push(u.pathname);
-    if (own.down) return [500, { error: { type: "api_error", message: "down" } }];
+    if (own.down || (own.silent || []).includes(u.searchParams.get("payout"))) return [500, { error: { type: "api_error", message: "down" } }];
     return [200, { object: "list", data: u.pathname === "/v1/payouts" ? own.payouts : own.parts[u.searchParams.get("payout")] || [], has_more: false }];
   }
   if (u.pathname === "/v1/payouts") return [200, { object: "list", data: payouts, has_more: false }];

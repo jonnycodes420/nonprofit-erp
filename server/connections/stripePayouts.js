@@ -26,49 +26,72 @@ let stripe = null;
 const useStripe = s => { stripe = s; };   // server/finance/bookkeeping.js hands over the one donation client
 
 // ── WHAT STRIPE PAID OUT ──────────────────────────────────────────────────
-// Reads only; a payout is asked about once. Stripe not answering leaves what is already kept, and those gifts wait. `marked`
-// is how many gifts it put on a payout; `more`, that there were more payouts than one run reads.
+// Reads only; a payout is asked about once. A payout Stripe doesn't answer about is passed over and the rest are read, and the
+// gifts in every payout already kept are matched whatever Stripe says today (`ok` is false then, so it is asked again). One it
+// is still listing ("in_progress") waits for a later run, because its list can't be used before it is "completed". `marked` is
+// how many gifts it put on a payout; `more`, that it left payouts for a later run.
+const MOST_SILENT = 3;            // that many in a row without an answer, and the rest wait for the next run
+const noAnswer = new Set();       // payouts Stripe didn't answer about, tried last next time so they never hold up the others
 async function refresh(orgId, since) {
   const account = stripe ? await stripeAccountOf(orgId) : null;
   if (!account) return { ok: true, read: 0, marked: 0, more: false };
-  const opts = { stripeAccount: account, timeout: 30000 }, PR = await import("../../shared/payoutReconcile.js");
-  let read = 0;
+  const opts = { stripeAccount: account, timeout: 30000 };
+  let read = 0, marked = 0, more = false, ok = true;
+  const failed = e => { ok = false; console.error("[stripe-payouts]", orgId, e && e.message); };
   try {
-    const from = Math.floor(new Date(`${since}T00:00:00Z`).getTime() / 1000) - 86400, list = [];
+    const list = await listed(opts, since, failed);
+    const kept = new Set((await query(`SELECT payout_ref FROM processor_payouts WHERE org_id=? AND provider='stripe'`, [orgId])).map(r => r.payout_ref));
+    const fresh = list.filter(x => !kept.has(x.id) && x.automatic !== false);
+    const ready = fresh.filter(x => x.reconciliation_status !== "in_progress").sort((a, b) => noAnswer.has(a.id) - noAnswer.has(b.id) || a.arrival_date - b.arrival_date);
+    more = ready.length > MOST_PAYOUTS || ready.length < fresh.length;
+    let silent = 0;
+    for (const p of ready.slice(0, MOST_PAYOUTS)) {
+      try {
+        const lines = await linesOf(p, opts);
+        silent = 0; noAnswer.delete(p.id);
+        if (!lines) continue;   // more lines than Steward will read: never keep half a payout
+        // An arrival date is a calendar day Stripe writes at midnight UTC; it is not a moment in the org's zone.
+        const day = new Date(p.arrival_date * 1000).toISOString().slice(0, 10);
+        await run(`INSERT INTO processor_payouts (id,org_id,provider,payout_ref,amount_cents,arrived_on,lines,created_by,created_by_name) VALUES (?,?,'stripe',?,?,?,?::jsonb,?,?)
+                   ON CONFLICT (org_id, provider, payout_ref) DO NOTHING`, [newId("ppo"), orgId, p.id, p.amount, day, JSON.stringify(lines), WHO.id, WHO.name]);
+        if (!read) { const EM = require("./everMoved"); await EM.markMoved(run, orgId, EM.STRIPE); }   // FIX-89 item 2
+        read++;
+      } catch (e) {
+        failed(e); noAnswer.add(p.id);
+        if (++silent >= MOST_SILENT) break;
+      }
+    }
+  } catch (e) { failed(e); }
+  try {
+    const paidOut = new Map();
+    for (const p of (await stored(orgId)).values()) for (const l of p.lines) if (l.kind === "charge" && l.pi) paidOut.set(l.pi, { ref: p.ref, day: p.day });
+    marked = await markPaidOut(orgId, paidOut);
+  } catch (e) { failed(e); }
+  return { ok, read, marked, more, ...(ok ? {} : { sentence: "Stripe didn't answer, so Steward may not have the latest payouts." }) };
+}
+// The payouts that arrived since. Stripe stopping half way: the ones it did list.
+async function listed(opts, since, failed) {
+  const from = Math.floor(new Date(`${since}T00:00:00Z`).getTime() / 1000) - 86400, list = [];
+  try {
     for (let after; list.length < MOST_LISTED;) {
       const page = await stripe.payouts.list({ limit: PAGE, status: "paid", arrival_date: { gte: from }, ...(after ? { starting_after: after } : {}) }, opts);
       list.push(...(page.data || []));
       if (!page.has_more || !(page.data || []).length) break;
       after = page.data[page.data.length - 1].id;
     }
-    const kept = new Set((await query(`SELECT payout_ref FROM processor_payouts WHERE org_id=? AND provider='stripe'`, [orgId])).map(r => r.payout_ref));
-    const fresh = list.filter(x => !kept.has(x.id) && x.automatic !== false).sort((a, b) => a.arrival_date - b.arrival_date);
-    for (const p of fresh.slice(0, MOST_PAYOUTS)) {
-      const txns = [];
-      let whole = false;
-      for (let after; txns.length < MOST_LINES;) {
-        const page = await stripe.balanceTransactions.list({ payout: p.id, limit: PAGE, expand: ["data.source"], ...(after ? { starting_after: after } : {}) }, opts);
-        txns.push(...(page.data || []));
-        if (!page.has_more || !(page.data || []).length) { whole = true; break; }
-        after = page.data[page.data.length - 1].id;
-      }
-      if (!whole) continue;   // more lines than Steward will read: never keep half a payout
-      const lines = PR.reconcilePayout(p, txns).rows.map(r => ({ id: r.id, kind: r.kind, type: r.type, gross: r.grossCents, fee: r.feeCents, net: r.netCents, pi: r.paymentIntent }));
-      // An arrival date is a calendar day Stripe writes at midnight UTC; it is not a moment in the org's zone.
-      const day = new Date(p.arrival_date * 1000).toISOString().slice(0, 10);
-      await run(`INSERT INTO processor_payouts (id,org_id,provider,payout_ref,amount_cents,arrived_on,lines,created_by,created_by_name) VALUES (?,?,'stripe',?,?,?,?::jsonb,?,?)
-                 ON CONFLICT (org_id, provider, payout_ref) DO NOTHING`, [newId("ppo"), orgId, p.id, p.amount, day, JSON.stringify(lines), WHO.id, WHO.name]);
-      if (!read) { const EM = require("./everMoved"); await EM.markMoved(run, orgId, EM.STRIPE); }   // FIX-89 item 2
-      read++;
-    }
-    const paidOut = new Map();
-    for (const p of (await stored(orgId)).values()) for (const l of p.lines) if (l.kind === "charge" && l.pi) paidOut.set(l.pi, { ref: p.ref, day: p.day });
-    const marked = await markPaidOut(orgId, paidOut);
-    return { ok: true, read, marked, more: fresh.length > MOST_PAYOUTS };
-  } catch (e) {
-    console.error("[stripe-payouts]", orgId, e && e.message);
-    return { ok: false, read, marked: 0, more: false, sentence: "Stripe didn't answer, so Steward may not have the latest payouts." };
+  } catch (e) { failed(e); }
+  return list;
+}
+// What one payout was made of, or null when it has more lines than Steward will read.
+async function linesOf(p, opts) {
+  const PR = await import("../../shared/payoutReconcile.js"), txns = [];
+  for (let after; txns.length < MOST_LINES;) {
+    const page = await stripe.balanceTransactions.list({ payout: p.id, limit: PAGE, expand: ["data.source"], ...(after ? { starting_after: after } : {}) }, opts);
+    txns.push(...(page.data || []));
+    if (!page.has_more || !(page.data || []).length) return PR.reconcilePayout(p, txns).rows.map(r => ({ id: r.id, kind: r.kind, type: r.type, gross: r.grossCents, fee: r.feeCents, net: r.netCents, pi: r.paymentIntent }));
+    after = page.data[page.data.length - 1].id;
   }
+  return null;
 }
 const stored = async orgId => new Map((await query(`SELECT payout_ref, amount_cents, arrived_on, lines FROM processor_payouts WHERE org_id=?`, [orgId]))
   .map(r => [r.payout_ref, { ref: r.payout_ref, bankCents: whole(r.amount_cents), day: r.arrived_on, lines: typeof r.lines === "string" ? JSON.parse(r.lines) : r.lines }]));
@@ -97,9 +120,9 @@ async function readWaiting({ now = new Date(), onlyOrgId = null } = {}) {
       if (!since) return;
       asked++;
       const r = await refresh(org.id, since);
-      if (!r.ok) { silent++; return; }
-      // More payouts than one run reads: the next hour carries on, so today's look isn't done yet.
-      if (old && !r.more) await run(`UPDATE orgs SET stripe_money = COALESCE(stripe_money, '{}'::jsonb) || jsonb_build_object('${ASKED}', ?::text) WHERE id = ?`, [today, org.id]);
+      if (!r.ok) silent++;
+      // Stripe didn't answer about all of it, or left payouts for a later run: today's look isn't done yet.
+      if (old && r.ok && !r.more) await run(`UPDATE orgs SET stripe_money = COALESCE(stripe_money, '{}'::jsonb) || jsonb_build_object('${ASKED}', ?::text) WHERE id = ?`, [today, org.id]);
       if (!r.marked) return;
       out.orgs.push(org.id);
       out.summaryByOrg[org.id] = `Matched ${r.marked.toLocaleString("en-US")} card ${r.marked === 1 ? "gift" : "gifts"} to the Stripe ${r.marked === 1 ? "payout it" : "payouts they"} reached the bank in.`;
