@@ -30,7 +30,7 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
     stopped = {}; term = { kept: null, words: "" };
     const w = await recordGift({
       giftId: refundId, orgId, donorId: row.donor_id, amount: -cents / 100, date: day, type: "refund", fundId: row.fund_id || null,
-      paymentMethod: g.payment_method || null, pledgeId: g.pledge_id || null, campaign: g.campaign || "", campaignId: g.campaign_id || null,
+      paymentMethod: g.payment_method || null, pledgeId: g.pledge_id || null, campaign: row.campaign || "", campaignId: row.campaign_id || null,
       notes: `Refund: ${reason}`,
       refundOf: g.id, refundReason: reason, applyInstallment: false, membershipRenewal: false,
       thankYou: false, alreadyThanked: true, defaultFund: false, door: "refund", source: "refund",

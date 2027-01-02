@@ -119,6 +119,7 @@ run(async () => {
     && cert.cents === Number(r.gifts_kept_cents) && cert.gifts === Number(r.gifts_kept), t);
   ok("§5 …who did it and who asked, and no personal detail", t.includes("Erased by: Fenna Fleetwood, Admin") && t.includes("Requested by: The person, by email")
     && !NAMED.test(t) && !t.includes("@"), t);
+  ok("§5 …and what Steward can't look in, which may still name them", /scans or photos/.test(t) && /attached to other people's emails/.test(t), t);
   const pdf = await fetch(`${require("./helpers").BASE}/privacy/erasures/${encodeURIComponent(r.number)}/certificate.pdf`, { headers: { Authorization: "Bearer " + tok } });
   const bytes = Buffer.from(await pdf.arrayBuffer());
   ok("§5 the PDF downloads as one PDF", pdf.status === 200 && /application\/pdf/.test(pdf.headers.get("content-type") || "") && bytes.slice(0, 5).toString() === "%PDF-"

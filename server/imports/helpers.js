@@ -25,21 +25,7 @@ const importId = prefix => prefix + uuid().replace(/-/g, "");
 // WIRE-1: an imported gift names its campaign; Reports filtered by campaign
 // match on campaign_id. One org-scoped lookup, exact and case-insensitive. A
 // name two campaigns share is left unresolved rather than guessed.
-async function campaignIdResolver(orgId) {
-  const rows = await query("SELECT id, name FROM campaigns WHERE org_id=?", [orgId]);
-  const byName = new Map(), nameOf = new Map(rows.map(r => [r.id, r.name]));
-  const away = await require("../core/keptFund").awayMap(query, orgId), merged = new Set();   // FIX-170: a merged campaign's name is the one it was merged into
-  for (const r of rows) {
-    const k = String(r.name || "").trim().toLowerCase(), id = away.get(r.id) || r.id;
-    if (!k) continue;
-    if (away.has(r.id)) merged.add(k);
-    byName.set(k, byName.has(k) && byName.get(k) !== id ? null : id);
-  }
-  const key = name => String(name || "").trim().toLowerCase(), idOf = name => byName.get(key(name)) || null;
-  // What the gift says: the file's own word, or the kept campaign's name where the word is a merged one's. A gift never names two campaigns.
-  idOf.says = name => (merged.has(key(name)) && idOf(name) ? nameOf.get(idOf(name)) : name);
-  return idOf;
-}
+const campaignIdResolver = orgId => require("../money/campaignByName").resolver(query, orgId);   // FIX-124: the one lookup
 const IMPORT_RUN_ID_RE = /^imp_[A-Za-z0-9_-]{4,40}$/;
 
 // BUILD-72 Part 1 — an import that does not reconcile is not a 500. The

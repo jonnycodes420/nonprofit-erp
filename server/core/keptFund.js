@@ -72,6 +72,8 @@ function keptLines(away, lines) {
 // What recordGift is asked to save, on the funds kept: its fund, and its parts (one part left is no split at all). `o.fundLines`: checked already.
 async function giftOnKept(query, o) {
   if (DB.inAmbientTransaction()) await holdFor(query, o.orgId);
+  // FIX-124: a gift that only says its campaign's name is given its ID, by every door that saves one. Its words stay as they came.
+  if (o.campaign && !o.campaignId) o = { ...o, campaignId: (await require("../money/campaignByName").campaignNamed(query, o.orgId, o.campaign)).id };
   const ids = [o.fundId, ...(o.fundLines || []).map(l => l.fundId)].filter(Boolean);
   if (!ids.length && !o.campaignId) return o;
   const own = await query(`SELECT id, retired_at FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[])

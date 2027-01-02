@@ -326,6 +326,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/fundSplit.js": "what a person supports, restricted and unrestricted",
   "shared/numbers/gaveOver.js": "who gave over an amount, in one of four windows",
   "shared/numbers/giftCount.js": "how many gifts, and the average gift",
+  "shared/numbers/campaignGifts.js": "what a campaign's gifts come to, said when it is renamed, and whether it has any before it is removed",
   "shared/numbers/giftFacts.js": "a person's first, last and largest gift",
   "shared/numbers/giftHistoryHead.js": "the Gift history header: its rows, added",
   "shared/numbers/statementPeople.js": "who a year's statements are for (erased, in the Trash, deceased), and how many rows the Donors export has",

@@ -43,6 +43,8 @@ async function ensureP2pCampaign({ query, run, newId, actor }, orgId, pageId) {
     const [again] = await query(`SELECT campaign_id FROM giving_pages WHERE id = ? AND org_id = ?`, [pageId, orgId]);
     return again ? again.campaign_id : null;
   }
+  // FIX-124: the gifts that already say this name are its own, by its ID.
+  await require("../db/query").inOneStep(() => require("../money/campaignByName").made({ query, run }, orgId, id, String(p.title).trim()));
   return id;
 }
 

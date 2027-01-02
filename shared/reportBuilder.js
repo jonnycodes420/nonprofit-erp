@@ -40,6 +40,9 @@ import numbersWhen from "./numbers/personWhen.js";   // REPORTS-7: the words peo
 export { listCell } from "./reportPanel.js";   // REPORTS-9: a list in a cell, in words
 import numbersLargest from "./numbers/largestGift.js";   // REPORTS-7: "largest gift first" (the profile's Largest gift)
 
+// FIX-124: a gift's campaign by the name it has now. The words on the gift are for one that names no campaign by ID.
+const CAMPAIGNS = "campaigns", GIFT_CAMPAIGN = ` LEFT JOIN ${CAMPAIGNS} gc ON gc.id = g.campaign_id AND gc.org_id = g.org_id`;
+
 // REPORTS-7 · THE WINDOWS A WORD CAN TAKE. "This year" and "last year" are the ORG's fiscal years
 // (orgPeriodBounds), resolved by the server each run and handed to compile() as `periods`; this file
 // never knows a date. "Ever" is no window.
@@ -108,7 +111,7 @@ export const ENTITIES = {
   },
   gifts: {
     label: "Gifts",
-    from: "gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id",
+    from: "gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id" + GIFT_CAMPAIGN,
     base: [numbersMoney.LIVE("d"), "g.is_sample IS NOT TRUE", numbersMoney.MONEY("g")],
     // FLOWS-9 (W-1113-Finance-27X): a gifts report's Count is the gifts (giftCount.js COUNTED); a refund row and a gift refunded in full are listed, not counted.
     countWhere: numbersMoney.GIFT("g"),
@@ -122,7 +125,7 @@ export const ENTITIES = {
       month:           { label: "Month", sql: "LEFT(g.date,7)", type: "text", groupOnly: true },
       year:            { label: "Year", sql: "LEFT(g.date,4)", type: "text", groupOnly: true },
       fund:            { label: "Fund", sql: "COALESCE(f.name,'Unrestricted (no fund)')", type: "text" },
-      campaign:        { label: "Appeal", sql: "NULLIF(g.campaign,'')", type: "text" },
+      campaign:        { label: "Appeal", sql: "COALESCE(gc.name, NULLIF(g.campaign,''))", type: "text" },
       type:            { label: "Gift type", sql: "g.type", type: "text" },
       payment_method:  { label: "Payment method", sql: "g.payment_method", type: "text" },
       // NUMBERS-9 item 6: No = waiting to be thanked (shared/numbers/thankBacklog.js WAITING) over the dates the

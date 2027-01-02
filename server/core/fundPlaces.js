@@ -109,14 +109,6 @@ function inWords(counts, extra = []) {
   return list([...by.values()].map(b => plural(b.n, b.words)).concat(extra));
 }
 
-// A campaigns' merge undone: the gifts on its list that did go back take their campaign's old name, and a refund made while the two were one
-// goes back with its gift. A gift she cleared or moved since isn't on that campaign now, so it keeps what it says.
-async function giftsAgain(run, orgId, { campaign, keepId, ids }) {
-  await run("UPDATE gifts SET campaign = ? WHERE org_id = ? AND id = ANY(?::text[]) AND campaign_id = ?", [campaign.name, orgId, ids, campaign.id]);
-  await run(`UPDATE gifts r SET campaign_id = g.campaign_id, campaign = g.campaign FROM gifts g
-     WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND g.id = r.refund_of AND g.org_id = r.org_id AND g.campaign_id = ? AND r.campaign_id = ?`, [orgId, ids, campaign.id, keepId]);
-}
-
 // The pages a merge or its Undo may write, held before any is read, by id: an autosave under way is waited for, and the next waits.
 async function holdPages(client, orgId, { queryTx }) {
   for (const t of ["giving_pages", "portal_pages"]) await queryTx(client, `SELECT 1 FROM ${t} WHERE org_id = ? ORDER BY ${t === "giving_pages" ? "id" : "org_id"} FOR NO KEY UPDATE`, [orgId]);
@@ -275,4 +267,4 @@ async function dropNames(client, orgId, m, funds, { queryTx, runTx }) {
   await runTx(client, "UPDATE fin_funds SET aliases = ?::jsonb WHERE id = ? AND org_id = ?", [keep.length ? JSON.stringify(keep) : null, m.keeper_id, orgId]);
 }
 
-module.exports = { REFS, CAMPAIGN_REFS, CAMPAIGN_LINKS, CAMPAIGN_MERGE, INSIDE, mergedOn, dropNames, MISSING, countNamed, usedBy, inUse, inWords, list, plural, holdPages, moveInside, moveBack, rowBack, freshLines, onePageEach, pagesAgain, giftsAgain, draftsOf, wentLive, thrownAway, wordsFor };
+module.exports = { REFS, CAMPAIGN_REFS, CAMPAIGN_LINKS, CAMPAIGN_MERGE, INSIDE, mergedOn, dropNames, MISSING, countNamed, usedBy, inUse, inWords, list, plural, holdPages, moveInside, moveBack, rowBack, freshLines, onePageEach, pagesAgain, draftsOf, wentLive, thrownAway, wordsFor };

@@ -141,7 +141,12 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   Locks go funds, the merge, gifts, pages. Undo puts back what still says what the merge wrote, and counts what doesn't. While the kept fund is itself merged away, the older merge can't be undone.
 - **A merged campaign is the one kept, the same way (FIX-170).** `awayMap` holds both, `CAMPAIGN_REFS` and the same documents are its list, and
   Undo is refused while a later merge holds the kept one. Merges and Undos of campaigns take `campaignTurn` first; `holdFor` shares it. A campaign
-  has one page of its own (`OWN_PAGE` in `give/pages.js`): any other page given that campaign is an ordinary one. Name-tied gifts are FIX-124's.
+  has one page of its own (`OWN_PAGE` in `give/pages.js`): any other page given that campaign is an ordinary one. The gifts that only say its name move too (FIX-124).
+- **A gift that says its campaign only in words is given the ID before the name goes (FIX-124).** `server/money/campaignByName.js` is the one lookup, for every
+  door: capitals and spaces don't matter, a live campaign comes before a retired one or an email, a merged one is the one kept, and two with one name are
+  never guessed between. A rename, a new campaign, a merge, Remove and Delete tie exactly the name through it, and write the ID only. A new route that
+  names or renames a campaign calls `renamed` or `made`. Ask whether a gift is a campaign's with `CAMPAIGN_GIFT_OWN`, never "this ID or this name".
+  A tied gift that is already in QuickBooks is not a changed gift (`qbo/changed.js` `campaignKnown`).
 - **A fund something still names is retired, never deleted (FIX-170),** and the box says which pages and plans still send gifts to it. Pickers for new gifts use `fundsToOffer`
   (`client/src/lib/fundChoice.js`): no retired fund, except the one already chosen on that record. Filters and reports keep them all.
 - **Every pledge has its installments (SWEEP-4, FIX-60).** A pledge is written only by `writePledges` /
@@ -594,8 +599,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   design; set a default fund in the fixture. (BUILD-95)
 - **The gift-to-ledger stamp no-ops without the '4010' account.** Fixtures must call
   `/onboarding/complete` to seed the chart of accounts. (BUILD-43)
-- **Clean up money data with the dry-run scripts, never by hand.** `build88a-dedupe-gifts.js`,
-  `dedupe-finance-gift-stamps.js`, `backfill-campaign-attribution.js` are dry-run by default. (BUILD-88a, BUILD-21, BUILD-32)
+- **Clean up money data with the dry-run scripts, never by hand.** `build88a-dedupe-gifts.js` and
+  `dedupe-finance-gift-stamps.js` are dry-run by default. (BUILD-88a, BUILD-21, BUILD-32)
 
 ## Where the code is
 - `server.js` `recordGift` / `checkGiftExtras` / `writeGiftExtras` — the one gift write and its extras
