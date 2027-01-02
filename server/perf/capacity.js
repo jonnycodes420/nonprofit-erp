@@ -171,8 +171,6 @@ async function ensureTable(run) {
           lag_p95 REAL, busy_pct REAL, req_p95 REAL, req_n INTEGER, pool_wait_p95 REAL, pool_peak INTEGER, pool_max INTEGER,
           queue_oldest_s INTEGER, failed_hour INTEGER);
         CREATE INDEX IF NOT EXISTS idx_capacity_samples_at ON capacity_samples (at);
-        ALTER TABLE capacity_samples ADD COLUMN IF NOT EXISTS pool_seconds INTEGER;
-        ALTER TABLE capacity_samples ADD COLUMN IF NOT EXISTS pool_full_seconds INTEGER;
         ALTER TABLE capacity_samples ADD COLUMN IF NOT EXISTS queue_oldest_name TEXT; END $$`, []);   // SCALE-4: which job waited
       return true;
     } catch (e) { if (i === 2) { console.error("[capacity] table", e.message); return false; } await new Promise(r => setTimeout(r, 1000 * (i + 1))); }
