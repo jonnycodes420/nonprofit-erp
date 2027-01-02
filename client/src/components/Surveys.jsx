@@ -27,14 +27,18 @@ export function SurveysPanel({ isReadOnly, orgName, onOpenDrafts, openId = null 
   const [results, setResults] = useState(openId); // survey id; a link can name one (SIGNALS-1)
   const [share, setShare] = useState(null);     // survey
   const [msg, setMsg] = useState("");
+  const [toRead, setToRead] = useState(false);   // drafts of the survey just pressed are waiting
+  const [workingOn, setWorkingOn] = useState(null);    // the survey whose drafts are being made
   const load = () => apiFetch("/surveys").then(setD).catch(() => setD({ surveys: [] }));
   useEffect(() => { load(); }, []);
   if (!d) return <div style={{ padding: 40, textAlign: "center" }}><Spin /></div>;
 
   const send = async s => {
-    setMsg("");
-    try { const r = await apiFetch(`/surveys/${s.id}/drafts`, { method: "POST", body: JSON.stringify({}) }); setMsg(r.sentence); }
-    catch (e) { setMsg(errorMessage(e, "The drafts could not be made.")); }
+    if (workingOn) return;
+    setMsg(""); setToRead(false); setWorkingOn(s.id);
+    try { const r = await apiFetch(`/surveys/${s.id}/drafts`, { method: "POST", body: JSON.stringify({}) }); setMsg(r.sentence); setToRead(r.waiting > 0); }
+    catch (e) { setMsg(errorMessage(e, "The drafts could not be made.")); load(); }   // closed in another tab: the list says so
+    finally { setWorkingOn(null); }
   };
   const setStatus = async (s, status) => { await apiFetch(`/surveys/${s.id}`, { method: "PUT", body: JSON.stringify({ status }) }).catch(() => {}); load(); };
   const setVolunteer = async id => { await apiFetch("/surveys-volunteer-followup", { method: "PUT", body: JSON.stringify({ surveyId: id || null }) }).catch(() => {}); load(); };
@@ -49,7 +53,7 @@ export function SurveysPanel({ isReadOnly, orgName, onOpenDrafts, openId = null 
       <p style={{ margin: 0, fontSize: 13, color: T.ink2, lineHeight: 1.55 }}>
         Ask your donors and volunteers what they think. Share a survey by link, QR code or on your own website. "Send this survey" puts a draft for each person in Drafts to review; nothing goes out until you send it. A named answer lands on that person's record.
       </p>
-      {msg && <div style={{ ...card, borderLeft: "3px solid " + T.mark, fontSize: 13, color: T.ink }}>{msg}{onOpenDrafts && / draft/.test(msg) && <> <button style={{ ...quiet, marginLeft: 8 }} onClick={onOpenDrafts}>Open drafts to review</button></>}</div>}
+      {msg && <div style={{ ...card, borderLeft: "3px solid " + T.mark, fontSize: 13, color: T.ink }}>{msg}{onOpenDrafts && toRead && <> <button style={{ ...quiet, marginLeft: 8 }} onClick={onOpenDrafts}>Open drafts to review</button></>}</div>}
       {!d.surveys.length && <div style={{ ...card, fontSize: 13.5, color: T.ink3 }}>No surveys yet. "Why do you give?" is a good first one.</div>}
       {d.surveys.map(s => (
         <div key={s.id} data-survey={s.id} style={{ ...card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
@@ -66,7 +70,7 @@ export function SurveysPanel({ isReadOnly, orgName, onOpenDrafts, openId = null 
             <button style={quiet} data-testid="survey-results" onClick={() => setResults(s.id)}>Results</button>
             <button style={quiet} onClick={() => setShare(s)}>Share</button>
             {!isReadOnly && <button style={quiet} onClick={() => setEdit(s)}>Edit</button>}
-            {!isReadOnly && s.status === "open" && <button style={btn} data-testid="survey-send" onClick={() => send(s)}>Send this survey</button>}
+            {!isReadOnly && s.status === "open" && <button style={btn} data-testid="survey-send" disabled={workingOn} onClick={() => send(s)}>{workingOn === s.id ? "Making drafts" : "Send this survey"}</button>}
             {!isReadOnly && <button style={quiet} onClick={() => setStatus(s, s.status === "open" ? "closed" : "open")}>{s.status === "open" ? "Close" : "Reopen"}</button>}
           </div>
         </div>

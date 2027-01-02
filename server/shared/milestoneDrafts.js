@@ -14,11 +14,14 @@ const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
 const DRAFT_RENDERER = require("../core/draftText");   // TRUTH-3: every send re-renders
 const HELD = require("./heldGiftAsk");   // FIX-169: who this is written to, now
 const DRAFT_ASKS = require("./draftAsks");   // FIX-159: Steward's own draft that asks, for somebody marked do not ask
+const SURVEY = require("../outreach/surveyAsks");   // FIX-311: a survey asks each person once
 const ONCE = require("../core/oneSend");   // FIX-308: one press, one email
 const WNS = require("../core/whyNotSent");   // FIX-190: "it may have gone" in the words every send uses
 
 // FIX-308: which email a draft is. A task's Send writes its words down as a new draft each time, so it is named by the task.
+// FIX-311: a survey asks a person once, so two drafts of it for one person are one email, whichever is pressed.
 function aboutOf(draft) {
+  if (SURVEY.surveyOf(draft)) return `${draft.milestone_key}:${draft.donor_id}`;
   const m = /^task-(thanks|email):(.+):\d+$/.exec(String(draft.milestone_key || ""));
   return m ? `task:${m[2]}:${m[1]}` : `draft:${draft.id}`;
 }
@@ -41,7 +44,7 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   // TRUTH-3, FIX-279: what is sent is the draft as the list shows it now, whoever wrote it (core/draftText.js), for the person it
   // goes to: their gifts moved with them if they were merged since.
   const [draft] = await DRAFT_RENDERER.readDrafts(req.user.orgId, [{ ...stored, donor_id: who.person.id }]);
-  const [one] = await query(`SELECT ${ONE.LISTED("md", "milestone_drafts")} AS listed FROM milestone_drafts md WHERE md.id = ? AND md.org_id = ?`, [draft.id, req.user.orgId]);
+  const [one] = await query(`SELECT ${ONE.LISTED("md", "milestone_drafts")} AS listed, ${SURVEY.SENT_BEFORE("md", "milestone_drafts")} AS survey_sent FROM milestone_drafts md WHERE md.id = ? AND md.org_id = ?`, [draft.id, req.user.orgId]);
   const nothing = ONE.refusalOf(draft, one && one.listed);   // FIX-70: "$0", "0 hours", or an older letter at another number
   if (nothing) return { status: 409, error: nothing, code: "stale_figure" };
   const paid = (await require("../core/itemPaid").notSent(req.user.orgId, [draft])).get(draft.id);   // FIX-231: it asks for a payment that came
@@ -56,8 +59,9 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   // FIX-20 Part 5: an auction winner's pay link is service mail about a bid
   // they made, so it is asked as transactional too. A bounce or a complaint
   // still refuses it, and the auction screen offers its Copy link instead.
-  const kind = draft.source === "volunteer_reminder" ? "volunteer_reminder"
-    : String(draft.milestone_key || "").startsWith("auction-winner:") ? "auction_winner" : "milestone";
+  const kind = DRAFT_RENDERER.kindOf(draft);
+  const survey = (await SURVEY.notSent(req.user.orgId, [{ ...draft, donor_email: donor.email, survey_sent: !!one && one.survey_sent }])).get(draft.id);   // FIX-311: closed, answered, or sent already
+  if (survey) return { status: 409, error: survey.sentence, code: survey.code };
   // TRUTH-2: a draft Steward wrote (a milestone thank-you, a check-in, a
   // recipe's words) is checked again at the press of Send: its words were made
   // days ago, and a gift since then makes "your giving has now reached $3,200"
