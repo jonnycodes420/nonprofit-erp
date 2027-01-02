@@ -14,11 +14,13 @@
 //    posting writes exactly two ledger rows, each on its gift's fund (a no-fund gift on the
 //    default), the books move by the batch's cents, a stale second post is refused, history never
 //    posts, and Undo removes exactly that batch, after which a second Undo is refused.
+// §5 A posting of 1,000 gifts has Postgres count the books before it answers (FIX-227).
 //
 // PROVEN ABLE TO FAIL (each planted, each red, then put back):
 //   · defaultFund.js ordering by name instead of created_at → §1 red (Abbey Reserve).
 //   · fundBooks.js summing gifts.amount instead of the split line → §2 red (the split gift).
 //   · ledgerPost.js posting a no-fund gift with fund_id NULL → §3 red (the default's balance).
+//   · ledgerPost.js without its count → §5 red.
 //   · Undo deleting more than its batch (`OR source = 'gift'`) → §3 red (a live gift's row gone, 8 undone).
 "use strict";
 const { ok, summary, api, q, closeDb, civilToday } = require("./helpers");
@@ -211,6 +213,23 @@ const cents = v => Math.round(Number(v || 0) * 100);
   // A name as a screen prints it, with its same-name tag, finds its person.
   const found = (await api("GET", `/donors?search=${encodeURIComponent("Ida Thornbury (record 2 of 3)")}`, tok)).body || {};
   ok("§4 \"Ida Thornbury (record 2 of 3)\" finds Ida in Donors search", (found.donors || found.rows || []).some(d => d.id === ida), { total: found.total });
+
+  // ── §5 a big posting is counted (FIX-227) ────────────────────────────────
+  // Right after 34,000 gifts were posted, Finance's summary was refused after 10 s, until Postgres counted the table by itself.
+  // A posting of 1,000 counts it before it answers. `analyze_count` is only the counts somebody asked for, never Postgres's own.
+  console.log("\n§5 a big posting is counted");
+  const countsNow = async () => Number((await q(`SELECT analyze_count AS n FROM pg_stat_all_tables WHERE relid = 'fin_transactions'::regclass`))[0].n);
+  await q(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+           INSERT INTO gifts (id, org_id, donor_id, amount, date, type, payment_method, fund_id, created_by, created_by_name)
+           SELECT 'l3big_${run}_' || i, '${ORG}', '${ida}', 10, '${today}', 'cash', 'check', '${gen.id}', 'system:test', 'Test' FROM generate_series(1, 1000) i; END $$`);
+  const counted = await countsNow(), lot = (await api("GET", "/finance/ledger-post", tok)).body.groups;
+  const big5 = await api("POST", "/finance/ledger-post", tok, { all: { rows: lot.reduce((a, g) => a + g.rows, 0), cents: lot.reduce((a, g) => a + g.cents, 0) } });
+  let after5 = await countsNow();
+  for (let i = 0; i < 30 && after5 === counted; i++) { await new Promise(r => setTimeout(r, 100)); after5 = await countsNow(); }   // the tally reaches the view a moment later
+  ok("§5 posting 1,000 gifts to the books counts the table, so Finance answers right after it", big5.status === 201 && big5.body.n >= 1000 && after5 > counted, { status: big5.status, n: big5.body && big5.body.n, counted, after5 });
+  const off5 = await api("POST", `/finance/ledger-post/${big5.body.batchId}/undo`, tok, {});
+  await q(`DO $$ BEGIN SET LOCAL session_replication_role = replica; DELETE FROM gifts WHERE org_id = '${ORG}' AND id LIKE 'l3big_%'; END $$`);
+  ok("§5 …and its Undo takes every one back off", off5.status === 200 && off5.body.undone >= 1000 && !(await q(`SELECT 1 FROM fin_transactions WHERE org_id=$1 AND gift_id LIKE 'l3big_%' LIMIT 1`, [ORG])).length, off5.body);
 
   await closeDb();
   summary();
