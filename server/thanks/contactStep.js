@@ -159,5 +159,5 @@ async function journeyThanks(orgId, stepId, { open }) {
 }
 
 // Core asks for these by name (server/boot/signalReaders.js loads this file): a contact, a gift whose step found no place, a journey's step undone.
-require("../shared/outbox").configure({ answerContactStep: contact, keepThankYou: keep, journeyThanks, giftWaitsAgain: waitAgain });
+require("../shared/outbox").configure({ holdThanks: holdAll, answerContactStep: contact, keepThankYou: keep, journeyThanks, giftWaitsAgain: waitAgain });
 module.exports = { contact, holdAll, keep, rest, waitAgain, journeyThanks, isThank, ACTOR };

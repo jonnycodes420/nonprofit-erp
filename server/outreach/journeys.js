@@ -1237,7 +1237,7 @@ app.post("/journeys/:id/apply/undo", requireAuth, checkWriteAccess, wrap(async (
     const theirs = plans.filter(p => p.donor_id === donorId).map(p => p.id), live = (await byId(orgId, theirs)).filter(inIt);
     if (!live.length) return;
     await takeOutPlans(orgId, live, { keepDone: `Stopped by Undo by ${actor(req).name || "a person"}. Steps already done stay done.` });
-    await run("UPDATE journey_sends SET status='skipped', reason='batch_undone', updated_at=NOW() WHERE org_id=? AND plan_id = ANY(?::text[]) AND status IN ('scheduled','failed')", [orgId, theirs]);
+    await run(`UPDATE journey_sends SET status='skipped', reason='batch_undone', updated_at=NOW() WHERE org_id=? AND plan_id = ANY(?::text[]) AND ${require("./sendStates").WAITS()}`, [orgId, theirs]);
     await advanceCultivationPlan(orgId, donorId, { actorId: actor(req).id, actorName: actor(req).name });
   }));
   await adds.closeIfEmptied(req, [...new Set(plans.map(p => p.batch_id).filter(Boolean))]);   // FIX-206
