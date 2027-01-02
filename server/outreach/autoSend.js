@@ -92,8 +92,8 @@ async function autoSkipReason(orgId, donor, priv, today, t, silent = {}) {
     if (AUTO_ORG_REASONS.has(d.reason)) return "org_wait";
     return AUTO_SKIP_WORDS[d.reason] ? d.reason : /bounc|unreach|complain/.test(String(d.reason)) ? "bounced" : "unsubscribed";
   }
-  const held = await MISSED.heldBySilence(query, orgId, donor.id, silent.plan, (await orgTz(orgId)).timezone);
-  if (held) { if (held.name) silent.waits = `Waits until Steward can read ${held.name} again`; return held.why; }
+  const held = await MISSED.heldBySilence(query, orgId, donor.id, silent.plan, (await orgTz(orgId)).timezone, silent.kept);
+  if (held) { if (held.waits) silent.waits = held.waits; return held.why; }
   // FIX-258: one that may have gone counts as one that went.
   // FIX-132: one a week to an inbox, not to each person in it.
   const touched = (await query(`SELECT DISTINCT donor_id FROM journey_sends WHERE org_id=? AND ${require("./sendStates").WENT()} AND COALESCE(sent_at, updated_at) > NOW() - INTERVAL '${AUTO_TOUCH_DAYS} days'`, [orgId])).map(r => r.donor_id);
@@ -201,10 +201,23 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
   const MP = require("../mail/mailPolicy");
   const out = { sent: 0, skipped: 0, held: 0, waited: 0, failed: 0, capped: 0 };
   await finishCutOff(orgId);   // FIX-258
-  const due = await query(
-    `SELECT js.*, o.auto_send_paused_at, o.timezone_confirmed_at FROM journey_sends js JOIN orgs o ON o.id = js.org_id
-      WHERE js.status IN ('scheduled','failed') AND js.attempts < 3 AND NOT ${beingUndone("js.plan_id")} ${orgId ? "AND js.org_id = ?" : ""} AND ${MP.orgSendsSql("o")}
-      ORDER BY js.send_on, js.created_at, js.id LIMIT ${Number(limit) | 0}`, orgId ? [orgId] : []);
+  // `limit` is how many one run acts on. One that waits stays due for as long as it waits, so it never counts, or a few hundred
+  // behind one broken company would stop everybody's: the run reads on past them, a page at a time (FIX-273).
+  const tomorrow = orgTime.addDays(now.toISOString().slice(0, 10), 1), waiting = new Set();   // ORG_TZ_SEAM_OK: no day on earth is later. And the organizations with nothing more to do today
+  const acted = () => out.sent + out.skipped + out.held + out.failed + (out.drafted || 0);
+  for (let after = null, due; acted() < limit; after = due[due.length - 1]) {
+    due = await query(
+      `SELECT js.*, js.created_at::text AS created_key, o.auto_send_paused_at, o.timezone_confirmed_at FROM journey_sends js JOIN orgs o ON o.id = js.org_id
+        WHERE js.status IN ('scheduled','failed') AND js.attempts < 3 AND js.send_on <= ? AND NOT ${beingUndone("js.plan_id")} ${orgId ? "AND js.org_id = ?" : ""} AND ${MP.orgSendsSql("o")}
+          AND NOT js.org_id = ANY(?::text[]) ${after ? "AND (js.send_on, js.created_at, js.id) > (?, ?::timestamptz, ?)" : ""}
+        ORDER BY js.send_on, js.created_at, js.id LIMIT ${Number(limit) | 0}`, [tomorrow, ...(orgId ? [orgId] : []), [...waiting], ...(after ? [after.send_on, after.created_key, after.id] : [])]);
+    if (!due.length) break;
+    await sendPage(due, { out, now, cap, waiting });
+    if (due.length < (Number(limit) | 0)) break;
+  }
+  return out;
+}
+async function sendPage(due, { out, now, cap, waiting }) {
   const byOrg = new Map();
   for (const r of due) { if (!byOrg.has(r.org_id)) byOrg.set(r.org_id, []); byOrg.get(r.org_id).push(r); }
   for (const [oid, list] of byOrg) {
@@ -221,16 +234,17 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
       }
       continue;
     }
-    if (list[0].auto_send_paused_at || !list[0].timezone_confirmed_at) { out.waited += list.length; continue; }
+    if (list[0].auto_send_paused_at || !list[0].timezone_confirmed_at) { out.waited += list.length; waiting.add(oid); continue; }
     const clock = await orgSendClock(oid, now);
     const ready = list.filter(s => String(s.send_on) <= clock.date);
     if (!ready.length) continue;
-    if (!inAutoWindow(clock)) { out.waited += ready.length; continue; }
-    if (!(await bulkSendAddressGate(oid)).ok) { out.waited += ready.length; continue; }
+    if (!inAutoWindow(clock)) { out.waited += ready.length; waiting.add(oid); continue; }
+    if (!(await bulkSendAddressGate(oid)).ok) { out.waited += ready.length; waiting.add(oid); continue; }
     const priv = await require("../shared/clientSafe").privacyFor(oid);
     const [{ n: sentToday }] = await query(`SELECT COUNT(*)::int AS n FROM journey_sends WHERE org_id=? AND status='sent' AND sent_day=?`, [oid, clock.date]);
     const dayCap = cap != null ? Number(cap) : AUTO_DAILY_CAP();
     let room = dayCap - sentToday;
+    const kept = {};   // what holds an email about silence, asked once for all of these
     for (const send of ready) {
       try {
         const step = await stepOf(oid, send);
@@ -248,7 +262,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
           continue;
         }
         const [donor] = await query(`SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [send.donor_id, oid]);
-        const why = await autoSkipReason(oid, donor, priv, clock.date, t, { plan: send.plan_id });
+        const why = await autoSkipReason(oid, donor, priv, clock.date, t, { plan: send.plan_id, kept });
         if (why === "org_wait" || why === "source_wait") { out.waited++; continue; }
         if (why === "unfilled") {   // back to a draft a person finishes, and one task for the email, not one for each person
           await skipToDraft(oid, send, step, why); out.skipped++;
@@ -272,7 +286,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
         }
         // THE DAILY CAP: the rest wait for the next morning, and the owner hears once.
         if (room <= 0) {
-          out.capped++;
+          out.capped++; waiting.add(oid);
           const [o] = await query(`SELECT auto_send_cap_noted_on FROM orgs WHERE id=?`, [oid]);
           if (o && o.auto_send_cap_noted_on !== clock.date) {
             await run(`UPDATE orgs SET auto_send_cap_noted_on=? WHERE id=?`, [clock.date, oid]);
@@ -314,7 +328,6 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
       } catch (e) { console.error("[auto-send]", send.id, e.message); out.failed++; }
     }
   }
-  return out;
 }
 if (process.env.DISABLE_BACKGROUND_TICKS !== "1") {
   require("../jobs/jobQueue").define("processJourneyAutoSends", { everyMs: 5 * 60 * 1000, firstMs: 60000, run: () => processJourneyAutoSends() });

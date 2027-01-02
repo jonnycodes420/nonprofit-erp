@@ -552,7 +552,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
              FROM recurring_subscriptions
             WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered','paused')
             ORDER BY (status IN ('past_due','recovering')) DESC, amount DESC LIMIT 1`, [orgId, id])),
-    require("../core/personHas").read("money.sourcePlans", orgId, id, () => query(`SELECT r.id, r.source_id, r.amount_cents, r.interval, r.expected_next, r.status, r.missed_for, r.missed_told, s.provider, s.display_name
+    require("../core/personHas").read("money.sourcePlans", orgId, id, () => query(`SELECT r.id, r.source_id, r.amount_cents, r.interval, r.expected_next, r.status, r.missed_for, r.missed_told, r.missed_charge, s.provider, s.display_name
              FROM giving_recurring r JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
             WHERE r.org_id = ? AND r.donor_id = ? AND r.status <> 'ended' AND s.status <> 'disconnected'
             ORDER BY r.amount_cents DESC LIMIT 1`, [orgId, id])),
@@ -635,10 +635,10 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     const source = { key: "donor-gifts-from", params: { donor: id, origin: "recurring", ref: s.id } };
     const via = RAIL_PROVIDER_WORD[s.provider] || s.display_name;
     // FIX-273: "did not come in" is said on the word of a read. While the company can't be read, one that fell due since isn't late.
-    const cant = unread.find(u => u.id === s.source_id) || null, { isMissed } = await givingSourcesMod();
-    const missed = s.status === "missed" && (s.missed_told || !cant || isMissed(s.missed_for, cant.since));
+    const cant = unread.find(u => u.id === s.source_id && u.kind !== "silent") || null, { isMissed } = await givingSourcesMod();
+    const missed = s.status === "missed" && (s.missed_told || !cant || cant.kind === "unread" || isMissed(s.missed_for, cant.since));
     recurring = { amount, interval: s.interval || "month", nextCharge: s.expected_next && !cant ? String(s.expected_next).slice(0, 10) : null,
-      failed: missed && s.missed_told === true, expected: missed && !s.missed_told && s.missed_for ? String(s.missed_for).slice(0, 10) : null, paused: false,
+      failed: missed && s.missed_told === true && s.missed_charge === true, expected: missed && !(s.missed_told && s.missed_charge) && s.missed_for ? String(s.missed_for).slice(0, 10) : null, paused: false,
       cantRead: cant ? { name: via, since: cant.since } : null,
       sentence: missed ? `A ${via} gift they give on a schedule did not come in` : `Gives ${railMoney(amount)} ${s.interval === "year" ? "yearly" : "monthly"} through ${via}`,
       source, given: await val(source) };

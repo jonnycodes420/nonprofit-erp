@@ -109,16 +109,18 @@ async function namedWaits(query, orgId, sourceIds) {
   for (const r of rows) { const m = maps.get(r.sourceId), who = m && nameIn(bodies.get(r.messageId), m.mapping, r.n); if (who) out.push({ sourceId: r.sourceId, who, cents: r.cents, since: r.on }); }
   return out;
 }
-// The last day each of these sent a message by itself. One whose address is stopped, or with a message not read yet, isn't here.
+// What each of these has sent by itself: { on: the last day of a message Steward could read, unread: something newer can't be or
+// hasn't been, stopped: when its address stopped taking messages }.
 async function heardOn(query, orgId, sourceIds, tz) {
   if (!sourceIds.length) return new Map();
   const rows = await query(
-    `SELECT m.source_id, MAX(m.received_at) AS at FROM source_messages m
-      WHERE m.org_id=? AND m.source_id = ANY(?::text[]) AND m.pasted = FALSE
-        AND NOT EXISTS (SELECT 1 FROM source_addresses a WHERE a.source_id = m.source_id AND a.closed_at IS NULL AND a.stopped_at IS NOT NULL)
-        AND NOT EXISTS (SELECT 1 FROM source_messages x WHERE x.source_id = m.source_id AND x.state = 'new')
-      GROUP BY m.source_id`, [orgId, sourceIds]);
-  return new Map(rows.map(r => [r.source_id, require("../../../shared/numbers/orgTime").orgToday({ timezone: tz }, new Date(r.at))]));   // ORG_TZ_SEAM_OK
+    `SELECT s.id, a.stopped_at, m.good, m.bad FROM unnest(?::text[]) AS s(id)
+       LEFT JOIN LATERAL (SELECT stopped_at FROM source_addresses WHERE source_id = s.id AND org_id = ? AND closed_at IS NULL AND stopped_at IS NOT NULL LIMIT 1) a ON TRUE
+       LEFT JOIN LATERAL (SELECT MAX(x.received_at) FILTER (WHERE x.ok AND NOT x.pasted) AS good, MAX(x.received_at) FILTER (WHERE NOT x.ok) AS bad FROM (
+              SELECT m.received_at, m.pasted, m.state <> 'new' AND NOT EXISTS (SELECT 1 FROM source_message_gifts g WHERE g.message_id = m.id AND g.state = 'waiting' AND NOT g.reason = ANY(?::text[])) AS ok
+                FROM source_messages m WHERE m.org_id = ? AND m.source_id = s.id) x) m ON TRUE`, [sourceIds, orgId, BY_ITSELF, orgId]);
+  const day = at => (at ? require("../../../shared/numbers/orgTime").orgToday({ timezone: tz }, new Date(at)) : null);   // ORG_TZ_SEAM_OK
+  return new Map(rows.map(r => [r.id, { on: day(r.good), unread: !!r.bad && !(r.good && new Date(r.good) >= new Date(r.bad)), stopped: r.stopped_at || null }]));
 }
 // The list the card opens: one line for each problem.
 async function listOf(query, orgId, source, mapping) {

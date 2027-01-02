@@ -217,7 +217,9 @@ async function stoppedRecurring(orgId, { asOf, today }) {
   // else, so its stop is always news, and so is a failure the company itself reported.
   const cant = await MISSED.blind(q, orgId);
   const unseen = await MISSED.blindFor(q, orgId, [...new Set(rows.map(r => r.donor_id))], cant);
-  const out = rows.filter(r => r.plan || !unseen.has(r.donor_id)).map(r => ({ donorId: r.donor_id, giftId: r.id, date: String(r.date).slice(0, 10), cents: cents(r.amount), how: "no monthly gift" }));
+  // One that sends its own gifts is heard up to its last message: news if that came after the gift was due.
+  const hidden = r => (unseen.get(r.donor_id) || []).some(s => s.kind !== "silent" || s.since < orgTime.addDays(String(r.date).slice(0, 10), MONTHLY_GAP_DAYS));
+  const out = rows.filter(r => r.plan || !hidden(r)).map(r => ({ donorId: r.donor_id, giftId: r.id, date: String(r.date).slice(0, 10), cents: cents(r.amount), how: "no monthly gift" }));
   const seen = new Set(out.map(r => r.donorId));
   const subs = await q(
     `SELECT donor_id, amount, status FROM recurring_subscriptions
@@ -227,7 +229,7 @@ async function stoppedRecurring(orgId, { asOf, today }) {
   const prov = await q(
     `SELECT donor_id, amount_cents, status FROM giving_recurring
       WHERE org_id=? AND status IN ('missed','ended') AND updated_at >= NOW() - INTERVAL '30 days'
-        AND NOT (status='missed' AND missed_told = FALSE AND source_id = ANY(?::text[]))`, [orgId, cant.map(s => s.id)]).catch(() => []);
+        AND NOT (status='missed' AND missed_told = FALSE AND source_id = ANY(?::text[]))`, [orgId, cant.filter(s => !["silent", "unread"].includes(s.kind)).map(s => s.id)]).catch(() => []);
   for (const s of prov) if (!seen.has(s.donor_id)) { seen.add(s.donor_id); out.push({ donorId: s.donor_id, cents: Number(s.amount_cents) || 0, how: s.status }); }
   // Said once: someone a readout already reported stopped in the lookback is
   // not reported again by the next file.

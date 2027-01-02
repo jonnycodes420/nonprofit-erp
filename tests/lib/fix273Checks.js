@@ -6,6 +6,9 @@
 // a one-time gift of another amount doesn't, and a step somebody moved stays theirs.
 // theRest: a payment Steward has seen, two months missed, two companies with one down, a read stopped at its page limit, a
 // failure the company tells of, a connection that sends its own gifts, and the "stopped working" task.
+// held: what the separate review found (2027-01-02). Who an email about silence waits for, asked of heldBySilence itself, and Drift
+// beside it: a gift from the company's own file, a payment that isn't a gift yet, half a read, a connection that sends its own
+// gifts, a group of people who did give, two plans with one step, and a plan paused at the company.
 //
 // HOW IT GOES RED: docs/history/FIX-273.md has the count on main, and with each rule taken out.
 "use strict";
@@ -121,5 +124,84 @@ module.exports = ({ ok, api, q, fresh, back }) => {
     ok("…a second break is a task of its own, and one somebody wrote on stays open", kept && kept.id !== left.id && Number(kept.done) === 0, [left, kept]);
   }
 
-  return { everySource, theRest };
+  async function held() {
+    const MISSED = require("../../server/core/missedStep"), DB = require("../../db"), by = "'system:test/fix273','test'"; let n = 0;
+    // A journey began for this person two days ago. Everything on file was there by then.
+    const mail = async (o, donor, key = "lapsed", event = null) => {
+      const id = `cp_${o.org}_${n++}`;
+      await q("DELETE FROM cultivation_plans WHERE org_id=$1", [o.org]); await q("UPDATE gifts SET created_at=date::timestamptz WHERE org_id=$1 AND created_by<>'system:late'", [o.org]);
+      await q("INSERT INTO cultivation_plans (id,org_id,donor_id,template_name,applied_on,trigger_key,trigger_event,created_at) VALUES ($1,$2,$3,'T','2026-12-01',$4,$5,NOW()-INTERVAL '2 days')", [id, o.org, donor, key, event || `${key}:${donor}`]);
+      const r = await MISSED.heldBySilence(DB.query, o.org, donor, id, "UTC"); return r ? r.why : "goes";
+    };
+    const person = (o, k, name, email = null) => q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,$3,$4,${by})`, [`${o.org}_${k}`, o.org, name, email]).then(() => `${o.org}_${k}`);
+
+    // Their gift came from the company's own file, and the connection matched it. The key is refused, and they give.
+    const f = await fresh("givebutter", "heldfile", { from: 30 }), p = f.pay("fay1", "Fay Orr", 20000, back(370)); f.S.list.push(p);
+    const fay = await person(f, "fay", "Fay Orr", p.email), typed = await person(f, "tia", "Tia Dunn");
+    for (const [d, ext] of [[fay, p.id], [typed, null]]) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,external_id,created_by,created_by_name) VALUES ($1,$2,$3,200,$4,'cash',$5,${by})`, [`g_${d}`, f.org, d, back(370), ext]);
+    await f.check(5); const [mark] = await q("SELECT giving_source_id AS via, also_external_ids AS ids FROM gifts WHERE donor_id=$1", [fay]), calm = await mail(f, fay);
+    f.S.list.push(f.pay("fay2", "Fay Orr", 20000, back(2))); f.S.down = 401; await clock(f);
+    const down = [await mail(f, fay), await mail(f, typed)];
+    ok("a gift from the company's own file that the connection matched is a gift through it: the email waits, and goes to somebody who never gave there", !mark.via && !!mark.ids && calm === "goes" && same(down, ["source_wait", "goes"]), [mark, calm, down]);
+    // Connected again since: what came in through the connection before is the same company's.
+    const old = `${f.org}_old`; await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,last_synced_at,created_by,created_by_name) VALUES ($1,$2,'givebutter','Before','disconnected',NOW(),${by})`, [old, f.org]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,external_id,giving_source_id,created_by,created_by_name) VALUES ($1,$2,$3,200,$4,'cash','givebutter:before',$5,${by})`, [`g2_${typed}`, f.org, typed, back(369), old]);
+    const again = await mail(f, typed);
+    ok("…and so is one that came in before the company was disconnected and connected again", again === "source_wait", again);
+
+    // It answers, and the payment is there: not cleared, or can't be read. Cal has none.
+    const w = await fresh("stripe", "heldseen", { from: 30 });
+    for (const [k, name] of [["ann", "Ann Poe"], ["bob", "Bob Quay"], ["cal", "Cal Rudd"]]) w.S.list.push(w.pay(k + "1", name, 20000, back(28)));
+    await w.check(20); w.S.list.push(w.pay("bob2", "Bob Quay", 9000, back(5), "noamount"), w.pay("ann2", "Ann Poe", 15000, back(4), "pending"), w.pay("new", "Dee Snow", 1000, back(1))); await clock(w);
+    const seen = []; for (const x of ["Ann Poe", "Bob Quay", "Cal Rudd"]) seen.push(await mail(w, await idOf(w, x)));
+    ok("a payment Steward has seen, of any amount, that hasn't cleared or can't be read: the email waits. Nobody else's does", same(seen, ["source_wait", "source_wait", "goes"]), seen);
+
+    // The first read after an outage stops at its page limit, and the gift is in the rest.
+    const h = await fresh("zeffy", "heldhalf", { from: 40, seed: o => o.S.list.push(o.pay("vic1", "Vic Ames", 20000, back(41))) }), vic = await idOf(h, "Vic Ames");
+    h.S.list.push(h.pay("vic2", "Vic Ames", 20000, back(10))); h.S.gap = 1000; await h.check(0);
+    const half = await mail(h, vic), look = (await MISSED.blind(DB.query, h.org, "UTC"))[0] || {}; await api("POST", "/giving-recurring/sweep", h.tok, {}); h.S.gap = 0; await h.check(0);
+    ok("half a read is not a read: the email waits, counted from the last whole one, and the rest brings the gift in", half === "source_wait" && look.kind === "half" && look.since === back(40) && (await h.gifts("vic2")).length === 1, [half, look, await h.gifts("vic2")]);
+
+    // One that sends its own gifts. Mo gave monthly through it until 65 days ago.
+    for (const how of ["silent", "paused", "stopped", "unread", "heard"]) {
+      const c = await fresh("stripe", "held" + how, { from: 30 }), own = `${c.org}_own`, mo = await person(c, "mo", "Mo Lind");
+      await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,config,created_by,created_by_name) VALUES ($1,$2,$3,'Parish Office','active',$4,${by})`,
+        [own, c.org, `custom-00f27300000000${["silent", "paused", "stopped", "unread", "heard"].indexOf(how) + 10}`, JSON.stringify({ onAt: back(400) + "T00:00:00Z", ...(how === "paused" ? { paused: { byName: "Rosa", at: back(50) + "T12:00:00Z" } } : {}) })]);
+      await q(`INSERT INTO source_addresses (id,org_id,source_id,token_hash,hint,stopped_at,created_by,created_by_name) VALUES ($1,$2,$1,$1,'x',$3,${by})`, [own, c.org, how === "stopped" ? back(50) + "T12:00:00Z" : null]);
+      const message = (k, days, state) => q(`INSERT INTO source_messages (id,org_id,source_id,body,body_hash,state,received_at,created_by,created_by_name) VALUES ($1,$2,$3,'{}',$1,$4,$5,${by})`, [own + k, c.org, own, state, back(days) + "T12:00:00Z"]);
+      await message("a", 52, "done");
+      if (how === "paused") await message("b", 20, "new");
+      if (how === "heard") await message("b", 0, "done");
+      if (how === "unread") { await message("b", 20, "done"); await q(`INSERT INTO source_message_gifts (org_id,source_id,message_id,n,state,reason,problem,detail,created_by,created_by_name) VALUES ($1,$2,$3,0,'waiting','missing','missing:amount','{"field":"amount"}',${by})`, [c.org, own, own + "b"]); }
+      for (const d of [215, 185, 155, 125, 95, 65]) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,external_id,giving_source_id,created_by,created_by_name) VALUES ($1,$2,$3,40,$4,'cash',$1,$5,${by})`, [`${mo}_${d}`, c.org, mo, back(d), own]);
+      await q("UPDATE donors SET gift_count=6, total_giving=240, last_gift_date=$2 WHERE id=$1", [mo, back(65)]);
+      const drift = (await api("GET", "/drift?all=1&includeMedium=1", c.tok)).body, quiet = drift.list.some(x => x.donorId === mo), line = (drift.unseen || []).map(l => l.words.join("")).join("|"), why = await mail(c, mo);
+      const said = { silent: /^Parish Office hasn't sent anything since .*, so 1 person isn't judged\.$/, paused: /^Parish Office has been paused since .*, so 1 person/, stopped: /^Steward hasn't been able to read Parish Office since /, unread: /^Steward hasn't been able to read Parish Office since /, heard: /^$/ }[how];
+      ok(`one that sends its own gifts, ${how}: ${how === "heard" ? "it has sent something since, so Drift calls Mo quiet and the email goes" : "Drift doesn't judge Mo and says why, and the email waits"}`, quiet === (how === "heard") && why === (how === "heard" ? "goes" : "source_wait") && said.test(line), { quiet, why, line });
+    }
+
+    // A group of people who did give, by a small amount, and one of people who never did.
+    const g = await fresh("stripe", "heldgroup", { from: 30 }), hana = await idOf(g, "Hana Quill"), groups = {};
+    g.S.down = 401; await clock(g);
+    for (const [k, c] of Object.entries({ small: { field: "lifetime", op: "lte", value: 500 }, once: { field: "gift_count", op: "lte", value: 1 }, none: { field: "gift_count", op: "lte", value: 0 }, old: { field: "last_gift_date", op: "before", value: back(30) } })) {
+      await q("INSERT INTO audiences (id,org_id,name,segment,kind,rules) VALUES ($1,$2,$1,'{}','dynamic',$3)", [`${g.org}_${k}`, g.org, JSON.stringify({ where: { match: "all", conditions: [c] } })]);
+      groups[k] = await mail(g, hana, "joined_group", `joined_group:${g.org}_${k}:${hana}`);
+    }
+    ok("an email of a group who did give, a little or once, is never held. One of people who gave nothing, or not lately, is", same(groups, { small: "goes", once: "goes", none: "source_wait", old: "source_wait" }), groups);
+    await q("DELETE FROM cultivation_plans WHERE org_id=$1", [g.org]); await q("DELETE FROM audiences WHERE org_id=$1", [g.org]);
+
+    // Two plans of one person, both stopped, and one step. The first is paid.
+    const t = await fresh("stripe", "heldtwo", { from: 30, seed: o => { monthly(o, "a", "Pat Noll", 2500, [98, 67, 37]); monthly(o, "b", "Pat Noll", 6000, [98, 67, 37]); } });
+    await t.check(0); const first = await stepsOf(t), which = /\$25/.test((first[0] || {}).label) ? ["a", 2500, "$60"] : ["b", 6000, "$25"];
+    pays(t, which[0], "Pat Noll", which[1], 0); await t.check(0); const then = await stepsOf(t); await t.check(0);
+    ok("two plans missed, one step: when it closes, the other plan gets its own, once", first.length === 1 && same(said(then).sort(), ["Pat Noll: gift_arrived", "Pat Noll: open"]) && then.find(x => x.open).label.includes(which[2]) && (await stepsOf(t)).length === 2, [first, then]);
+
+    // Paused at the company: nothing was charged, so nothing failed.
+    const z = await fresh("stripe", "heldplan", { from: 30, seed: o => monthly(o, "sue", "Sue Tate", 5000, [98, 67, 37]) }); await z.check(8);
+    await q("UPDATE giving_recurring SET status='missed', missed_for=expected_next, missed_told=TRUE, missed_charge=FALSE WHERE org_id=$1", [z.org]).catch(() => q("UPDATE giving_recurring SET status='missed', missed_for=expected_next, missed_told=TRUE WHERE org_id=$1", [z.org]));
+    const rail = (await railOf(z, "Sue Tate")).recurring;
+    ok("a plan paused or canceled at the company: the gift did not come in, on its day, and no charge failed", /did not come in$/.test(rail.sentence) && rail.failed === false && !!rail.expected, rail);
+  }
+
+  return { everySource, theRest, held };
 };

@@ -394,6 +394,7 @@ async function apart() {
     const F273 = require("./lib/fix273Checks")({ ok, api, q, fresh, back });
     for (const key of Object.keys(PROVIDERS)) await part(`late-${key}`, () => F273.everySource(key));
     await part("late-rest", F273.theRest);
+    await part("late-held", F273.held);
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));
     for (const o of orgs) await wipe(o);

@@ -71,6 +71,9 @@ export function driftSinceYesterday(s) {
 }
 
 // FIX-280 — who Drift left out, and why: three parts, so the count in the middle can open its names.
-export function notJudgedWords({ name, since, n, today }) {
-  return [`Steward hasn't been able to read ${name} since ${displayDateShort(since, today)}, so `, countLabel(n, "person", "people"), ` ${n === 1 ? "isn't" : "aren't"} judged.`];
+// `kind` is missedStep.js blind's: one that sends its own gifts isn't read, so its line says what is so.
+export function notJudgedWords({ name, since, kind, n, today }) {
+  const on = displayDateShort(since, today);
+  const why = kind === "silent" ? `${name} hasn't sent anything since ${on}` : kind === "paused" ? `${name} has been paused since ${on}` : `Steward hasn't been able to read ${name} since ${on}`;
+  return [`${why}, so `, countLabel(n, "person", "people"), ` ${n === 1 ? "isn't" : "aren't"} judged.`];
 }

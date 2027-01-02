@@ -70,13 +70,13 @@ async function answer(ctx, { orgId, id, how, who }) {
     const status = how === "same" ? "same_gift" : "kept_both";
     await ctx.run("UPDATE gift_duplicate_questions SET status=?, resolved_at=NOW(), resolved_by=?, resolved_by_name=? WHERE id=? AND org_id=?",
       [status, who.id, who.name, q.id, orgId]);
-    // FIX-273: it may be the monthly gift a step says didn't arrive.
-    if (source && done.giftId) await planPaid(ctx, { orgId, q, row, source, giftId: done.giftId });
     // What was given back while the question waited, on the one gift it turned out to be.
     let refunded = null;
     if (row.refund && done.giftId)
       refunded = await refundGift(ctx, { orgId, giftId: done.giftId, paymentId: q.external_key.slice(provider.length + 1), group: { refunds: {}, total: 0, ...row.refund }, provider,
         label: source ? source.display_name || source.provider : DOOR[q.door].label, who, day: ctx.orgToday(await ctx.orgTz(orgId)) });   // ORG_TZ_SEAM_OK
+    // FIX-273: it may be the monthly gift a step says didn't arrive. Last, and the answer stands without it: the next read asks again.
+    if (source && done.giftId) await planPaid(ctx, { orgId, q, row, source, giftId: done.giftId }).catch(e => console.error("[same-gift] plan:", q.id, e.message));
     return { status: 200, body: { ok: true, status, giftId: done.giftId, ...(how === "two" ? { duplicate: !!done.duplicate } : {}), ...(refunded && refunded.recorded.length ? { refundedCents: refunded.cents } : {}) } };
   });
 }

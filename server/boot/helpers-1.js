@@ -1154,7 +1154,7 @@ async function sweepMissedRecurring(orgId, { today = null, sourceId = null, just
   const org = await orgTz(orgId);
   const day = today || orgToday(org);                  // ORG_TZ_SEAM_OK
   const rows = await query(
-    `SELECT r.*, s.display_name, s.status AS source_status, s.config, (s.credentials_sealed IS NOT NULL) AS sealed, d.name AS donor_name
+    `SELECT r.*, s.display_name, s.status AS source_status, s.config, (s.credentials_sealed IS NOT NULL) AS sealed, (s.sync_cursor IS NOT NULL) AS half_read, d.name AS donor_name
        FROM giving_recurring r
        JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
        JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id
@@ -1173,7 +1173,7 @@ async function sweepMissedRecurring(orgId, { today = null, sourceId = null, just
     // donor may already have an open thread (the one-open-per-donor rule), and
     // re-attempting every six hours forever would be the loop this column
     // exists to prevent.
-    await run(`UPDATE giving_recurring SET status='missed', missed_for=?, missed_told=FALSE, missed_thread_id=?, updated_at=NOW()
+    await run(`UPDATE giving_recurring SET status='missed', missed_for=?, missed_thread_id=?, updated_at=NOW()
                 WHERE id=? AND org_id=?`,
               [r.expected_next, thread?.id || null, r.id, orgId]);
     if (thread) opened++;
@@ -1210,8 +1210,8 @@ async function raiseToldFailures(orgId, source, failures, day) {
       amountCents: Number(r.amount_cents) || f.amountCents,
       provider: source.provider, expectedNext: key, interval: r.interval,
     });
-    await run(`UPDATE giving_recurring SET status='missed', missed_for=?, missed_told=TRUE, missed_thread_id=?, updated_at=NOW()
-                WHERE id=? AND org_id=?`, [key, thread?.id || null, r.id, orgId]);
+    await run(`UPDATE giving_recurring SET status='missed', missed_for=?, missed_told=TRUE, missed_charge=?, missed_thread_id=?, updated_at=NOW()
+                WHERE id=? AND org_id=?`, [key, !f.plan, thread?.id || null, r.id, orgId]);
     if (thread) opened++;
   }
   return opened;
