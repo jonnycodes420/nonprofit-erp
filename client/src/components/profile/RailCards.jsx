@@ -4,7 +4,7 @@ import { displayDate } from "../../../../shared/displayDate";
 import { RailGroups } from "./profileShared";
 import { RelationshipRail } from "../MeetingPanels";
 
-function RailPersonCards({nothingLogged,R,donor,donorEvents,inboxConnected,isReadOnly,loadRel,onNavigate,rel}){
+function RailPersonCards({nothingLogged,isAdmin,R,donor,donorEvents,inboxConnected,isReadOnly,loadRel,onNavigate,rel}){
   return <>
           {donorEvents.length>0&&(
             <RailSection title="Events" testid="dp-rail-events" fold foldOpenLabel="Hide" foldShutLabel={`Show ${donorEvents.length}`}>
@@ -31,7 +31,7 @@ function RailPersonCards({nothingLogged,R,donor,donorEvents,inboxConnected,isRea
           )}
               {/* PROFILE-2 · 8 GROUPS, as small chips, with Add to a group. */}
               <RailGroups donorId={donor.id} isReadOnly={isReadOnly}/>
-              <RecurringCard recurring={R.recurring}/>
+              <RecurringCard recurring={R.recurring} isAdmin={isAdmin} onNavigate={onNavigate}/>
               <ThankYousCard thankYous={R.thankYous} source={R.thankYousSource} donorId={donor.id} since={R.thankYousWindow}/>
               <ComingUpCard items={R.comingUp} onNavigate={onNavigate}/>
               {rel&&!nothingLogged&&<RelationshipRail rel={rel} donor={donor} onReload={loadRel} inboxConnected={inboxConnected} yearOnly/>}

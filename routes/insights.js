@@ -110,7 +110,8 @@ async function deckAndDrift(req, deck, asOf) {
   const people = DRIFT_PEOPLE.driftPeople(drift.list, { gone, asOf, last: new Map(lastRows.map(r => [r.id, r])) });
   const list = await require("../server/insights/requestMoves").withAsks(query, req.user.orgId, drift.list || [], asOf);   // FIX-85: the one rule's ask
   return { ...I.withDrift(deck, list, { asOf, gone }),
-    drift: { high: Number(c.driftingHigh) || 0, medium: Number(c.driftingMedium) || 0, count: people.length, people } };
+    drift: { high: Number(c.driftingHigh) || 0, medium: Number(c.driftingMedium) || 0, count: people.length, people,
+      unseen: (drift.unseen || []).map(l => ({ words: l.words })) } };   // FIX-280: who Drift can't judge
 }
 
 // HOME-7: this week's five (server/insights/weekFive.js) read the whole deck, Drift and the event

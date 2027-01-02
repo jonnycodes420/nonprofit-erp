@@ -24,4 +24,12 @@ async function rhythmForUnit(query, orgId, donorId, rhythm, today, viewer = null
   };
 }
 
-module.exports = { rhythmForUnit };
+// FIX-273: late only as of the last day Steward could read where their gifts come from (`unread`, the longest unread first).
+// Somebody late before that still is.
+function rhythmSeen(rhythm, gifts, unread) {
+  if (!unread.length || !(rhythm.dueNow || rhythm.late)) return rhythm;
+  const on = unread[0].since, then = require("../../shared/numbers/drift").assessDrift(gifts.filter(({ date }) => date <= on), on);
+  return then && then.late ? rhythm : { ...rhythm, dueNow: false, late: false };
+}
+
+module.exports = { rhythmForUnit, rhythmSeen };
