@@ -44,6 +44,21 @@ async function lateWork(client, orgId, m) {
   for (const t of ["donor_rhythm", "donor_scores"]) if (back.has(t)) await runTx(client, sql`DELETE FROM ${sql.ident(t)} WHERE org_id=${orgId} AND donor_id=${m.merged_id}`);
   if (back.has("threads")) await PARTS.lateSteps(client, { orgId, m });
 }
+// A job may be saving one of those at this very moment: it isn't there to give way until it is saved, and then the row coming back is refused
+// as a second one. So it gives way then, and the row comes back.
+const JOBS_WRITE = new Set(["donor_rhythm", "donor_scores", "threads"]);
+async function comesBack(client, orgId, m, table, write) {
+  if (!JOBS_WRITE.has(table)) return write();
+  await client.query("SAVEPOINT dh_late");
+  try { await write(); }
+  catch (e) {
+    if (e.code !== "23505") throw e;
+    await client.query("ROLLBACK TO SAVEPOINT dh_late");
+    await lateWork(client, orgId, m);
+    await write();
+  }
+  await client.query("RELEASE SAVEPOINT dh_late");
+}
 // What had changed since a merge that has been made again: it is in the record by now, so the merge carries the words (no name, no value of theirs).
 const sinceBefore = m => (m.kept_after && m.kept_after.__since) || { notes: [], marks: { both: [], deceased: false, changed: false } };
 
@@ -73,12 +88,12 @@ async function undoOne(client, orgId, mergeId, me, { bothLive = false, later = f
               [a.before, orgId, a.id, m.kept_id]);
           }
         } else if (mv.ids && mv.ids.length) {
-          await runTx(client, `UPDATE ${mv.table} SET ${mv.column}=? WHERE org_id=? AND ${mv.column}=? AND id = ANY(?)`, [m.merged_id, orgId, m.kept_id, mv.ids]);
+          await comesBack(client, orgId, m, mv.table, () => runTx(client, `UPDATE ${mv.table} SET ${mv.column}=? WHERE org_id=? AND ${mv.column}=? AND id = ANY(?)`, [m.merged_id, orgId, m.kept_id, mv.ids]));
         } else if (mv.keys && mv.keys.length) {
           for (const k of mv.keys) {
             const cols2 = Object.keys(k);
-            await runTx(client, `UPDATE ${mv.table} SET ${mv.column}=? WHERE org_id=? AND ${mv.column}=?${cols2.map(c => ` AND ${c}=?`).join("")}`,
-              [m.merged_id, orgId, m.kept_id, ...cols2.map(c => k[c])]);
+            await comesBack(client, orgId, m, mv.table, () => runTx(client, `UPDATE ${mv.table} SET ${mv.column}=? WHERE org_id=? AND ${mv.column}=?${cols2.map(c => ` AND ${c}=?`).join("")}`,
+              [m.merged_id, orgId, m.kept_id, ...cols2.map(c => k[c])]));
           }
         }
       }
@@ -99,7 +114,7 @@ async function undoOne(client, orgId, mergeId, me, { bothLive = false, later = f
           // merge set aside), quoted as a name, so it can only ever be a table.
           const tbl = sql.ident(s.table);
           const row = s.table === "portfolio_members" ? await PART("placeBack")((q, a) => queryTx(client, q, a), (q, a) => runTx(client, q, a), orgId, s.row) : s.row;
-          await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(row)}::jsonb)`);
+          await comesBack(client, orgId, m, s.table, () => runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(row)}::jsonb)`));
           await client.query("RELEASE SAVEPOINT dh_aside");
           if (s.table === "gift_soft_credits" && s.row && s.row.gift_id) resized.add(s.row.gift_id);
         } catch (e) {

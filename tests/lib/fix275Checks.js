@@ -233,6 +233,21 @@ async function ties({ api, q, ok, login, surfacesAgree }) {
     ok(`§13 somebody brought back from the Trash as the ${keep} one, then another merge, undone newest first: everybody where they were`, v.status === 200 && u.status === 200 && !x.length, { s: [v.body.sentence, u.body.sentence], x });
   }
 
+  // The same while a job is still saving: a score for the one who was away, or a next step, on a connection of its own, saved once the Undo is under way.
+  { const { Client } = require("pg"), bad = [], SCORE = "INSERT INTO donor_scores (org_id, donor_id, created_by, created_by_name) VALUES ($1,$2,'system:scores','Steward')", HOLD = { score: E => [SCORE, [t.O, E]],
+      step: E => ["INSERT INTO threads SELECT * FROM jsonb_populate_record(NULL::threads, $1::jsonb)", [J({ ...step(`th_job_${E}`, E), created_at: new Date(Date.parse(t.today)).toISOString() })]] };
+    const step = (id, d) => ({ id, org_id: t.O, donor_id: d, next_step_type: "call", next_step_label: "Call them", due_date: t.today, opened_on: t.today, created_by: "system:thread", created_by_name: "Steward" });
+    for (const [what, hold] of Object.entries(HOLD)) for (const both of [false, true]) {   // both: the kept one had one too, so theirs was set aside
+      const f = await family(t, q), [E] = f.people; await t.settled(true); await q("DELETE FROM tasks WHERE donor_id=ANY($1)", [[f.K, E]]); await q("DELETE FROM threads WHERE donor_id=ANY($1)", [[f.K, E]]); await q("DELETE FROM donor_scores WHERE donor_id=ANY($1)", [[f.K, E]]);
+      for (const d of both ? [E, f.K] : [E]) { await q(SCORE, [t.O, d]); await t.ins("threads", step(`th_own_${d}`, d)); }
+      const a = await t.merge(f.K, E); await q("DELETE FROM donor_scores WHERE donor_id=$1", [E]);
+      const c = new Client({ connectionString: process.env.DATABASE_URL }); await c.connect(); await c.query("BEGIN"); await c.query(...hold(E));
+      const going = t.undo(a); await new Promise(r => setTimeout(r, 700)); await c.query("COMMIT").catch(e => bad.push(e.message)); await c.end();
+      const u = await going, open = await q("SELECT id FROM threads WHERE donor_id=$1 AND closed_at IS NULL", [E]);
+      if (u.status !== 200 || open.length !== 1 || open[0].id !== `th_own_${E}`) bad.push({ what, both, s: u.status, b: u.body, open });
+    }
+    ok("§13 nor does a score or a next step a job is saving at that very moment: the Undo goes through the first time, and the step that comes back is their own", !bad.length, bad); }
+
   // ── Split them back into a household, with a newer merge standing; and who may know a name ──
   const lim = await t.user("Lin", "staff", { sees: "assigned" });
   { const f = await family(t, q, 2, { assigned_to: lim, assigned_to_name: "Lin" }), [E, Y] = f.people; await q("UPDATE donors SET assigned_to=$2, assigned_to_name='Lin' WHERE id=$1", [E, lim]); const a = await t.merge(f.K, E), y = await t.merge(f.K, Y);
