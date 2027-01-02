@@ -123,6 +123,27 @@ if (process.argv[2] === "run") {   // the run that gets killed: the hourly job's
     await map(mapping(CAMP), OTHER); await later(); await sync(); await map(mapping(CAMP)); await later(); await sync();
     is("§2 another company in between, then the first again: one entry in each", Q.books.SalesReceipt.map(t => [t.realm, cents(t)]).sort(), [[REALM, 10000], [OTHER, 10000]]);
 
+    // FIX-241: the words of the entry aren't what went any more, so the number alone is no proof, and it is looked for first.
+    for (const own of [false, true]) {
+      const id = own ? "p296_erased2" : "p296_erased", g = own ? "g296_erased2" : "g296_erased", called = own ? "Delphine Arkwright-Moss" : "Cyrus Quennell-Marsh";
+      await person(id, called, `${id}@f296once-fixture.org`); await start(); await gift(g, 100, { donor_id: id, notes: `For ${called}'s class` });
+      Q.lose.SalesReceipt = 1; await sync(); if (own) Q.touch("SalesReceipt", Q.books.SalesReceipt[0].Id, { DocNumber: "7731" });
+      const er = await api("POST", `/donors/${id}/erase`, tok, { confirm: "ERASE" }), last = called.split(" ")[1];
+      const named = async () => (await q("SELECT (SELECT COUNT(*) FROM gift_bookkeeping_syncs t WHERE org_id=$1 AND t::text ILIKE $2)::int + (SELECT COUNT(*) FROM bookkeeping_customers t WHERE org_id=$1 AND t::text ILIKE $2)::int AS n", [ORG, `%${last}%`]))[0].n;
+      const kept = await named(); await later(); Q.numbers.forget(); await sync(); await sync();
+      is(`§2 the donor is erased before anybody knows${own ? ", and QuickBooks gave it a number of its own" : ""}: one entry there, none sent twice, and nothing here has their name`,
+        [er.status, there().length, (await rows()).map(r => r.status), kept, await named()], [200, 1, [own ? "failed" : "synced"], 0, 0]);
+    }
+
+    // FIX-241: erased while the entry was being made, before it went. Nothing goes, and a gift of somebody erased waits for nobody (FIX-81).
+    {
+      const id = "p296_during", g = "g296_during"; await person(id, "Isolde Farrant-Weir", `${id}@f296once-fixture.org`); await start(); await gift(g, 100, { donor_id: id });
+      const h = Q.holdOn("Customer"), run = sync(), at = await soon(h.reached), er = await api("POST", `/donors/${id}/erase`, tok, { confirm: "ERASE" }); h.go(); await run;
+      const kept = (await q("SELECT COUNT(*)::int AS n FROM gift_bookkeeping_syncs t WHERE org_id=$1 AND t::text ILIKE '%Farrant%'", [ORG]))[0].n, first = there().length;
+      await q("UPDATE donors SET erased_at = erased_at - INTERVAL '5 minutes' WHERE id=$1", [id]); await later(); await sync();
+      is("§2 the donor is erased while their entry is being made: nothing of it is kept or sent, then or on the next run", [at, er.status, kept, first, there().length, JSON.stringify(Q.books.SalesReceipt).includes("Farrant")], [true, 200, 0, 0, 0, false]);
+    }
+
     // ── §3 · A SERVER THAT STOPPED ─────────────────────────────────────────
     const child = () => { const c = spawn(process.execPath, [__filename, "run"], { cwd: ROOT, env, stdio: ["ignore", "ignore", process.env.FIX296_DEBUG ? "inherit" : "ignore"] }); c.over = new Promise(r => c.on("exit", r)); return c; };
     const kill = async c => { c.kill("SIGKILL"); await c.over; };

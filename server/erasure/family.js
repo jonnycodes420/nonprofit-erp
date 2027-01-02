@@ -67,7 +67,25 @@ async function take(client, orgId, donorId) {
   const old = (await WHOSE.everyAddress(q, orgId, ids)).filter(e => !now.has(e)), owners = await WHOSE.whose(q, orgId, old);
   const theirs = new Set([...now, ...old.filter(e => owners.has(e) && owners.get(e).every(id => ids.includes(id)))]);
   const emails = [...new Set([...theirs, ...people.flatMap(p => [p.email, p.email2]).filter(Boolean).map(e => String(e).toLowerCase())])];
-  return { ids, people, known, names, emails, theirs };
+  return { ids, people, known, names, emails, theirs, ...(await others(q, orgId, ids, names, emails)) };
+}
+
+// Who stays and could be taken for them: `shared`, addresses of theirs somebody staying has too; `near`, longer names with one of theirs inside ("Mary
+// Ann Lee"); `living`, every name with a word of theirs in it; `namesakes`, the addresses of whoever has the same name or one of those longer ones.
+async function others(q, orgId, ids, names, emails) {
+  const has = await WHOSE.whose(q, orgId, [...new Set(emails.map(low))]), shared = new Set([...has].filter(([, who]) => who.some(id => !ids.includes(id))).map(([e]) => e));
+  const words = [...new Set(names.flatMap(n => n.toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter(Boolean))], out = { shared, near: [], living: new Set(), namesakes: new Set() };
+  if (!words.length) return out;
+  const find = require("./eraseWords").finder({ names });
+  for (const r of await q(`SELECT name, email, email2 FROM donors WHERE org_id = ? AND id <> ALL(?::text[]) AND erased_at IS NULL AND name ~* ?
+       AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id = donors.org_id AND m.merged_id = donors.id AND m.undone_at IS NULL)`, [orgId, ids, `\\m(${words.join("|")})\\M`])) {
+    const name = String(r.name).trim().replace(/\s+/g, " ");
+    out.living.add(name.toLowerCase());
+    if (!find.whole(name)) continue;
+    out.near.push(name);
+    for (const e of [r.email, r.email2].map(low)) if (e && !emails.includes(e)) out.namesakes.add(e);
+  }
+  return out;
 }
 
 async function keepNo(client, orgId, { people, theirs }) {
@@ -87,11 +105,16 @@ async function clear(client, orgId, ids, erasedName) {
     WHERE org_id = ? AND (${mine("kept")} OR ${mine("merged")})`, [ids, erasedName, ids, ids, erasedName, ids, orgId, ids, ids]);
 }
 
-// One file added to two people's notes is stored once, so it goes when the last note that has it does.
+// One file added to two people's notes is stored once, so it goes when the last row that has it does. Read before the rows lose it.
+const FILES = () => Object.fromEntries(Object.entries(require("./personTables").FILES).filter(([, f]) => f[0]));
 const filesOf = async (client, orgId, { ids, people }) => [...new Set([...people.map(p => p.photo_asset_id),
-  ...(await queryTx(client, "SELECT asset_id FROM interaction_attachments WHERE org_id = ? AND donor_id = ANY(?::text[])", [orgId, ids])).map(r => r.asset_id)].filter(Boolean))];
+  ...(await queryTx(client, Object.entries(FILES()).map(([t, [who, file]]) => `SELECT ${file} AS f FROM ${t} WHERE org_id = ? AND ${who} = ANY(?::text[])`).join(" UNION "),
+    Object.keys(FILES()).flatMap(() => [orgId, ids]))).map(r => r.f)].filter(Boolean))];
 const dropFiles = async (client, orgId, files) => files.length ? (await runTx(client, `UPDATE portal_assets a SET deleted_at = NOW() - INTERVAL '${ASSET_RETENTION_DAYS + 1} days'
-    WHERE a.org_id = ? AND a.id = ANY(?::text[]) AND NOT EXISTS (SELECT 1 FROM interaction_attachments i WHERE i.asset_id = a.id)
-      AND NOT EXISTS (SELECT 1 FROM donors d WHERE d.org_id = a.org_id AND d.photo_asset_id = a.id)`, [orgId, files])).changes : 0;
+    WHERE a.org_id = ? AND a.id = ANY(?::text[])
+      AND NOT EXISTS (SELECT 1 FROM donors d WHERE d.org_id = a.org_id AND d.photo_asset_id = a.id)
+      ${Object.entries(require("./personTables").FILES).map(([t, f]) => `AND NOT EXISTS (SELECT 1 FROM ${t} x WHERE x.org_id = a.org_id AND ${f[1]} = a.id)`).join(" ")}`, [orgId, files])).changes : 0;
 
-module.exports = { UNDO_DAYS, under, said, mergedAway, take, keepNo, clear, filesOf, dropFiles };
+const namesOf = async (step, orgId, ids) => (await step("SELECT name FROM donors WHERE org_id = $1 AND id = ANY($2::text[])", [orgId, ids])).rows.map(r => r.name);
+
+module.exports = { UNDO_DAYS, namesOf, under, said, mergedAway, take, keepNo, clear, filesOf, dropFiles };
