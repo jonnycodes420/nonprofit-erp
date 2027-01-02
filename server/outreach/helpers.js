@@ -43,7 +43,9 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
         ${onlyOrgId ? "AND org_id = ?" : "AND org_id = ANY(?::text[])"}`,   // SCALE-5: the hourly pass, live orgs only
     [["joined_group", "giving_anniversary", "birthday", "yearly_date", "field_date", ...(await journeyMod()).SWEEP_TRIGGER_KEYS], which]);
   // FIX-116: and those with a reminder still running from a paused journey, whose date can still move.
-  const due = new Set([...orgs.map(o => o.org_id), ...(await require("../core/ownDates").journeys().orgsRunning(query, [].concat(which)))]);
+  // FIX-258: and those where a stop left somebody's journey half moved (firstSteps, below).
+  const own = require("../core/ownDates").journeys();
+  const due = new Set([...orgs.map(o => o.org_id), ...(await own.orgsRunning(query, [].concat(which))), ...(await own.orgsLeft(query, [].concat(which), await require("./firstSteps").shutLately(query, [].concat(which))))]);
   let fired = 0;
   for (const orgId of due) {
     try {
