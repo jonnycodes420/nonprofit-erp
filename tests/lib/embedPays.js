@@ -67,7 +67,7 @@ async function embedPays({ org, slug, levelId, seen, payAt }) {
   ];
   const HELD = ' sandbox="allow-scripts allow-same-origin allow-forms"';
   const browser = await require(PW).chromium.launch();
-  const open = async html => { slot = html; const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } }); page.setDefaultTimeout(12000); await page.goto(host.at + "/"); return { page, f: page.frameLocator("iframe") }; };
+  const open = async (html, look = {}) => { slot = html; const page = await browser.newPage({ viewport: { width: 1100, height: 1000 }, ...look }); page.setDefaultTimeout(12000); await page.goto(host.at + "/"); return { page, f: page.frameLocator("iframe") }; };
   try {
     console.log("\n§6 a gift made inside another website");
     for (const [what, html, give] of rows) {
@@ -130,6 +130,7 @@ async function embedPays({ org, slug, levelId, seen, payAt }) {
       await app.getByRole("button", { name: "Done" }).click();
       return r;
     };
+    let given = "";   // the giving form's "other code", as the box hands it out
     const draws = async (html, what, clear = false) => {
       const { page: p2, f: f2 } = await open(html);
       let there = await what(f2).first().waitFor().then(() => true, () => false);
@@ -145,7 +146,17 @@ async function embedPays({ org, slug, levelId, seen, payAt }) {
       const b = await boxOf(card).catch(e => ({ line: "", words: "", err: String(e.message).split("\n")[0] }));
       ok(`${what}: the box hands out ${script ? "its one line" : "its iframe, and says nothing of payment"}`, script ? script.test(b.line) && b.line.startsWith(`<script src="${APP}/embed.js"`) && /Stripe's secure page/.test(b.words) : b.line.startsWith("<iframe ") && !/stripe|payment/i.test(b.words), b);
       ok("…pasted on her website, it draws that page", !!b.line && await draws(b.line, drawn, clear), b.line);
+      if (clear) given = b.iframe || "";
       if (script) ok("…and so does the other code", !!b.iframe && await draws(b.iframe, drawn, clear), b.iframe);
+    }
+    // A website that follows a dark computer: a browser paints a see-through frame white unless the frame says it is light. Her color is read from the screen.
+    for (const [what, html] of [["the one line", `<script src="${APP}/embed.js" data-form="gp_m3steps"></script>`], ["the membership line", `<script src="${APP}/embed.js" data-memberships="${slug}"></script>`], ["the other code", given]]) {
+      const { page: p3, f: f3 } = await open(`<style>:root{color-scheme:light dark}body{background:#204060;margin:0}</style>` + html, { colorScheme: "dark" });
+      await f3.locator('.give-next, [data-testid="embedded-memberships"]').first().waitFor();
+      const box = await p3.locator("iframe").boundingBox(), at = { clip: { x: box.x + 1, y: box.y + 40, width: 4, height: 4 } }, shown = await p3.screenshot(at);
+      await p3.locator("iframe").evaluate(e => { e.style.visibility = "hidden"; });
+      ok(`${what}, on a website in dark mode: her color shows around the form, not a white band`, shown.equals(await p3.screenshot(at)));
+      await p3.close();
     }
     // What the box says a visitor will read while the page isn't open is what the pasted line then shows.
     await q(`UPDATE orgs SET stripe_connected=false WHERE id=$1`, [org]);
