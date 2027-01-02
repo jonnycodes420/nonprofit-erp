@@ -499,7 +499,7 @@ app.post("/campaigns/from-template", requireAuth, adminUnlessEmailTemplate, chec
 // in with everything else somebody has to do this fortnight.
 app.get("/campaigns/:id/plan", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [c] = await query("SELECT id, name, start_date, end_date, match_cents, match_sponsor FROM campaigns WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  const [c] = await query("SELECT id, name, start_date, end_date, match_cents::float8 AS match_cents, match_sponsor FROM campaigns WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!c) return res.status(404).json({ error: "not_found" });
   const rows = await query(
     `SELECT id, title, due, done, type, assigned_to_name FROM tasks
@@ -508,7 +508,7 @@ app.get("/campaigns/:id/plan", requireAuth, wrap(async (req, res) => {
   const today = orgToday(await orgTz(orgId));                    // ORG_TZ_SEAM_OK
   res.json({
     campaignId: c.id, campaignName: c.name,
-    match: c.match_cents ? { matchCents: Number(c.match_cents), sponsor: c.match_sponsor || "" } : null,   // FIX-320: the boxes start from what is saved
+    match: c.match_cents ? { matchCents: c.match_cents, sponsor: c.match_sponsor || "" } : null,   // FIX-320: the boxes start from what is saved
     steps: rows.map(r => ({
       id: r.id, title: r.title, due: r.due, done: r.done === 1,
       type: r.type, owner: r.assigned_to_name || null,
