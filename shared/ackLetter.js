@@ -243,6 +243,8 @@ export function addressLines(d) {
   return lines;
 }
 
+export { leftOutWords } from "./leftOut.js";   // FIX-183
+
 // ── GEOMETRY, IN POINTS (72 per inch) ──────────────────────────────────────
 // A standard #10 double-window envelope with a letter tri-folded: the
 // recipient window is 4½" × 1⅛", its left edge ⅞" in and its top 2" down the

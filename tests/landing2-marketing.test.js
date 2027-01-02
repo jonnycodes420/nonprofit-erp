@@ -574,11 +574,10 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
   {
     // The prerender's own Node build and its own page assembly: what the
     // crawler gets is what is checked.
-    const { execFileSync } = require("child_process");
     const CLIENT = path.join(ROOT, "client");
-    execFileSync(process.execPath, [path.join(CLIENT, "node_modules", "vite", "bin", "vite.js"), "build", "-c", "vite.prerender.config.js", "--logLevel", "error"], { cwd: CLIENT, stdio: "inherit" });
+    const built = require("./lib/prerenderBuild")();
     process.env.NODE_ENV = "production";
-    const { render, ARTICLE, TERM, thermometerMath } = await import(path.join(CLIENT, "dist-prerender", "prerender.mjs"));
+    const { render, ARTICLE, TERM, thermometerMath } = await import(built);
     const seo = await import(path.join(MK, "seo.js"));
     const { GLOSSARY } = await import(path.join(MK, "data", "glossary.js"));
     const { ARTICLES, articleLinks } = await import(path.join(MK, "articles", "index.js"));

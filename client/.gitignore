@@ -4,4 +4,5 @@ dist/
 *.log
 .vercel
 dist-prerender/
+dist-prerender-suite-*/
 dist-give/

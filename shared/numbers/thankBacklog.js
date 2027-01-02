@@ -119,7 +119,7 @@ async function waitingCount(query, orgId, since, visible) {
 // the first 500 listed, and how many there are in all.
 async function waitingOlderThan(query, orgId, since, cutoff) {
   const rows = await query(
-    `SELECT g.id, ${AMOUNT("g")} AS amount, g.date, g.donor_id, d.name, d.address, d.city, d.state, d.zip, d.deceased, d.do_not_contact, d.do_not_mail, f.name AS fund
+    `SELECT g.id, ${AMOUNT("g")} AS amount, g.date, g.donor_id, d.name, d.address, d.city, d.state, d.zip, d.deceased, d.do_not_contact, d.do_not_mail, d.address_unmailable, f.name AS fund
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        LEFT JOIN fin_funds f ON f.id = g.fund_id
       WHERE g.org_id = ? AND ${WAITING("g", "d")} AND g.date <= ?
