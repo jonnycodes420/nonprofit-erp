@@ -45,8 +45,14 @@ function quickbooks(rq, raw) {
   if (/from Customer where DisplayName/.test(s)) return [200, { QueryResponse: { Customer: books.Customer.filter(c => m && c.DisplayName === m[1]) } }];
   return [200, { QueryResponse: {} }];
 }
+const others = {}, asks = [];   // FIX-314: another organization's account, with its own payouts
 const stripe = rq => {
-  const u = new URL(rq.url, "http://x");
+  const u = new URL(rq.url, "http://x"), own = others[rq.headers["stripe-account"]];
+  if (own) {
+    asks.push(u.pathname);
+    if (own.down || (own.silent || []).includes(u.searchParams.get("payout"))) return [500, { error: { type: "api_error", message: "down" } }];
+    return [200, { object: "list", data: u.pathname === "/v1/payouts" ? own.payouts : own.parts[u.searchParams.get("payout")] || [], has_more: false }];
+  }
   if (u.pathname === "/v1/payouts") return [200, { object: "list", data: payouts, has_more: false }];
   if (u.pathname === "/v1/balance_transactions") return [200, { object: "list", data: parts[u.searchParams.get("payout")] || [], has_more: false }];
   return [404, { error: { message: "not here" } }];
@@ -159,6 +165,9 @@ const TABLES = ["books_check_rows", "books_checks", "bookkeeping_entries", "gift
     const anon = await q("SELECT COUNT(*)::int AS n FROM bookkeeping_entries WHERE org_id=$1 AND (created_by IS NULL OR created_by='')", [ORG]);
     is("every entry says who sent it", anon[0].n, 0);
     is("no request number was sent to QuickBooks twice", numbers.repeated, []);
+
+    // ── §5 · CARD PAYOUTS FOR EVERYONE, QUICKBOOKS OR NOT (FIX-314) ────────
+    await require("./lib/fix314Checks").run({ stripeSays: (acct, says) => { others[acct] = says; }, asked: () => asks });
   } finally { await wipe(); S.forEach(s => { s.closeAllConnections(); s.close(); }); await closeDb(); }
   summary();
 })().catch(e => { console.error(e); process.exit(1); });

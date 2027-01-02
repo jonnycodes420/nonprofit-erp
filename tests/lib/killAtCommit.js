@@ -9,7 +9,8 @@
 // the process really died (signalCode SIGKILL), or for { cut } and { fail } that the file is gone.
 // FIX-255: { at, n } ends the process once the n-th such statement has answered, in a transaction or out of one, and { fail, n } answers
 // the n-th with an error and ends nothing, as a statement that took too long does. `only` is a text its values must hold (an
-// organization's id), so that the server's own work beside the request is never counted. { hold, n } ends nothing: the n-th has its answer kept
+// organization's id), so that the server's own work beside the request is never counted (FIX-258: with { after }, { before }
+// and { cut } too; a booting server writes its fixture organization's drafts, and one test in forty died on those). { hold, n } ends nothing: the n-th has its answer kept
 // back for `ms`, and the file is gone once it is being held, so that somebody else's work can be put in between. `until` names a file that
 // ends the wait when it appears: work that must be DONE meanwhile is waited for, however slow the machine, with `ms` as the most it waits.
 "use strict";
@@ -43,7 +44,7 @@ if (ARM) {
       const e = Object.assign(new Error("canceling statement due to statement timeout"), { code: "57014" });
       return cb ? void process.nextTick(cb, e) : Promise.reject(e);
     }
-    if (!commit && new RegExp(arm.after || arm.before || arm.cut, "i").test(text + " " + values)) this.hit = true;
+    if (!commit && (!arm.only || values.includes(arm.only)) && new RegExp(arm.after || arm.before || arm.cut, "i").test(text + " " + values)) this.hit = true;
     if (arm.cut && commit && this.hit) { fs.rmSync(ARM, { force: true }); setTimeout(() => this.connection.stream.destroy(new Error("Connection terminated unexpectedly")), 300); }
     const ends = this.hit && (commit || !this.inTx);
     if (commit) this.inTx = this.hit = false;

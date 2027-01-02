@@ -32,7 +32,7 @@ import { campaignBlocksFromHtml } from "../../../shared/emailTemplateLibrary.js"
 import { renderMergeFields, normalizeMergeFields, templatesFor } from "../../../shared/emailTemplates";
 import { makeT } from "../../../shared/vocabulary";
 import DupeName from "./DupeName";   // POLISH-8: two of one name say which is which
-import { campaignStats, sentCount, openRateOf, statusWord, filterCampaigns } from "../../../shared/campaignKind";
+import { campaignStats, isStopped, sentCount, openRateOf, statusWord, filterCampaigns } from "../../../shared/campaignKind";
 import { displayDate } from "../../../shared/displayDate";
 import { SendsPerMonth, EmailToolGifts, OpenRows } from "./CommsOpens";
 import { AudienceTab } from "./communications/AudienceView";   // COMMS-3: who you can reach
@@ -1258,7 +1258,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // the counts and reasons are the server's (segment-preview, the hub).
 
   // Poll while any campaign is sending
-  const anySending = campaigns.some(c => c.status === "sending");
+  const anySending = campaigns.some(c => c.status === "sending" && !isStopped(c));
   useEffect(() => {
     if (!anySending) return;
     const tid = setInterval(() => { loadCampaigns(); loadSent(); }, 5000);

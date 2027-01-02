@@ -275,6 +275,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   first and last gift, retained, deposited and a face's totals are `shared/numbers/` (ARCHITECTURE.md, "One home
   per number"). A soft or matching credit row is in no total and no list of gifts; the first and last gift are
   gifts (money above zero), never a refund or a credit row; a span stops at the org's today.
+- **A card gift's payout is read for everyone with their own Stripe account** (`server/connections/stripePayouts.js`, hourly, FIX-314). It
+  fills `deposit_ref` and `deposited_on` only where both are empty, and never on an imported gift.
 - **A cheque read proposes and cannot post; a cheque photo never costs the deposit.** Only box and line
   amounts agreeing to the cent fill an amount; a failed photo is reported by line;
   `gifts.cheque_asset_id` must stay in `collectLiveAssetRefs`. (BUILD-95)

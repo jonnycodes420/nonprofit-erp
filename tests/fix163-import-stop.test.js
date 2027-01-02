@@ -38,7 +38,13 @@ const ROOT = path.join(__dirname, "..");
 const DB = `steward_f163_${Math.random().toString(36).slice(2, 8)}`;
 const ADMIN_URL = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
 const URL_ = ADMIN_URL.replace(/\/[^/?]+(\?|$)/, `/${DB}$1`);
-const freePort = () => new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
+const PORTS = new Set();   // a port is handed out once: two servers on one, and the import reached the one not told to stop (1227, 2027-01-02)
+const freePort = async () => {
+  for (;;) {
+    const p = await new Promise(res => { const s = net.createServer(); s.listen(0, () => { const n = s.address().port; s.close(() => res(n)); }); });
+    if (!PORTS.has(p)) { PORTS.add(p); return p; }
+  }
+};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const admin = async sql => { const c = new Client({ connectionString: ADMIN_URL, ssl: false }); await c.connect(); try { return await c.query(sql); } finally { await c.end(); } };
 const kids = [];
@@ -55,7 +61,9 @@ async function boot(role, port, extra = {}) {
   const p = { child, base: `http://localhost:${port}`, log: () => log, exited: new Promise(r => child.once("exit", code => r(code))) };
   kids.push(p);
   for (let i = 0; i < 480; i++) {
-    if ((await fetch(`${p.base}/ready`).catch(() => null))?.status === 200) return p;
+    // Somebody else on the machine took the port first: it is their server that answers, so this one starts again on another.
+    if (/\[port\] not ours/.test(log)) { await kill(p); return boot(role, await freePort(), extra); }
+    if ((!extra.KILL_AT_COMMIT || /running on port/.test(log)) && (await fetch(`${p.base}/ready`).catch(() => null))?.status === 200) return p;
     if (child.exitCode !== null) return p;   // the one told to die may be gone already
     await sleep(250);
   }

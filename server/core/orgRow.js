@@ -19,4 +19,7 @@ const stripeAt = async (query, slug) => (await query("SELECT id, stripe_account_
 const orgsAt = (query, { slug = null, ids = [] }) => query("SELECT id, name, org_slug, archived_at FROM orgs WHERE org_slug = ? OR id = ANY(?::text[]) ORDER BY created_at, id", [slug, ids]);
 // FIX-199: these organizations' time zones, by id.
 const zonesOf = async (query, ids) => new Map((await query("SELECT id, timezone FROM orgs WHERE id = ANY(?::text[])", [ids])).map(o => [o.id, o.timezone]));
-module.exports = { orgRow, zonesOf, orgsAt, stripeAt, namesOf, notesOnFile, linkOnFile, orgsOfSize };
+// FIX-216: who answers for something today: `userId` while they are staff who have Tasks, else the first admin.
+const answersFor = async (query, orgId, userId) => (await query(`SELECT id, name, email FROM users WHERE org_id = ? AND deactivated_at IS NULL
+    AND (role = 'admin' OR (id = ? AND COALESCE(role, '') NOT IN ('volunteer_coordinator', 'viewer'))) ORDER BY (id = ?) DESC, created_at LIMIT 1`, [orgId, userId || "", userId || ""]))[0] || null;
+module.exports = { answersFor, orgRow, zonesOf, orgsAt, stripeAt, namesOf, notesOnFile, linkOnFile, orgsOfSize };
